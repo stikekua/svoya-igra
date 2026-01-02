@@ -5,6 +5,7 @@
 //event handler for start
 void EVH_start(){
    Serial.println("start>>");
+   logger.println("start>>");
   if (!started) {
     started = true;
     LED_showQueue();
@@ -16,6 +17,7 @@ void EVH_start(){
 //event handler for next button or web cmd
 void EVH_next() {
   Serial.println("next>>");
+  logger.println("next>>");
 
   if (!started) {
     return;
@@ -50,6 +52,7 @@ void EVH_next() {
 //event handler for reset button or web cmd
 void EVH_reset() {
   Serial.println("reset>>");
+  logger.println("reset>>");
   //reset
   started = false;
   duration = 0;
@@ -130,24 +133,23 @@ void makeWSMessage() {
 
 void printMAC(uint8_t *mac_addr) {
   char macStr[18];
-  snprintf(macStr, sizeof(macStr), "%02x:%02x:%02x:%02x:%02x:%02x",
-           mac_addr[0], mac_addr[1], mac_addr[2], mac_addr[3], mac_addr[4], mac_addr[5]);
+  stringifyMAC(mac_addr, macStr, sizeof(macStr));
   Serial.print(macStr);
 }
 
 // ********************* EEPROM **********************
 
-void getMACFromEEPROM(uint8_t* mac, uint8_t offset) {
-  for (int i = 0; i < 6; i++) {
-    mac[i] = EEPROM.read(offset + i);
-  }
-}
+// void getMACFromEEPROM(uint8_t* mac, uint8_t offset) {
+//   for (int i = 0; i < 6; i++) {
+//     mac[i] = EEPROM.read(offset + i);
+//   }
+// }
 
-void setMACToEEPROM(uint8_t *mac, uint8_t offset) {
-  for (int i = 0; i < 6; i++) {
-    EEPROM.write(offset + i, mac[i]);
-  }  
-}
+// void setMACToEEPROM(uint8_t *mac, uint8_t offset) {
+//   for (int i = 0; i < 6; i++) {
+//     EEPROM.write(offset + i, mac[i]);
+//   }  
+// }
 
 // uint8_t getChannelFromEEPROM() {
 //   return EEPROM.read(EEPROM_CHANNEL_OFFSET);
@@ -157,11 +159,11 @@ void setMACToEEPROM(uint8_t *mac, uint8_t offset) {
 //   EEPROM.write(EEPROM_CHANNEL_OFFSET, channel);
 // }
 
-void commitEEPROM(){
-  Serial.println("Writing MAC");
-  EEPROM.commit();  // Нужен только на ESP
-  delay(250);
-}
+// void commitEEPROM(){
+//   Serial.println("Writing MAC");
+//   EEPROM.commit();  // Нужен только на ESP
+//   delay(250);
+// }
 
 
 // ********************* Helpers **********************
@@ -174,6 +176,11 @@ bool isMACEmpty(uint8_t *mac) {
     if (mac[i] == 0) cnt00++;
   }
   return cntFF == 6 || cnt00 == 6;
+}
+
+void stringifyMAC(uint8_t *mac_addr, char *outStr, size_t outLen) {  
+  snprintf(outStr, outLen, "%02x:%02x:%02x:%02x:%02x:%02x",
+           mac_addr[0], mac_addr[1], mac_addr[2], mac_addr[3], mac_addr[4], mac_addr[5]);
 }
 
 uint8_t buttonId2Index(cButton btn) {
@@ -189,4 +196,3 @@ uint8_t buttonId2Index(cButton btn) {
   }
   return 0;
 }
-

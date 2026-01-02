@@ -1,19 +1,26 @@
+#define PROJECT_NAME "SGButtons"
 
 #include <ESP8266WiFi.h>
-#include <ESP8266WiFiMulti.h>
+//#include <ESP8266WiFiMulti.h>
 #include <WebSocketsServer.h>
 #include <espnow.h>
 #include <Hash.h>
-#include <ESP8266WebServer.h>
+//#include <ESP8266WebServer.h>
 #include <ESP8266mDNS.h>
 #include <timer.h>
-#include <EEPROM.h>
+
+#include <GyverDBFile.h>
+#include <LittleFS.h>
+GyverDBFile db(&LittleFS, "/data.db");
+
+#include <SettingsESP.h>
+SettingsESP sett(PROJECT_NAME, &db);
 
 #define BUTTON_CLIENT_COUNT 4
 
 #define CHANNEL 1
 uint8_t myMac[6];
-#define EEPROM_MAC_START  4
+//#define EEPROM_MAC_START  4
 uint8_t clientAddress[BUTTON_CLIENT_COUNT][6];
 bool permitPairing = false;
 
@@ -22,8 +29,15 @@ String _ssidAP = "SvoyaIgraAP2";
 String _passwordAP = "12345678";
 
 MDNSResponder mdns;
-ESP8266WebServer server(80);
+//ESP8266WebServer server(80);
 WebSocketsServer webSocket = WebSocketsServer(81);
+
+DB_KEYS(kk,
+  btnsBlockTime,
+  roundDuration
+
+);
+const char btnPrefix[] = "btn_";
 
 Timer printTimer(1000);
 Timer gameTimer(500);
@@ -58,6 +72,13 @@ uint32_t buttonColors[] = {
   mainStrip.Color(0,  0, 125), // blue
   mainStrip.Color(150, 125, 0)  // yellow
 };
+sets::Colors buttonSettColors[] = {
+  sets::Colors::Red,
+  sets::Colors::Green,
+  sets::Colors::Blue,
+  sets::Colors::Yellow
+};
+
 
 //game status
 bool started = false;
@@ -104,8 +125,8 @@ void setup() {
   Serial.begin(115200);
   delay(10);
 
-  EEPROM.begin(64);  // возвращает void на ESP8266
-  Serial.println("EEPROM initialized");
+//  EEPROM.begin(64);  // возвращает void на ESP8266
+//  Serial.println("EEPROM initialized");
 
   //LED
   ledInit();
@@ -143,7 +164,10 @@ void setup() {
   }
 
   // Init html web server
-  htmlInit();
+  //htmlInit();
+
+  // Settings
+  sett_begin();
 
   // Init webSocket server
   webSocketInit();
@@ -153,21 +177,12 @@ void setup() {
     Serial.println("Error initializing ESP-NOW");
   }
 
-  // Read Button clients mac and add it
-  for (int i = 0; i < BUTTON_CLIENT_COUNT; i++) {
-    uint8_t eAddress = EEPROM_MAC_START + i * 6;
-    uint8_t tMac[6];
-    getMACFromEEPROM(tMac, eAddress);
-    Serial.print("MAC from EEPROM ");
-    printMAC(tMac);
-    Serial.println();
-
-    if(!isMACEmpty(tMac)){      
-      memcpy(&clientAddress[i], tMac, sizeof(clientAddress[i] ));
-      espnow_register(clientAddress[i]);
-    }    
-  }
-
+  // Read Button clients mac and add it  
+  tryRegisterButton(cButton::RED);
+  tryRegisterButton(cButton::GREEN);
+  tryRegisterButton(cButton::BLUE);
+  tryRegisterButton(cButton::YELLOW);
+  
   LED_stateOff();
 
   //reset
@@ -175,8 +190,11 @@ void setup() {
 }
 
 void loop() {
+  sett.tick();
+  
   webSocket.loop();
-  server.handleClient();
+  //server.handleClient();
+  
 
   if (gameTimer.ready()) {
     if(!started){
@@ -214,4 +232,22 @@ void loop() {
     EVH_reset();
   }
 
+}
+
+void tryRegisterButton(cButton button) {
+  Serial.print("tryRegisterButton: "); Serial.println(button);
+  uint8_t macAddr[6];
+  String dbKey = btnPrefix + String(button);
+  Serial.print("dbKey: "); Serial.println(dbKey);
+  db[SH(dbKey.c_str())].writeTo(macAddr);
+
+  Serial.print("MAC from DB ");
+  printMAC(macAddr);
+  Serial.println();
+
+  uint8_t i = buttonId2Index(button);
+  if(!isMACEmpty(macAddr)){      
+    memcpy(&clientAddress[i], macAddr, sizeof(clientAddress[i] ));
+    espnow_register(clientAddress[i]);
+  }
 }

@@ -12,6 +12,8 @@
 void OnDataSent(uint8_t *mac_addr, uint8_t sendStatus);
 void OnDataRecv(uint8_t * mac, uint8_t *incomingData, uint8_t len);
 
+char tmp [1];
+
 bool espnow_init() {
   // Init ESP-NOW
   if (esp_now_init() != 0) {
@@ -72,12 +74,10 @@ void OnDataRecv(uint8_t * mac, uint8_t *incomingData, uint8_t len) {
         //add peer
         esp_now_add_peer(mac, ESP_NOW_ROLE_COMBO, CHANNEL, NULL, 0);  // add the client to the peer list
         
-        //save to eeprom  
-        uint8_t idx = buttonId2Index(static_cast<cButton>(pairing.id));
-        uint8_t eAddress = EEPROM_MAC_START + idx * 6;
-        setMACToEEPROM(mac, eAddress);
-        //setChannelToEEPROM(pairing.channel);
-        commitEEPROM();
+        //save to db
+        String dbKey = btnPrefix + pairing.id;
+        Serial.print("dbKey: "); Serial.println(dbKey);
+        db[SH(dbKey.c_str())] = mac;
         
         //send to client
         espnow_sendPairingMessage(mac);
