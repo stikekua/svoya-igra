@@ -137,35 +137,6 @@ void printMAC(uint8_t *mac_addr) {
   Serial.print(macStr);
 }
 
-// ********************* EEPROM **********************
-
-// void getMACFromEEPROM(uint8_t* mac, uint8_t offset) {
-//   for (int i = 0; i < 6; i++) {
-//     mac[i] = EEPROM.read(offset + i);
-//   }
-// }
-
-// void setMACToEEPROM(uint8_t *mac, uint8_t offset) {
-//   for (int i = 0; i < 6; i++) {
-//     EEPROM.write(offset + i, mac[i]);
-//   }  
-// }
-
-// uint8_t getChannelFromEEPROM() {
-//   return EEPROM.read(EEPROM_CHANNEL_OFFSET);
-// }
-
-// void setChannelToEEPROM(uint8_t channel) {
-//   EEPROM.write(EEPROM_CHANNEL_OFFSET, channel);
-// }
-
-// void commitEEPROM(){
-//   Serial.println("Writing MAC");
-//   EEPROM.commit();  // Нужен только на ESP
-//   delay(250);
-// }
-
-
 // ********************* Helpers **********************
 
 bool isMACEmpty(uint8_t *mac) {

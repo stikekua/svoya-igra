@@ -18,7 +18,7 @@ void sett_begin()
   db.init(kk::roundDuration, 30);
 
   // settings
-  sett.begin();
+  sett.begin(true, PROJECT_NAME); //enable captive, mdns <PROJECT_NAME>.local
   sett.onBuild(build);
   sett.onUpdate(update);
 }

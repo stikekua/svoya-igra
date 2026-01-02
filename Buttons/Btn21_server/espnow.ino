@@ -12,8 +12,6 @@
 void OnDataSent(uint8_t *mac_addr, uint8_t sendStatus);
 void OnDataRecv(uint8_t * mac, uint8_t *incomingData, uint8_t len);
 
-char tmp [1];
-
 bool espnow_init() {
   // Init ESP-NOW
   if (esp_now_init() != 0) {

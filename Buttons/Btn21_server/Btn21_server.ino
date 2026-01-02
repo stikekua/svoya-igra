@@ -1,36 +1,11 @@
 #define PROJECT_NAME "SGButtons"
 
-#include <ESP8266WiFi.h>
-//#include <ESP8266WiFiMulti.h>
-#include <WebSocketsServer.h>
-#include <espnow.h>
-#include <Hash.h>
-//#include <ESP8266WebServer.h>
-#include <ESP8266mDNS.h>
-#include <timer.h>
+#define AP_SSID "SGButtonsAP"
+#define AP_PASS "12345678"
 
 #include <GyverDBFile.h>
 #include <LittleFS.h>
 GyverDBFile db(&LittleFS, "/data.db");
-
-#include <SettingsESP.h>
-SettingsESP sett(PROJECT_NAME, &db);
-
-#define BUTTON_CLIENT_COUNT 4
-
-#define CHANNEL 1
-uint8_t myMac[6];
-//#define EEPROM_MAC_START  4
-uint8_t clientAddress[BUTTON_CLIENT_COUNT][6];
-bool permitPairing = false;
-
-IPAddress _apIP(192, 168, 5, 1);
-String _ssidAP = "SvoyaIgraAP2";
-String _passwordAP = "12345678";
-
-MDNSResponder mdns;
-//ESP8266WebServer server(80);
-WebSocketsServer webSocket = WebSocketsServer(81);
 
 DB_KEYS(kk,
   btnsBlockTime,
@@ -39,6 +14,23 @@ DB_KEYS(kk,
 );
 const char btnPrefix[] = "btn_";
 
+#include <SettingsESP.h>
+SettingsESP sett(PROJECT_NAME, &db);
+
+IPAddress _apIP(192, 168, 5, 1); // or use <PROJECT_NAME>.local
+
+#define BUTTON_CLIENT_COUNT 4
+
+#include <espnow.h>
+#define CHANNEL 1
+uint8_t myMac[6];
+uint8_t clientAddress[BUTTON_CLIENT_COUNT][6];
+bool permitPairing = false;
+
+#include <WebSocketsServer.h>
+WebSocketsServer webSocket = WebSocketsServer(81);
+
+#include <timer.h>
 Timer printTimer(1000);
 Timer gameTimer(500);
 #define ROUND_TIME 32
@@ -125,9 +117,6 @@ void setup() {
   Serial.begin(115200);
   delay(10);
 
-//  EEPROM.begin(64);  // возвращает void на ESP8266
-//  Serial.println("EEPROM initialized");
-
   //LED
   ledInit();
   
@@ -141,7 +130,7 @@ void setup() {
   delay(1000);
 
   WiFi.softAPConfig(_apIP, _apIP, IPAddress(255, 255, 255, 0));
-  WiFi.softAP(_ssidAP.c_str(), _passwordAP.c_str(), 1);
+  WiFi.softAP(AP_SSID, AP_PASS, 1);
 
   WiFi.printDiag(Serial);
 
@@ -151,20 +140,6 @@ void setup() {
     Serial.flush();
     delay(1000);
   }
-
-  if (mdns.begin("svoyaigra", WiFi.softAPIP())) {
-    Serial.println("MDNS responder started");
-    mdns.addService("http", "tcp", 80);
-    mdns.addService("ws", "tcp", 81);
-    Serial.print("Connect to http://svoyaigra.local or http://");
-    Serial.println(WiFi.softAPIP());
-  }
-  else {
-    Serial.println("MDNS.begin failed");
-  }
-
-  // Init html web server
-  //htmlInit();
 
   // Settings
   sett_begin();
@@ -193,8 +168,6 @@ void loop() {
   sett.tick();
   
   webSocket.loop();
-  //server.handleClient();
-  
 
   if (gameTimer.ready()) {
     if(!started){
@@ -207,11 +180,6 @@ void loop() {
   }
 
   if (printTimer.ready()) {
-    //    Serial.print("msgIn.pressed ");
-    //    Serial.println(msgIn.pressed);
-    //    Serial.print("msgIn.selected ");
-    //    Serial.println(msgIn.selected);
-
     //ADC
     batteryValue = analogRead(A0); // 0..1023
     Serial.print("batteryValue = ");
