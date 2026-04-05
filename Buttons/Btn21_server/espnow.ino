@@ -52,10 +52,18 @@ void OnDataRecv(uint8_t * mac, uint8_t *incomingData, uint8_t len) {
   Serial.println();
 
   uint8_t type = incomingData[0];  // first message byte is the type of message
+  uint8_t idx;
   switch(type) {
+    case STATE:  // the message is button state
+      memcpy(&msgStatus, incomingData, sizeof(msgStatus));
+      idx = buttonId2Index(static_cast<cButton>(msgStatus.id));
+      clientsStatus[idx].id = msgStatus.id;
+      clientsStatus[idx].battery = msgStatus.battery;
+      clientsStatus[idx].timestamp = millis();
+      break;
     case DATA:  // the message is data
       memcpy(&msgIn, incomingData, sizeof(msgIn));
-
+      Serial.print("Button "); Serial.println(msgIn.id);
       Serial.print("pressed "); Serial.println(msgIn.pressed ? "true" : "false");
       Serial.print("falsestart "); Serial.println(msgIn.falsestart ? "true" : "false");
       Serial.print("selected "); Serial.println(msgIn.selected ? "true" : "false");
@@ -72,10 +80,11 @@ void OnDataRecv(uint8_t * mac, uint8_t *incomingData, uint8_t len) {
         //add peer
         esp_now_add_peer(mac, ESP_NOW_ROLE_COMBO, CHANNEL, NULL, 0);  // add the client to the peer list
         
-        //save to db
-        String dbKey = btnPrefix + pairing.id;
-        Serial.print("dbKey: "); Serial.println(dbKey);
-        db[SH(dbKey.c_str())] = mac;
+        //save to db        
+        idx = buttonId2Index(static_cast<cButton>(pairing.id));
+        clients[idx].id = pairing.id;
+        memcpy(&clients[idx].mac, mac, sizeof(clients[idx].mac));
+        db["btnClients"] = clients;
         
         //send to client
         espnow_sendPairingMessage(mac);
@@ -92,6 +101,7 @@ void espnow_sendMsg(cCommand cmd, cButton btn) {
   Serial.print(cmd);
   Serial.print(", btn - ");
   Serial.println(btn);
+  msgOut.msgType = DATA;
   //Find button's MAC id
   uint8_t btnMac = buttonId2Index(btn);
   //Set values to send
@@ -112,10 +122,13 @@ void espnow_sendMsg(cCommand cmd, cButton btn) {
   // Send message via ESP-NOW
   
   //TODO check client isMACEmpty
-  esp_now_send(clientAddress[btnMac], (uint8_t *) &msgOut, sizeof(msgOut));
+  if(clients[btnMac].id != 0 && !isMACEmpty(clients[btnMac].mac)){   
+    esp_now_send(clients[btnMac].mac, (uint8_t *) &msgOut, sizeof(msgOut)); 
+  }
 }
 
 void espnow_broadcastMsg(cCommand cmd) {
+  msgOut.msgType = DATA;
   switch (cmd) {
     case CMD_ENABLE:
       msgOut.enable = true;
@@ -135,7 +148,9 @@ void espnow_broadcastMsg(cCommand cmd) {
     // Send message via ESP-NOW
 
     //TODO check client isMACEmpty
-    esp_now_send(clientAddress[i], (uint8_t *)&msgOut, sizeof(msgOut));
+    if(clients[i].id != 0 && !isMACEmpty(clients[i].mac)){
+      esp_now_send(clients[i].mac, (uint8_t *)&msgOut, sizeof(msgOut));
+    }    
   }
 }
 

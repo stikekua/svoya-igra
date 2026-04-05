@@ -9,10 +9,9 @@ GyverDBFile db(&LittleFS, "/data.db");
 
 DB_KEYS(kk,
   btnsBlockTime,
-  roundDuration
-
+  roundDuration,
+  btnClients  
 );
-const char btnPrefix[] = "btn_";
 
 #include <SettingsESP.h>
 SettingsESP sett(PROJECT_NAME, &db);
@@ -24,8 +23,20 @@ IPAddress _apIP(192, 168, 5, 1); // or use <PROJECT_NAME>.local
 #include <espnow.h>
 #define CHANNEL 1
 uint8_t myMac[6];
-uint8_t clientAddress[BUTTON_CLIENT_COUNT][6];
 bool permitPairing = false;
+
+struct ButtonClient {
+    uint8_t id;
+    uint8_t mac[6];
+};
+ButtonClient clients[] = {{0, {0,0,0,0,0,0}}, {0, {0,0,0,0,0,0}}, {0, {0,0,0,0,0,0}}, {0, {0,0,0,0,0,0}}};
+
+struct ButtonClientStatus {
+    uint8_t id;
+    int battery;
+    unsigned long timestamp;
+};
+ButtonClientStatus clientsStatus[] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
 
 #include <WebSocketsServer.h>
 WebSocketsServer webSocket = WebSocketsServer(81);
@@ -81,7 +92,8 @@ int queue[4] = {0, 0, 0, 0};
 int queueSelector = 0;
 
 enum MessageType { PAIRING = 17,
-                   DATA = 1};
+                   DATA = 1,
+                   STATE = 2};
 MessageType messageType;
 
 //Structures to send data
@@ -107,11 +119,17 @@ typedef struct struct_pairing {
   uint8_t macAddr[6];
   uint8_t channel;
 } struct_pairing;
+typedef struct struct_status {
+  uint8_t msgType;
+  uint8_t id;
+  uint16_t battery;
+} struct_status;
 
 // Create a structure objects
 struct_message_in msgIn;
 struct_message_out msgOut;
 struct_pairing pairing;
+struct_status msgStatus;
 
 void setup() {
   Serial.begin(115200);
@@ -182,8 +200,8 @@ void loop() {
   if (printTimer.ready()) {
     //ADC
     batteryValue = analogRead(A0); // 0..1023
-    Serial.print("batteryValue = ");
-    Serial.println(batteryValue);
+    //Serial.print("batteryValue = ");
+    //Serial.println(batteryValue);
   }
 
   btn.tick();
@@ -204,18 +222,17 @@ void loop() {
 
 void tryRegisterButton(cButton button) {
   Serial.print("tryRegisterButton: "); Serial.println(button);
-  uint8_t macAddr[6];
-  String dbKey = btnPrefix + String(button);
-  Serial.print("dbKey: "); Serial.println(dbKey);
-  db[SH(dbKey.c_str())].writeTo(macAddr);
-
-  Serial.print("MAC from DB ");
-  printMAC(macAddr);
-  Serial.println();
-
   uint8_t i = buttonId2Index(button);
-  if(!isMACEmpty(macAddr)){      
-    memcpy(&clientAddress[i], macAddr, sizeof(clientAddress[i] ));
-    espnow_register(clientAddress[i]);
+
+  if(clients[i].id == 0){
+    Serial.println("Empty client cfg");
+    return;
+  }
+  Serial.print("MAC from DB ");
+  printMAC(clients[i].mac);
+  Serial.println();
+  
+  if(!isMACEmpty(clients[i].mac)){
+    espnow_register(clients[i].mac);
   }
 }
