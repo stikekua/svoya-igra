@@ -89,3 +89,8 @@ void brodcastPairing() {
   uint8_t broadcastAddr[] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
   esp_now_send(broadcastAddr, (uint8_t *)&pairing, sizeof(pairing));
 }
+
+void sendStatusMsg() {
+  // Send message via ESP-NOW
+  esp_now_send(masterAddress, (uint8_t *)&msgStatus, sizeof(msgStatus));
+}

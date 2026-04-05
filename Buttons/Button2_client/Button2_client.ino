@@ -10,7 +10,15 @@
 uint8_t masterAddress[6];
 uint8_t myMac[6];
 
-#define BTN_ID 1 
+// Battery + ---- R1 ----+---- R2 ---- GND
+//                       |
+//                   A0 (ESP8266)
+                   
+const int VREF = 1081;          // 1000mV for bare ESP8266 ADC
+const float DIVIDER_RATIO = 4.333;    // divider_ratio = (R1 + R2) / R2
+int batteryValue;
+
+#define BTN_ID 8
 // 1  Red
 // 2  Green
 // 4  Blue
@@ -22,7 +30,7 @@ uint8_t myMac[6];
 #define LED_BLINK_TIME 500
 #define LED_BLINK2_TIME 250
 #define LED_PAIRING_TIME 100
-#define TIMER1_TIME 5000
+#define TIMER1_TIME 5000  //pairing msg send time
 
 GButton mainBtn(MAINBUTTON_PIN);  // (по умолч. HIGH_PULL и NORM_OPEN)
 //GButton pairBtn(PAIRBTN_PIN); // (по умолч. HIGH_PULL и NORM_OPEN)
@@ -46,7 +54,8 @@ Timer blinkPairingTimer(LED_PAIRING_TIME);
 Timer Timer1(TIMER1_TIME);
 
 enum MessageType { PAIRING = 17,
-                   DATA = 1};
+                   DATA = 1,
+                   STATE = 2};
 MessageType messageType;
 
 //Structures to send data
@@ -75,10 +84,17 @@ typedef struct struct_pairing {
   uint8_t channel;
 } struct_pairing;
 
+typedef struct struct_status {
+  uint8_t msgType;
+  uint8_t id;
+  uint16_t battery;
+} struct_status;
+
 // Create a structure objects
 struct_message_in msgIn;
 struct_message_out msgOut;
 struct_pairing pairing;
+struct_status msgStatus;
 
 void setup() {
   Serial.begin(115200);
@@ -148,6 +164,12 @@ void loop() {
   } else {
     //normal mode
 
+    if (Timer1.ready()) {
+      batteryMeasure();
+      makeStatusMessage();
+      sendStatusMsg();
+    }
+
     if (blocked) {
       if (currentMillis - blockTimerMillis >= BLOCK_TIME) {
         blocked = false;
@@ -186,9 +208,27 @@ void loop() {
   }
 }
 
+void batteryMeasure() {
+  int adc = analogRead(A0);
+  float bat = (adc * VREF / 1023.0) * DIVIDER_RATIO;
+  batteryValue = (int)bat;
+
+  Serial.print("ADC: ");
+  Serial.print(adc);
+  Serial.print("  Voltage: ");
+  Serial.print(batteryValue);
+  Serial.println(" mV");
+}
+
 void makePairingMessage(){
   pairing.msgType = PAIRING;
   pairing.id = BTN_ID;
   memcpy(&pairing.macAddr, myMac, sizeof(pairing.macAddr));
   pairing.channel = CHANNEL;
+}
+
+void makeStatusMessage(){
+  msgStatus.msgType = STATE;
+  msgStatus.id = BTN_ID;
+  msgStatus.battery = batteryValue;
 }
