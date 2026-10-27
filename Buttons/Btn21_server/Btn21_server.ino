@@ -8,6 +8,7 @@
 #include <ESP8266mDNS.h>
 #include <timer.h>
 #include <EEPROM.h>
+#include "secrets.h"  // SECRET_AP_PASSWORD; copy secrets.h.example
 
 #define BUTTON_CLIENT_COUNT 4
 
@@ -19,7 +20,7 @@ bool permitPairing = false;
 
 IPAddress _apIP(192, 168, 5, 1);
 String _ssidAP = "SvoyaIgraAP2";
-String _passwordAP = "12345678";
+String _passwordAP = SECRET_AP_PASSWORD;
 
 MDNSResponder mdns;
 ESP8266WebServer server(80);
