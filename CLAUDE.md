@@ -66,6 +66,12 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
 - `SvoyaIgra.TestClient`: console app for exercising the Dal services and import against a real DB.
 - `SvoyaIgra.Btn.WSTestClient` / `Btn.ButtonClient`: WPF clients for testing the button WebSocket server.
 
+### Related project outside this repo: sibot
+- Part of the Svoya Igra project: a Python Telegram bot where authors submit questions. It lives in its own **private** repo, with its own PostgreSQL database and MinIO bucket.
+- It has no direct link to this repo: no shared code, and a different database from the SQL Server one these apps use.
+- Changes to sibot belong in its own repo, not here.
+- Local paths, hosting and infrastructure details are in the gitignored `CLAUDE.local.md`. Don't copy them into tracked files.
+
 ## Configuration
 - Each app has its own `appsettings.json`, copied to the output folder, with `ConnectionStrings:SvoyaIgraDbContext`. The Game also has `MultimediaStore:RootPath`. The committed default is LocalDB (`(localDb)\MSSQLLocalDB`, database `SvoyaIgra`).
 - Secrets live in a gitignored `.env` at the repo root (template: `.env.example`).
