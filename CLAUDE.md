@@ -79,4 +79,8 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
   - So `ConnectionStrings__SvoyaIgraDbContext` from `.env` overrides the LocalDB default. With no `.env`, the apps fall back to LocalDB.
   - On a deployed machine, put `.env` next to the exe.
   - Any new config entry point must follow the same pattern.
-- The repo is public on GitHub. A PreToolUse hook (`.claude/hooks/secret-guard.sh`) blocks `git add`/`git commit` in two cases: an `appsettings*.json` that would be committed contains a password, or a `.env` file is staged or force-added.
+- The repo is public on GitHub. `.claude/hooks/secret-guard.sh` blocks commits that would publish secrets or private infrastructure details:
+  - local-only files: `.env`, `*.env`, `.env.*` (except `.env.example`), firmware `secrets.h`, `CLAUDE.local.md`, `docs/local/`;
+  - added lines with passwords, credentialed URIs, S3/MinIO/AWS keys, Telegram bot tokens, private keys, or private (RFC 1918) IP addresses.
+- It runs as a Claude Code PreToolUse hook and as a git pre-commit hook via `.githooks/`. Enable the git hook once per clone with `git config core.hooksPath .githooks`.
+- Infrastructure details (hosts, roles, buckets) never go into tracked files; keep them in `CLAUDE.local.md` or `docs/local/`, both gitignored.
