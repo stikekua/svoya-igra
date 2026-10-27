@@ -68,4 +68,9 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
 
 ## Configuration
 - Each app has its own `appsettings.json`, copied to the output folder, with `ConnectionStrings:SvoyaIgraDbContext`. The Game also has `MultimediaStore:RootPath`. The committed default is LocalDB (`(localDb)\MSSQLLocalDB`, database `SvoyaIgra`).
-- Don't commit real remote credentials. A PreToolUse hook (`.claude/hooks/secret-guard.sh`) blocks `git add`/`git commit` when a staged or broadly-added `appsettings*.json` contains a password.
+- Secrets live in a gitignored `.env` at the repo root (template: `.env.example`).
+  - All six config sites (the 4 apps plus both migration factories) call `DotNetEnv.Env.TraversePath().Load()`, then `.AddEnvironmentVariables()` after `appsettings.json`.
+  - So `ConnectionStrings__SvoyaIgraDbContext` from `.env` overrides the LocalDB default. With no `.env`, the apps fall back to LocalDB.
+  - On a deployed machine, put `.env` next to the exe.
+  - Any new config entry point must follow the same pattern.
+- The repo is public on GitHub. A PreToolUse hook (`.claude/hooks/secret-guard.sh`) blocks `git add`/`git commit` in two cases: an `appsettings*.json` that would be committed contains a password, or a `.env` file is staged or force-added.

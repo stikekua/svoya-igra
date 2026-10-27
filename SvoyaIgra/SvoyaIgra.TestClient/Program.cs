@@ -16,9 +16,11 @@ class Program
     {
         Ui.Write("Hello!");
 
+        DotNetEnv.Env.TraversePath().Load();
         var builder = new ConfigurationBuilder()
             .SetBasePath(Directory.GetCurrentDirectory())
-            .AddJsonFile("appsettings.json", false, true);
+            .AddJsonFile("appsettings.json", false, true)
+            .AddEnvironmentVariables();
         _config = builder.Build();
         var serviceCollection = new ServiceCollection();
 
