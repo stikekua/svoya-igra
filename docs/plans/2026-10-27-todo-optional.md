@@ -9,12 +9,17 @@
 
 Любой пункт можно выбросить.
 
-- [ ] Доделать и закоммитить `TopicsPreview`. В `GamePhaseEnum` сейчас `TopicsPreview = 10`
-      и `Question = 10`, поэтому `IsQuestion` срабатывает и на превью тем.
-- [ ] Влить `claude-code-setup` в `main` (или сразу в `dev-claude`).
-- [ ] Тестовый проект `SvoyaIgra.Tests` (xUnit): `ButtonMessageDecoder`, парсеры конфигов,
-      маппинг DTO. Тестов сейчас нет совсем.
-- [ ] Интеграционные тесты Dal на обоих провайдерах (LocalDB и тестовая база на домашнем Postgres или
-      Testcontainers), когда будет P2.
-- [ ] GitHub Actions на `windows-latest`: `dotnet build` и `dotnet test`. Репозиторий
+- [ ] Доделать `TopicsPreview` (незаконченная работа лежит в ветке `wip/topics-preview`).
+      В `GamePhaseEnum` там `TopicsPreview = 10` и `Question = 10`, поэтому `IsQuestion`
+      срабатывает и на превью тем.
+- [x] Влить `claude-code-setup` в `dev-claude` (ветка создана от неё).
+- [ ] «Кот в мешке» не должен ронять игру. `GameService.GetCatQuestionAsync` дважды делает
+      `.First()`: падает, если нет свободной темы раунда на нужном языке (все в раундах) или у
+      выбранной темы нет вопросов. Финал уже защищён так же (`GetTopicsFinalAsync` пропускает
+      темы без вопроса). Есть идея, как переделать, — позже.
+- [ ] Юнит-тесты в `SvoyaIgra.Tests` (проект появится в P2a): `ButtonMessageDecoder`,
+      парсеры конфигов, маппинг DTO.
+- [x] Интеграционные тесты Dal на обоих провайдерах — перенесены в [P2](2026-10-27-p2-postgresql.md).
+- [ ] GitHub Actions: `dotnet build`, `dotnet test`, `has-pending-model-changes` по всем
+      контекстам; тесты Dal — с сервис-контейнерами SQL Server и Postgres. Репозиторий
       публичный, Actions бесплатны, секреты не нужны.
