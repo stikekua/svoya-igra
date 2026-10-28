@@ -53,7 +53,11 @@ public static class DatabaseConfiguration
             {
                 if (migrationsHistorySchema != null) o.MigrationsHistoryTable("__EFMigrationsHistory", migrationsHistorySchema);
             }),
-            _ => throw new NotSupportedException($"{provider} is not supported yet."),
+            DatabaseProvider.PostgreSql => options.UseNpgsql(connectionString, o =>
+            {
+                if (migrationsHistorySchema != null) o.MigrationsHistoryTable("__EFMigrationsHistory", migrationsHistorySchema);
+            }),
+            _ => throw new NotSupportedException($"{provider} is not supported."),
         };
     }
 }

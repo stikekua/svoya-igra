@@ -12,8 +12,10 @@ class Program
     private static IConfiguration _config;
     private static IServiceProvider _serviceProvider;
 
-    static void Main()
+    static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == CopyDbCommand.Name) return CopyDbCommand.Run(args[1..]);
+
         Ui.Write("Hello!");
 
         DotNetEnv.Env.NoClobber().TraversePath().Load(); // real environment variables win over .env
@@ -36,7 +38,7 @@ class Program
             switch (index)
             {
                 case 0:
-                    return;
+                    return 0;
                 case 1:
                     var authorActions = _serviceProvider.GetService<IAuthorActions>();
                     authorActions.PerformAuthorAction();

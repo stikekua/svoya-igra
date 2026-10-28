@@ -17,23 +17,34 @@ dotnet run --project SvoyaIgra/SvoyaIgra.QuestionTool    # question bank editor 
 dotnet run --project SvoyaIgra/SvoyaIgra.MultimediaViewer
 dotnet run --project SvoyaIgra/SvoyaIgra.Btn.WSTestServer  # fake button server on ws://localhost:81
 
-dotnet test SvoyaIgra/SvoyaIgra.Tests                    # Dal integration tests on throwaway LocalDB databases
+dotnet test SvoyaIgra/SvoyaIgra.Tests                    # Dal tests on LocalDB and PostgreSQL (Docker needed)
 dotnet test SvoyaIgra/SvoyaIgra.Tests --filter "FullyQualifiedName~GameServiceTests"   # one class
 dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --lang ru   # whole game, no mouse; exit 0 = passed
+dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --provider PostgreSql --connection "<cs>" --lang ru
+
+# local PostgreSQL 17 for development on 127.0.0.1:5433 (password in the gitignored .env.postgres-dev)
+docker compose -f docker/postgres-dev/compose.yaml --env-file .env.postgres-dev up -d
+# copy a whole database into a freshly migrated, empty one (any provider to any provider)
+dotnet run --project SvoyaIgra/SvoyaIgra.TestClient -- copy-db --from-provider SqlServer --from "<cs>" --to-provider PostgreSql --to "<cs>" [--verify-only]
 ```
 
-- `SvoyaIgra.Tests` (xUnit): every test class is written once against `TestDatabase` and has one subclass per provider (`…_SqlServer`). Each class gets its own database built by the real migrations and dropped afterwards; each test starts with empty tables (`ResetAsync`) and seeds its own rows via `Seed`.
+- `SvoyaIgra.Tests` (xUnit): every test class is written once against `TestDatabase` and has one subclass per provider (`…_SqlServer` on LocalDB, `…_PostgreSql` in a `postgres:17-alpine` Testcontainers container shared by the run). Each class gets its own database built by the real migrations and dropped afterwards; each test starts with empty tables (`ResetAsync`) and seeds its own rows via `Seed`. A change counts as done only when both providers pass.
 - `SvoyaIgra.GameSmoke` runs the real Game app in-process: drives the cockpit commands through every phase and question type, presses buzzers through an in-process `Btn.WSTestServer`, closes the game's MessageBoxes as failures, and reports missing media as data warnings. It needs a desktop session, so it is not a CI job. It writes one game session per run, defaults to LocalDB `SvoyaIgra`, and refuses Azure unless `--allow-azure`. Options: `--connection`, `--provider`, `--lang`, `--stuck-after`.
+- `copy-db` (`Dal/DatabaseCopier.cs`) keeps Ids, moves PostgreSQL identity sequences, converts SQL Server's zone-less game times (local before 2026-10-28; `--source-times`), then compares row counts and a hash of every table. It refuses a non-empty target and Azure without `--allow-azure`.
 
-EF Core migrations live in `SvoyaIgra.DbMigrations`, which has **two** contexts, so `--context` is always required. The design-time factories read `appsettings.json` from the current directory, so run from that project folder:
+EF Core migrations live in `SvoyaIgra.DbMigrations`: **two** schemas times **two** providers = four contexts, so `--context` is always required, and every model change needs a migration for both providers. Run from that project folder (the factories read `appsettings.json` and `.env` there):
 
 ```bash
 cd SvoyaIgra/SvoyaIgra.DbMigrations
 dotnet ef migrations add <Name> --context QBankDbMigrationContext --output-dir Migrations/QBank
 dotnet ef migrations add <Name> --context GameDbMigrationContext  --output-dir Migrations/Game
+dotnet ef migrations add <Name> --context QBankDbMigrationPostgreSqlContext --output-dir Migrations/QBank/PostgreSql
+dotnet ef migrations add <Name> --context GameDbMigrationPostgreSqlContext  --output-dir Migrations/Game/PostgreSql
 dotnet ef database update --context QBankDbMigrationContext
 dotnet ef migrations has-pending-model-changes --context QBankDbMigrationContext  # model vs snapshot, no DB needed
 ```
+
+- SQL Server contexts use `ConnectionStrings:SvoyaIgraDbContext`. PostgreSQL contexts use `ConnectionStrings:SvoyaIgraDbMigrations` (the schema owner role, never the app role; no fallback) and have no seed rows, because a PostgreSQL database is filled by `copy-db`.
 
 Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons/<Sketch>/` folder is one sketch; the extra `.ino` files in a folder are tabs of the same sketch.
 
@@ -42,7 +53,7 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
 ### Database: one DB, two schemas, provider chosen by config
 - `SvoyaIgra.Dal` holds entities (`Bo/`), DTOs, services, and the one `SvoyaIgraDbContext` (both schemas).
 - The model is defined only in `ModelBuilderExtensions`: `AddQBankModel()` creates the `QBank` schema (Author, Topic, Question) and `AddGameModel()` creates the `Game` schema (GameSessions).
-- Every app calls `services.AddSvoyaIgraDb(config)` (`Dal/DatabaseConfiguration.cs`). It reads `Database:Provider` (`SqlServer` default; `PostgreSql` is planned, see `docs/plans/2026-10-27-p2-postgresql.md`) and the `SvoyaIgraDbContext` connection string. It registers `IDbContextFactory<SvoyaIgraDbContext>` and the four Dal services as singletons.
+- Every app calls `services.AddSvoyaIgraDb(config)` (`Dal/DatabaseConfiguration.cs`). It reads `Database:Provider` (`SqlServer` default, or `PostgreSql`; see `docs/plans/2026-10-27-p2-postgresql.md`) and the `SvoyaIgraDbContext` connection string. Table and column names are PascalCase on both providers (quoted in PostgreSQL: `"QBank"."Question"`). It registers `IDbContextFactory<SvoyaIgraDbContext>` and the four Dal services as singletons.
 - Services open a short-lived context per call (`await using var db = await _dbContextFactory.CreateDbContextAsync()`) and return materialized results, never an `IQueryable`, because the ViewModels that hold them are singletons.
 - Queries must behave the same on every provider: keep `OrderBy(x => Guid.NewGuid())` for random order (`EF.Functions.Random()` is `RAND()` on SQL Server, evaluated once per query), compare names with `ToLower()` on both sides, and store times as `DateTime.UtcNow`.
 - Migrations use separate contexts per schema (`QBankDbMigrationContext`, `GameDbMigrationContext`), each with its own `__EFMigrationsHistory` table in its schema. Seed data is in `DbMigrations/Data/InitialData.cs`, added through the virtual `AddSeedData` so a provider-specific subclass can skip it.

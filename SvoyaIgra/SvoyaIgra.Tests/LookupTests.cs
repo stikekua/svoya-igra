@@ -63,3 +63,6 @@ public abstract class LookupTests<TDb>(TDb db) : DalTestBase<TDb>(db) where TDb 
 
 public sealed class LookupTests_SqlServer(SqlServerTestDatabase db)
     : LookupTests<SqlServerTestDatabase>(db), IClassFixture<SqlServerTestDatabase>;
+
+public sealed class LookupTests_PostgreSql(PostgreSqlTestDatabase db)
+    : LookupTests<PostgreSqlTestDatabase>(db), IClassFixture<PostgreSqlTestDatabase>;

@@ -108,6 +108,26 @@
 
 ## P2b. PostgreSQL (L)
 
+**Статус (2026-10-28): код сделан и проверен на локальном Postgres в Docker, ждёт коммита.**
+Инфраструктура (раздел 3) отложена по решению: пока homelab не трогаем. Имена — PascalCase
+(snake_case по правилу homelab можно включить позже, это отдельное решение).
+- `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.3; `ConfigureDatabaseProvider` умеет `PostgreSql`.
+- Postgres-контексты миграций, фабрики на `ConnectionStrings:SvoyaIgraDbMigrations` без
+  отката, по одной начальной миграции на схему, без сидов; `has-pending-model-changes` чисто
+  для всех четырёх контекстов.
+- `SvoyaIgra.Tests`: те же тесты на Postgres (Testcontainers, `postgres:17-alpine`) плюс тесты
+  копирования в обе стороны — 40 зелёных.
+- Локальный Postgres для разработки: `docker/postgres-dev/compose.yaml`, только
+  `127.0.0.1:5433`, пароль в `.env.postgres-dev` (gitignored).
+- `copy-db` (TestClient): LocalDB → Postgres — 5 авторов, 91 тема, 434 вопроса, 24 игры, все
+  таблицы совпадают по количеству и хэшу. Нашлась и учтена разница в точности времени:
+  SQL Server хранит 100 нс, Postgres — микросекунды.
+- `SvoyaIgra.GameSmoke` на Postgres: `ru` и `en` проходят.
+- Не сделано: роль приложения, гранты, `pg_hba`, лимит соединений и обратные тесты — это
+  раздел 3, ждёт решения по homelab. Локально всё работает под суперпользователем контейнера.
+- В LocalDB и копии остались 19 тестовых игр от смоук-прогонов 2026-10-27/28 — перед переносом
+  на домашний сервер их стоит удалить.
+
 ### 1. Провайдер
 
 - `Npgsql.EntityFrameworkCore.PostgreSQL` 10.0.3 в `Directory.Packages.props`;
@@ -123,7 +143,7 @@
 
 - В `SvoyaIgra.DbMigrations`: `QBankDbMigrationPostgreSqlContext : QBankDbMigrationContext` и
   `GameDbMigrationPostgreSqlContext : GameDbMigrationContext`, свои фабрики, папки
-  `Migrations/QBank.PostgreSql` и `Migrations/Game.PostgreSql`, по **одной начальной миграции**.
+  `Migrations/QBank/PostgreSql` и `Migrations/Game/PostgreSql`, по **одной начальной миграции**.
   Историю SQL Server не переигрывать: она прописывает `nvarchar` и `SqlServer:Identity`.
   Сидов нет. `__EFMigrationsHistory` — в своей схеме, как сейчас.
 - Строка для миграций — отдельная, `ConnectionStrings:SvoyaIgraDbMigrations`, под ролью-владельцем

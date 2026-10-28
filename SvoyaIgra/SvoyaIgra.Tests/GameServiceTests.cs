@@ -127,3 +127,6 @@ public abstract class GameServiceTests<TDb>(TDb db) : DalTestBase<TDb>(db) where
 
 public sealed class GameServiceTests_SqlServer(SqlServerTestDatabase db)
     : GameServiceTests<SqlServerTestDatabase>(db), IClassFixture<SqlServerTestDatabase>;
+
+public sealed class GameServiceTests_PostgreSql(PostgreSqlTestDatabase db)
+    : GameServiceTests<PostgreSqlTestDatabase>(db), IClassFixture<PostgreSqlTestDatabase>;

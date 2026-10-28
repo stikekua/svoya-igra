@@ -29,3 +29,6 @@ public abstract class MigrationTests<TDb>(TDb db) where TDb : TestDatabase
 
 public sealed class MigrationTests_SqlServer(SqlServerTestDatabase db)
     : MigrationTests<SqlServerTestDatabase>(db), IClassFixture<SqlServerTestDatabase>;
+
+public sealed class MigrationTests_PostgreSql(PostgreSqlTestDatabase db)
+    : MigrationTests<PostgreSqlTestDatabase>(db), IClassFixture<PostgreSqlTestDatabase>;

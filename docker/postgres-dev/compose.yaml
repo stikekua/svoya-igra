@@ -1,0 +1,23 @@
+# Local PostgreSQL for development, same major version as the home server.
+# Listens on 127.0.0.1:5433 only (5432 may be taken by a locally installed PostgreSQL).
+#
+#   docker compose -f docker/postgres-dev/compose.yaml --env-file .env.postgres-dev up -d
+#
+# .env.postgres-dev (gitignored, see .env.example) holds SVOYAIGRA_PG_DEV_PASSWORD.
+name: svoyaigra-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: svoyaigra-pg-dev
+    environment:
+      POSTGRES_DB: svoyaigra
+      POSTGRES_PASSWORD: ${SVOYAIGRA_PG_DEV_PASSWORD:?set SVOYAIGRA_PG_DEV_PASSWORD in .env.postgres-dev}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  pgdata: {}

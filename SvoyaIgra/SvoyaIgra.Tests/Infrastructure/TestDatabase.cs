@@ -4,6 +4,8 @@ using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.DbMigrations.DbContexts;
 using SvoyaIgra.Shared.Constants;
 using SvoyaIgra.Shared.Entities;
+using Npgsql;
+using Testcontainers.PostgreSql;
 
 namespace SvoyaIgra.Tests.Infrastructure;
 
@@ -23,13 +25,14 @@ public abstract class TestDatabase : IAsyncLifetime
 
     public IDbContextFactory<SvoyaIgraDbContext> ContextFactory => new Factory(this);
 
-    public QBankDbMigrationContext CreateQBankMigrationContext() =>
+    /// <summary>The migration contexts this provider deploys with (PostgreSQL has its own subclasses).</summary>
+    public virtual QBankDbMigrationContext CreateQBankMigrationContext() =>
         new(Options<QBankDbMigrationContext>(DbConstants.SchemaQBank));
 
-    public GameDbMigrationContext CreateGameMigrationContext() =>
+    public virtual GameDbMigrationContext CreateGameMigrationContext() =>
         new(Options<GameDbMigrationContext>(DbConstants.SchemaGame));
 
-    public async Task InitializeAsync()
+    public virtual async Task InitializeAsync()
     {
         await using (var qbank = CreateQBankMigrationContext()) await qbank.Database.MigrateAsync();
         await using (var game = CreateGameMigrationContext()) await game.Database.MigrateAsync();
@@ -51,7 +54,7 @@ public abstract class TestDatabase : IAsyncLifetime
         await ctx.Set<Author>().ExecuteDeleteAsync();
     }
 
-    private DbContextOptions<TContext> Options<TContext>(string? migrationsHistorySchema = null) where TContext : DbContext
+    protected DbContextOptions<TContext> Options<TContext>(string? migrationsHistorySchema = null) where TContext : DbContext
     {
         var builder = new DbContextOptionsBuilder<TContext>();
         builder.ConfigureDatabaseProvider(Provider, ConnectionString, migrationsHistorySchema);
@@ -70,4 +73,41 @@ public sealed class SqlServerTestDatabase : TestDatabase
 
     public override string ConnectionString =>
         $@"Server=(localDb)\MSSQLLocalDB;Database={Name};Trusted_Connection=True";
+}
+
+/// <summary>
+/// A database in a PostgreSQL container shared by the whole test run (needs Docker).
+/// Same major version as the home server.
+/// </summary>
+public sealed class PostgreSqlTestDatabase : TestDatabase
+{
+    private static readonly Lazy<Task<PostgreSqlContainer>> Container = new(async () =>
+    {
+        var container = new PostgreSqlBuilder("postgres:17-alpine").Build();
+        await container.StartAsync();
+        return container;
+    });
+
+    private string? _connectionString;
+
+    public override DatabaseProvider Provider => DatabaseProvider.PostgreSql;
+
+    public override string ConnectionString =>
+        _connectionString ?? throw new InvalidOperationException("The PostgreSQL container is not started yet.");
+
+    public override QBankDbMigrationContext CreateQBankMigrationContext() =>
+        new QBankDbMigrationPostgreSqlContext(Options<QBankDbMigrationPostgreSqlContext>(DbConstants.SchemaQBank));
+
+    public override GameDbMigrationContext CreateGameMigrationContext() =>
+        new GameDbMigrationPostgreSqlContext(Options<GameDbMigrationPostgreSqlContext>(DbConstants.SchemaGame));
+
+    public override async Task InitializeAsync()
+    {
+        var container = await Container.Value;
+        _connectionString = new NpgsqlConnectionStringBuilder(container.GetConnectionString())
+        {
+            Database = Name.ToLowerInvariant(),
+        }.ConnectionString;
+        await base.InitializeAsync();
+    }
 }
