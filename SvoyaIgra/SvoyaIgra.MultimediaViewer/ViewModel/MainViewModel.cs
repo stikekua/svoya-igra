@@ -3,8 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace SvoyaIgra.MultimediaViewer.ViewModel;
 
-[INotifyPropertyChanged]
-public partial class MainViewModel
+public partial class MainViewModel : ObservableObject
 {
     [ObservableProperty]
     private object _currentView;

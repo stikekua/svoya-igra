@@ -2,8 +2,7 @@
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
-[INotifyPropertyChanged]
-public partial class QuestionsViewModel
+public partial class QuestionsViewModel : ObservableObject
 {
     
 }

@@ -4,8 +4,7 @@ using FontAwesome.Sharp;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
-[INotifyPropertyChanged]
-public partial class MainViewModel
+public partial class MainViewModel : ObservableObject
 {
     [ObservableProperty]
     private object _currentView;

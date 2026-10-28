@@ -9,8 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace SvoyaIgra.Btn.ButtonClient.ViewModel;
 
-[INotifyPropertyChanged]
-public partial class MainViewModel : IMainViewModel
+public partial class MainViewModel : ObservableObject, IMainViewModel
 {
     // Logging support
     private static readonly ILog Log = LogManager.GetLogger(typeof(MainViewModel));

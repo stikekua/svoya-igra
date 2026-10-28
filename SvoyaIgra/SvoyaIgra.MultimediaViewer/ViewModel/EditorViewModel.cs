@@ -1,6 +1,7 @@
 ﻿using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Threading.Tasks;
 using SvoyaIgra.MultimediaProvider.Services;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,8 +13,7 @@ using SvoyaIgra.Dal.Services;
 
 namespace SvoyaIgra.MultimediaViewer.ViewModel;
 
-[INotifyPropertyChanged]
-public partial class EditorViewModel
+public partial class EditorViewModel : ObservableObject
 {
     private readonly IMultimediaService _multimediaService;
     private readonly ITopicService _topicService;
@@ -108,7 +108,7 @@ public partial class EditorViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanLoadQuestions))]
-    private async void LoadQuestions(object obj)
+    private async Task LoadQuestions(object obj)
     {
         var qs = await _questionService.GetQuestionsByTopicAsync(SelectedTopic.Id) ?? new List<QuestionDto>();
         Questions = qs.ToList();
@@ -121,7 +121,7 @@ public partial class EditorViewModel
     }
 
     [RelayCommand(CanExecute = nameof(CanSetMultimedia))]
-    private async void SetMultimediaId(object obj)
+    private async Task SetMultimediaId(object obj)
     {
         if (!string.IsNullOrWhiteSpace(SelectedQuestion.MultimediaId)) //not empty
         {

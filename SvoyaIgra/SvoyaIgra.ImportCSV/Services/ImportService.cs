@@ -55,11 +55,14 @@ public class ImportService : IImportService
             {
                 //TODO rewrite to log
                 Console.WriteLine($"{e.Message} " + (e.InnerException == null ? string.Empty : e.InnerException.Message));
-                Console.WriteLine($"Row: {csvReader.Context.Parser.Row}; RawLine: {csvReader.Context.Parser.RawRecord}");
-                if (csvReader.Context.Reader.CurrentIndex >= 0 &&
-                    csvReader.Context.Reader.CurrentIndex < csvReader.Context.Reader.HeaderRecord.Length)
+                var parser = csvReader.Context.Parser;
+                var contextReader = csvReader.Context.Reader;
+                Console.WriteLine($"Row: {parser?.Row}; RawLine: {parser?.RawRecord}");
+                if (contextReader?.HeaderRecord is { } header &&
+                    contextReader.CurrentIndex >= 0 &&
+                    contextReader.CurrentIndex < header.Length)
                 {
-                    Console.WriteLine($"Column: {csvReader.Context.Reader.CurrentIndex}; ColumnName: {csvReader.Context.Reader.HeaderRecord[csvReader.Context.Reader.CurrentIndex]}");
+                    Console.WriteLine($"Column: {contextReader.CurrentIndex}; ColumnName: {header[contextReader.CurrentIndex]}");
                 }
                 return null;
             }

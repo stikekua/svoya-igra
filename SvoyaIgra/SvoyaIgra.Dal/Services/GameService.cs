@@ -4,7 +4,6 @@ using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Helpers;
 using SvoyaIgra.Shared.Entities;
 using System.Linq;
-using Microsoft.EntityFrameworkCore.Internal;
 using SvoyaIgra.Shared.Constants;
 
 namespace SvoyaIgra.Dal.Services;

@@ -13,8 +13,7 @@ using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.MultimediaViewer.ViewModel;
 
-[INotifyPropertyChanged]
-public partial class ViewerViewModel
+public partial class ViewerViewModel : ObservableObject
 {
     private readonly IMultimediaService _multimediaService;
 

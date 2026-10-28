@@ -2,13 +2,13 @@
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Threading.Tasks;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
-[INotifyPropertyChanged]
-public partial class AuthorsViewModel
+public partial class AuthorsViewModel : ObservableObject
 {
     [ObservableProperty] 
     public ObservableCollection<AuthorDto> _authors = new ObservableCollection<AuthorDto>();
@@ -24,14 +24,14 @@ public partial class AuthorsViewModel
     }
 
     [RelayCommand]
-    private async void LoadAuthors(object obj)
+    private async Task LoadAuthors(object obj)
     {
         var authors = await _authorService.GetAllAuthorsAsync();
         Authors = new ObservableCollection<AuthorDto>(authors);
     }
 
     [RelayCommand]
-    private async void CreateAuthor(object obj)
+    private async Task CreateAuthor(object obj)
     {
         if (string.IsNullOrWhiteSpace(NewAuthorName)) return;
         if (Authors.Count == 0) return;

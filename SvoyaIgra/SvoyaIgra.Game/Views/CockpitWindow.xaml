@@ -11,7 +11,7 @@
         xmlns:viewModels="clr-namespace:SvoyaIgra.Game.ViewModels"
         xmlns:sharedEntities="clr-namespace:SvoyaIgra.Shared.Entities;assembly=SvoyaIgra.Shared"        
         xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers"
-        xmlns:i="clr-namespace:System.Windows.Interactivity;assembly=System.Windows.Interactivity"
+        xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
         xmlns:enums="clr-namespace:SvoyaIgra.Game.Enums"
         mc:Ignorable="d"
         Title="CockpitWindow" 

@@ -6,7 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-All .NET projects target `net6.0` / `net6.0-windows` (WPF, Windows only). There are no test projects and no CI.
+All .NET projects target `net10.0` / `net10.0-windows` (WPF, Windows only); `global.json` requires SDK 10.0.100 or a later feature band. There are no test projects and no CI.
+
+Package versions are central: `SvoyaIgra/Directory.Packages.props` holds every version, and `.csproj` files use `<PackageReference Include="..." />` without `Version`. `dotnet-ef` is a local tool (`dotnet-tools.json`): run `dotnet tool restore` once per clone.
 
 ```bash
 dotnet build SvoyaIgra/SvoyaIgra.sln
@@ -23,6 +25,7 @@ cd SvoyaIgra/SvoyaIgra.DbMigrations
 dotnet ef migrations add <Name> --context QBankDbMigrationContext --output-dir Migrations/QBank
 dotnet ef migrations add <Name> --context GameDbMigrationContext  --output-dir Migrations/Game
 dotnet ef database update --context QBankDbMigrationContext
+dotnet ef migrations has-pending-model-changes --context QBankDbMigrationContext  # model vs snapshot, no DB needed
 ```
 
 Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons/<Sketch>/` folder is one sketch; the extra `.ino` files in a folder are tabs of the same sketch.
