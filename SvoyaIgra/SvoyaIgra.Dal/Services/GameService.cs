@@ -122,8 +122,10 @@ public class GameService<TContext> : IGameService where TContext : DbContext
         }
         else
         {
+            //only topics that have a final question, otherwise the final round has nothing to ask
             topics.AddRange(_dbContext.Set<Topic>()
-                .Where(t => t.Difficulty == TopicDifficulty.Final && t.Lang == lang)
+                .Where(t => t.Difficulty == TopicDifficulty.Final && t.Lang == lang &&
+                            _dbContext.Set<Question>().Any(q => q.TopicId == t.Id && q.Difficulty == QuestionDifficulty.LevelFinal))
                 .OrderBy(x => Guid.NewGuid()).Take(GameConstants.Final.TopicsCount)
                 .Select(t => t.ToDto())
             );
@@ -135,18 +137,19 @@ public class GameService<TContext> : IGameService where TContext : DbContext
             await _dbContext.SaveChangesAsync();
         }
 
+        var topicsWithQuestion = new List<TopicDto>();
         foreach (var topic in topics)
         {
-            var questions = new List<QuestionDto>();
-            questions.Add(_dbContext.Set<Question>()
+            var question = _dbContext.Set<Question>()
                 .Where(q => q.TopicId == topic.Id && q.Difficulty == QuestionDifficulty.LevelFinal)
-                .OrderBy(x => Guid.NewGuid()).Take(1)
-                .First().ToDto()
-            );
-            topic.Questions = questions;
+                .OrderBy(x => Guid.NewGuid())
+                .FirstOrDefault();
+            if (question == null) continue; //e.g. the question was deleted after the topic set was saved
+            topic.Questions = new List<QuestionDto> { question.ToDto() };
+            topicsWithQuestion.Add(topic);
         }
 
-        return topics;
+        return topicsWithQuestion;
     }
 
     public async Task<TopicDto> GetCatQuestionAsync(Guid gameId)
