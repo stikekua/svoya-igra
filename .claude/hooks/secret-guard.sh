@@ -61,8 +61,9 @@ scan_lines() { # $1 = label, stdin = unified diff with added lines
   local f
   while IFS= read -r f; do
     [ -n "$f" ] && offenders+=("$f ($1: looks like a secret or private address)")
-  done < <(gawk -v skip="$skip_re" -v pf="$patfile" '
-    BEGIN { IGNORECASE = 1; while ((getline p < pf) > 0) if (p != "") pats[++n] = p }
+  done < <(SKIP_RE="$skip_re" gawk -v pf="$patfile" '
+    BEGIN { IGNORECASE = 1; skip = ENVIRON["SKIP_RE"]  # ENVIRON keeps backslashes; -v would eat them
+            while ((getline p < pf) > 0) if (p != "") pats[++n] = p }
     /^\+\+\+ b\// { file = substr($0, 7); skipf = (file ~ skip); next }
     /^\+\+\+ / || /^---/ { next }
     /^\+/ {
