@@ -3,7 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SvoyaIgra.ImportCSV.Services;
 using SvoyaIgra.TestClient.Actions;
-using SvoyaIgra.TestClient.Data;
+using SvoyaIgra.Dal;
 
 namespace SvoyaIgra.TestClient;
 
@@ -16,7 +16,7 @@ class Program
     {
         Ui.Write("Hello!");
 
-        DotNetEnv.Env.TraversePath().Load();
+        DotNetEnv.Env.NoClobber().TraversePath().Load(); // real environment variables win over .env
         var builder = new ConfigurationBuilder()
             .SetBasePath(Directory.GetCurrentDirectory())
             .AddJsonFile("appsettings.json", false, true)
@@ -24,13 +24,7 @@ class Program
         _config = builder.Build();
         var serviceCollection = new ServiceCollection();
 
-        var connectionString = _config.GetConnectionString("SvoyaIgraDbContext");
-        if (string.IsNullOrWhiteSpace(connectionString))
-        {
-            Ui.Error("Missing connection string for SvoyaIgraDbContext in appsettings.json");
-        }
-
-        serviceCollection.AddDbContext<SvoyaIgraDbContext>(options => options.UseSqlServer(connectionString));
+        serviceCollection.AddSvoyaIgraDb(_config);
 
         serviceCollection.AddDiRegistration(_config);
         serviceCollection.AddSingleton(_config);

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-All .NET projects target `net10.0` / `net10.0-windows` (WPF, Windows only); `global.json` requires SDK 10.0.100 or a later feature band. There are no test projects and no CI.
+All .NET projects target `net10.0` / `net10.0-windows` (WPF, Windows only); `global.json` requires SDK 10.0.100 or a later feature band. There is no CI.
 
 Package versions are central: `SvoyaIgra/Directory.Packages.props` holds every version, and `.csproj` files use `<PackageReference Include="..." />` without `Version`. `dotnet-ef` is a local tool (`dotnet-tools.json`): run `dotnet tool restore` once per clone.
 
@@ -16,7 +16,14 @@ dotnet run --project SvoyaIgra/SvoyaIgra.Game            # main game (host cockp
 dotnet run --project SvoyaIgra/SvoyaIgra.QuestionTool    # question bank editor / CSV import
 dotnet run --project SvoyaIgra/SvoyaIgra.MultimediaViewer
 dotnet run --project SvoyaIgra/SvoyaIgra.Btn.WSTestServer  # fake button server on ws://localhost:81
+
+dotnet test SvoyaIgra/SvoyaIgra.Tests                    # Dal integration tests on throwaway LocalDB databases
+dotnet test SvoyaIgra/SvoyaIgra.Tests --filter "FullyQualifiedName~GameServiceTests"   # one class
+dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --lang ru   # whole game, no mouse; exit 0 = passed
 ```
+
+- `SvoyaIgra.Tests` (xUnit): every test class is written once against `TestDatabase` and has one subclass per provider (`…_SqlServer`). Each class gets its own database built by the real migrations and dropped afterwards; each test starts with empty tables (`ResetAsync`) and seeds its own rows via `Seed`.
+- `SvoyaIgra.GameSmoke` runs the real Game app in-process: drives the cockpit commands through every phase and question type, presses buzzers through an in-process `Btn.WSTestServer`, closes the game's MessageBoxes as failures, and reports missing media as data warnings. It needs a desktop session, so it is not a CI job. It writes one game session per run, defaults to LocalDB `SvoyaIgra`, and refuses Azure unless `--allow-azure`. Options: `--connection`, `--provider`, `--lang`, `--stuck-after`.
 
 EF Core migrations live in `SvoyaIgra.DbMigrations`, which has **two** contexts, so `--context` is always required. The design-time factories read `appsettings.json` from the current directory, so run from that project folder:
 
@@ -32,11 +39,13 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
 
 ## Architecture
 
-### Database: one SQL Server DB, two schemas
-- `SvoyaIgra.Dal` holds entities (`Bo/`), DTOs, and services. The services are generic over the context type, e.g. `QuestionService<TContext>`, so the Dal has no `DbContext` of its own.
+### Database: one DB, two schemas, provider chosen by config
+- `SvoyaIgra.Dal` holds entities (`Bo/`), DTOs, services, and the one `SvoyaIgraDbContext` (both schemas).
 - The model is defined only in `ModelBuilderExtensions`: `AddQBankModel()` creates the `QBank` schema (Author, Topic, Question) and `AddGameModel()` creates the `Game` schema (GameSessions).
-- Every app (Game, QuestionTool, MultimediaViewer, TestClient) declares its own internal `Data/SvoyaIgraDbContext` that calls these extensions. It registers the Dal services against that context in its `DiConfiguration.cs`.
-- Migrations use separate contexts per schema (`QBankDbMigrationContext`, `GameDbMigrationContext`), each with its own `__EFMigrationsHistory` table in its schema. Seed data is in `DbMigrations/Data/InitialData.cs`.
+- Every app calls `services.AddSvoyaIgraDb(config)` (`Dal/DatabaseConfiguration.cs`). It reads `Database:Provider` (`SqlServer` default; `PostgreSql` is planned, see `docs/plans/2026-10-27-p2-postgresql.md`) and the `SvoyaIgraDbContext` connection string. It registers `IDbContextFactory<SvoyaIgraDbContext>` and the four Dal services as singletons.
+- Services open a short-lived context per call (`await using var db = await _dbContextFactory.CreateDbContextAsync()`) and return materialized results, never an `IQueryable`, because the ViewModels that hold them are singletons.
+- Queries must behave the same on every provider: keep `OrderBy(x => Guid.NewGuid())` for random order (`EF.Functions.Random()` is `RAND()` on SQL Server, evaluated once per query), compare names with `ToLower()` on both sides, and store times as `DateTime.UtcNow`.
+- Migrations use separate contexts per schema (`QBankDbMigrationContext`, `GameDbMigrationContext`), each with its own `__EFMigrationsHistory` table in its schema. Seed data is in `DbMigrations/Data/InitialData.cs`, added through the virtual `AddSeedData` so a provider-specific subclass can skip it.
 - When you change the model, edit `ModelBuilderExtensions` and add a migration for the matching context.
 
 ### App wiring (all WPF apps follow the same pattern)
@@ -78,8 +87,9 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
 ## Configuration
 - Each app has its own `appsettings.json`, copied to the output folder, with `ConnectionStrings:SvoyaIgraDbContext`. The Game also has `MultimediaStore:RootPath`. The committed default is LocalDB (`(localDb)\MSSQLLocalDB`, database `SvoyaIgra`).
 - Secrets live in a gitignored `.env` at the repo root (template: `.env.example`).
-  - All six config sites (the 4 apps plus both migration factories) call `DotNetEnv.Env.TraversePath().Load()`, then `.AddEnvironmentVariables()` after `appsettings.json`.
-  - So `ConnectionStrings__SvoyaIgraDbContext` from `.env` overrides the LocalDB default. With no `.env`, the apps fall back to LocalDB.
+  - All six config sites (the 4 apps plus both migration factories) call `DotNetEnv.Env.NoClobber().TraversePath().Load()`, then `.AddEnvironmentVariables()` after `appsettings.json`.
+  - So `ConnectionStrings__SvoyaIgraDbContext` and `Database__Provider` from `.env` override `appsettings.json`. With no `.env`, the apps fall back to LocalDB.
+  - A real environment variable wins over `.env` (`NoClobber`): set `ConnectionStrings__SvoyaIgraDbContext` in the shell to point an app or a `dotnet ef` command at another database without editing `.env`.
   - On a deployed machine, put `.env` next to the exe.
   - Any new config entry point must follow the same pattern.
 - The repo is public on GitHub. `.claude/hooks/secret-guard.sh` blocks commits that would publish secrets or private infrastructure details:

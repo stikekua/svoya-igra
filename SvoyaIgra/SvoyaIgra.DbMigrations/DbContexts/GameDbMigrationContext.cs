@@ -12,6 +12,9 @@ namespace SvoyaIgra.DbMigrations.DbContexts
     {
         public GameDbMigrationContext(DbContextOptions<GameDbMigrationContext> options) : base(options) { }
 
+        // For provider-specific subclasses, which get their own DbContextOptions<TSubclass>.
+        protected GameDbMigrationContext(DbContextOptions options) : base(options) { }
+
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
             optionsBuilder.EnableSensitiveDataLogging();

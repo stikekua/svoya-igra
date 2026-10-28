@@ -4,27 +4,29 @@ using SvoyaIgra.Dal.Dto;
 
 namespace SvoyaIgra.Dal.Services;
 
-public class AuthorService<TContext> : IAuthorService where TContext : DbContext
+public class AuthorService : IAuthorService
 {
-    private readonly TContext _dbContext;
+    private readonly IDbContextFactory<SvoyaIgraDbContext> _dbContextFactory;
 
-    public AuthorService(TContext dbContext)
+    public AuthorService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory)
     {
-        _dbContext = dbContext;
+        _dbContextFactory = dbContextFactory;
     }
 
     public async Task<IEnumerable<AuthorDto>> GetAllAuthorsAsync()
     {
-        var authors = _dbContext.Set<Author>()
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var authors = await db.Set<Author>()
             .AsNoTracking()
-            .ToList();
+            .ToListAsync();
 
-        return authors.Select(t => t.ToDto());
+        return authors.Select(t => t.ToDto()).ToList();
     }
 
     public async Task<AuthorDto?> GetAuthorAsync(int id)
     {
-        var author = await _dbContext.Set<Author>()
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var author = await db.Set<Author>()
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == id);
 
@@ -33,21 +35,24 @@ public class AuthorService<TContext> : IAuthorService where TContext : DbContext
 
     public async Task<AuthorDto?> GetAuthorAsync(string name)
     {
-        var author = await _dbContext.Set<Author>()
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        //case-insensitive on every provider (SQL Server already is by default, PostgreSQL is not)
+        var author = await db.Set<Author>()
             .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Name == name);
+            .FirstOrDefaultAsync(t => t.Name.ToLower() == name.ToLower());
 
         return author?.ToDto();
     }
 
     public async Task<AuthorDto?> CreateAuthorAsync(string name)
     {
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
         var author = new Author
         {
             Name = name
         };
-        _dbContext.Set<Author>().Add(author);
-        await _dbContext.SaveChangesAsync();
+        db.Set<Author>().Add(author);
+        await db.SaveChangesAsync();
         return author.ToDto();
     }
 

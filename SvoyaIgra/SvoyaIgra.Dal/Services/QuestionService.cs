@@ -4,18 +4,19 @@ using SvoyaIgra.Dal.Dto;
 
 namespace SvoyaIgra.Dal.Services;
 
-public class QuestionService<TContext> : IQuestionService where TContext : DbContext
+public class QuestionService : IQuestionService
 {
-    private readonly TContext _dbContext;
+    private readonly IDbContextFactory<SvoyaIgraDbContext> _dbContextFactory;
 
-    public QuestionService(TContext dbContext)
+    public QuestionService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory)
     {
-        _dbContext = dbContext;
+        _dbContextFactory = dbContextFactory;
     }
 
     public async Task<QuestionDto?> GetQuestionAsync(int id)
     {
-        var questions = await _dbContext.Set<Question>()
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var questions = await db.Set<Question>()
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == id);
 
@@ -24,6 +25,7 @@ public class QuestionService<TContext> : IQuestionService where TContext : DbCon
 
     public async Task<QuestionDto?> CreateQuestionAsync(CreateQuestionRequestDto request)
     {
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
         var question = new Question
         {
             Type = request.Type,
@@ -34,20 +36,19 @@ public class QuestionService<TContext> : IQuestionService where TContext : DbCon
             MultimediaId = request.MultimediaId,
             Answer = request.Answer
         };
-        _dbContext.Set<Question>().Add(question);
-        await _dbContext.SaveChangesAsync();
+        db.Set<Question>().Add(question);
+        await db.SaveChangesAsync();
         return question.ToDto();
     }
 
     public async Task<QuestionDto?> SetQuestionMultimediaIdAsync(int id, string multimediaId)
     {
-        var question = await _dbContext.Set<Question>()
-            .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == id);
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var question = await db.Set<Question>().FirstOrDefaultAsync(t => t.Id == id);
+        if (question == null) return null;
 
         question.MultimediaId = multimediaId;
-        _dbContext.Set<Question>().Update(question);
-        await _dbContext.SaveChangesAsync();
+        await db.SaveChangesAsync();
         return question.ToDto();
     }
 
@@ -63,19 +64,23 @@ public class QuestionService<TContext> : IQuestionService where TContext : DbCon
 
     public async Task<IEnumerable<QuestionDto>?> GetQuestionsByAuthorAsync(int authorId)
     {
-        var questions = _dbContext.Set<Question>()
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var questions = await db.Set<Question>()
             .Where(q => q.AuthorId == authorId)
-            .AsNoTracking();
+            .AsNoTracking()
+            .ToListAsync();
 
-        return questions.Select(q => q.ToDto());
+        return questions.Select(q => q.ToDto()).ToList();
     }
 
     public async Task<IEnumerable<QuestionDto>?> GetQuestionsByTopicAsync(int topicId)
     {
-        var questions = _dbContext.Set<Question>()
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var questions = await db.Set<Question>()
             .Where(q => q.TopicId == topicId)
-            .AsNoTracking();
+            .AsNoTracking()
+            .ToListAsync();
 
-        return questions.Select(q => q.ToDto());
+        return questions.Select(q => q.ToDto()).ToList();
     }
 }

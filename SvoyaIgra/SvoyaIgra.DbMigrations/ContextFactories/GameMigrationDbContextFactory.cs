@@ -12,7 +12,7 @@ namespace SvoyaIgra.DbMigrations.ContextFactories
         {
             var optionsBuilder = new DbContextOptionsBuilder<GameDbMigrationContext>();
 
-            DotNetEnv.Env.TraversePath().Load();
+            DotNetEnv.Env.NoClobber().TraversePath().Load(); // real environment variables win over .env
             var builder = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())
                 .AddJsonFile("appsettings.json", false, true)

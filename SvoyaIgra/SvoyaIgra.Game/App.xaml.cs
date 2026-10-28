@@ -2,7 +2,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using SvoyaIgra.Game.Data;
+using SvoyaIgra.Dal;
 using SvoyaIgra.Game.ViewModels;
 using SvoyaIgra.Game.Views;
 using SvoyaIgra.Game.Views.Questions;
@@ -31,22 +31,16 @@ namespace SvoyaIgra.Game
 
         public App()
         {
-            DotNetEnv.Env.TraversePath().Load();
+            DotNetEnv.Env.NoClobber().TraversePath().Load(); // real environment variables win over .env
             var builder = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())
                 .AddJsonFile("appsettings.json", false, true)
                 .AddEnvironmentVariables();
             _config = builder.Build();
 
-            var connectionString = _config.GetConnectionString("SvoyaIgraDbContext");
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {                
-                Debug.WriteLine("Missing connection string for SvoyaIgraDbContext in appsettings.json");
-            }
-
             host = Host.CreateDefaultBuilder().ConfigureServices((hostContext, services) =>
             {
-                services.AddDbContext<SvoyaIgraDbContext>(options => options.UseSqlServer(connectionString));
+                services.AddSvoyaIgraDb(_config);
 
                 services.ConfigureAppOptions(_config);
                 services.AddDiRegistration(_config);

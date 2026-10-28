@@ -5,25 +5,27 @@ using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.Dal.Services;
 
-public class TopicService<TContext> : ITopicService where TContext : DbContext
+public class TopicService : ITopicService
 {
-    private readonly TContext _dbContext;
+    private readonly IDbContextFactory<SvoyaIgraDbContext> _dbContextFactory;
 
-    public TopicService(TContext dbContext)
+    public TopicService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory)
     {
-        _dbContext = dbContext;
+        _dbContextFactory = dbContextFactory;
     }
 
     public IEnumerable<TopicDto> GetAllTopics()
     {
-        var topics = _dbContext.Set<Topic>().ToList();
+        using var db = _dbContextFactory.CreateDbContext();
+        var topics = db.Set<Topic>().AsNoTracking().ToList();
 
-        return topics.ToList().Select(t => t.ToDto());
+        return topics.Select(t => t.ToDto()).ToList();
     }
 
     public async Task<TopicDto?> GetTopicAsync(int id)
     {
-        var topic = await _dbContext.Set<Topic>()
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var topic = await db.Set<Topic>()
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == id);
 
@@ -32,36 +34,31 @@ public class TopicService<TContext> : ITopicService where TContext : DbContext
 
     public async Task<TopicDto?> GetTopicAsync(string name)
     {
-        var topic = await _dbContext.Set<Topic>()
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        //case-insensitive on every provider (SQL Server already is by default, PostgreSQL is not)
+        var topic = await db.Set<Topic>()
             .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Name == name);
+            .FirstOrDefaultAsync(t => t.Name.ToLower() == name.ToLower());
 
         return topic?.ToDto();
     }
 
-    public async Task<TopicDto?> CreateTopicAsync(string name, TopicDifficulty difficulty)
+    public Task<TopicDto?> CreateTopicAsync(string name, TopicDifficulty difficulty)
     {
-        var topic = new Topic
-        {
-            Name = name,
-            Difficulty = difficulty,
-            Lang = "ru",
-        };
-        _dbContext.Set<Topic>().Add(topic);
-        await _dbContext.SaveChangesAsync();
-        return topic.ToDto();
+        return CreateTopicAsync(name, difficulty, "ru");
     }
 
     public async Task<TopicDto?> CreateTopicAsync(string name, TopicDifficulty difficulty, string lang)
     {
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
         var topic = new Topic
         {
             Name = name,
             Difficulty = difficulty,
             Lang = lang,
         };
-        _dbContext.Set<Topic>().Add(topic);
-        await _dbContext.SaveChangesAsync();
+        db.Set<Topic>().Add(topic);
+        await db.SaveChangesAsync();
         return topic.ToDto();
     }
 

@@ -8,19 +8,29 @@ using SvoyaIgra.Shared.Constants;
 
 namespace SvoyaIgra.Dal.Services;
 
-public class GameService<TContext> : IGameService where TContext : DbContext
+public class GameService : IGameService
 {
-    private readonly TContext _dbContext;
-
-    public GameService(TContext dbContext)
+    private static readonly QuestionDifficulty[] RoundLevels =
     {
-        _dbContext = dbContext;
+        QuestionDifficulty.Level1,
+        QuestionDifficulty.Level2,
+        QuestionDifficulty.Level3,
+        QuestionDifficulty.Level4,
+        QuestionDifficulty.Level5
+    };
+
+    private readonly IDbContextFactory<SvoyaIgraDbContext> _dbContextFactory;
+
+    public GameService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory)
+    {
+        _dbContextFactory = dbContextFactory;
     }
 
     public async Task<Guid> CreateGameAsync(string lang)
     {
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
         var game = new GameSession();
-        game.CreatedAt = DateTime.Now;
+        game.CreatedAt = DateTime.UtcNow;
 
         var parameters = new ParametersConfig {
             Lang = lang
@@ -28,20 +38,22 @@ public class GameService<TContext> : IGameService where TContext : DbContext
 
         game.ParametersConfig = ParametersConfigParser.ToString(parameters);
 
-        _dbContext.Set<GameSession>().Add(game);
-        await _dbContext.SaveChangesAsync();
+        db.Set<GameSession>().Add(game);
+        await db.SaveChangesAsync();
         return game.Id;
     }
 
-    public Task<Guid> GetLastGameAsync()
+    public async Task<Guid> GetLastGameAsync()
     {
-        var game = _dbContext.Set<GameSession>().OrderByDescending(g => g.CreatedAt).FirstOrDefault();
-        return Task.FromResult(game?.Id ?? Guid.Empty);
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var game = await db.Set<GameSession>().AsNoTracking().OrderByDescending(g => g.CreatedAt).FirstOrDefaultAsync();
+        return game?.Id ?? Guid.Empty;
     }
 
     public async Task<IEnumerable<TopicDto>> GetTopicsAsync(Guid gameId)
     {
-        var game = _dbContext.Set<GameSession>().FirstOrDefault(g => g.Id == gameId);
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var game = await db.Set<GameSession>().FirstOrDefaultAsync(g => g.Id == gameId);
         var topics = new List<TopicDto>();
 
         if (game == null) return topics; //game does not exist
@@ -52,45 +64,38 @@ public class GameService<TContext> : IGameService where TContext : DbContext
 
         if (topicConfig?.RoundTopicIds != null && topicConfig?.RoundTopicIds.Count() == GameConstants.Round.TopicsCount) //topic once generated, return it
         {
-            topics.AddRange(_dbContext.Set<Topic>()
-                .Where(t => topicConfig.RoundTopicIds.Contains(t.Id))
+            var idsList = topicConfig.RoundTopicIds.ToList();
+            topics.AddRange((await db.Set<Topic>()
+                .Where(t => idsList.Contains(t.Id))
+                .ToListAsync())
                 .Select(t => t.ToDto())
             );
 
-            var idsList = topicConfig.RoundTopicIds.ToList();
             topics = topics.OrderBy(t => idsList.IndexOf(t.Id)).ToList();
         }
-        else //new topic set  
+        else //new topic set
         {
-            topics.AddRange(GetValidRoundTopics(lang)
+            topics.AddRange((await ValidRoundTopics(db, lang)
                 .OrderBy(x => Guid.NewGuid()).Take(GameConstants.Round.TopicsCount)
+                .ToListAsync())
                 .Select(t => t.ToDto())
             );
 
             if (topicConfig == null) topicConfig = new TopicConfig();
-            topicConfig.RoundTopicIds = topics.Select(t => t.Id);
+            topicConfig.RoundTopicIds = topics.Select(t => t.Id).ToList();
             game.TopicsConfig = TopicConfigParser.ToString(topicConfig);
-            _dbContext.Set<GameSession>().Update(game);
-            await _dbContext.SaveChangesAsync();
+            await db.SaveChangesAsync();
         }
-
-        var qLevels = new[] {
-            QuestionDifficulty.Level1,
-            QuestionDifficulty.Level2,
-            QuestionDifficulty.Level3,
-            QuestionDifficulty.Level4,
-            QuestionDifficulty.Level5
-        };
 
         foreach (var topic in topics)
         {
             var questions = new List<QuestionDto>();
-            foreach (var questionDifficulty in qLevels)
+            foreach (var questionDifficulty in RoundLevels)
             {
-                questions.Add(_dbContext.Set<Question>()
+                questions.Add((await db.Set<Question>()
                     .Where(q => q.TopicId == topic.Id && q.Difficulty == questionDifficulty)
-                    .OrderBy(x => Guid.NewGuid()).Take(1)
-                    .First().ToDto()
+                    .OrderBy(x => Guid.NewGuid())
+                    .FirstAsync()).ToDto()
                     );
             }
             topic.Questions = questions;
@@ -101,7 +106,8 @@ public class GameService<TContext> : IGameService where TContext : DbContext
 
     public async Task<IEnumerable<TopicDto>> GetTopicsFinalAsync(Guid gameId)
     {
-        var game = _dbContext.Set<GameSession>().FirstOrDefault(g => g.Id == gameId);
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var game = await db.Set<GameSession>().FirstOrDefaultAsync(g => g.Id == gameId);
         var topics = new List<TopicDto>();
 
         if (game == null) return topics; //game does not exist
@@ -112,38 +118,39 @@ public class GameService<TContext> : IGameService where TContext : DbContext
 
         if (topicConfig?.FinalTopicIds != null && topicConfig?.FinalTopicIds.Count() == GameConstants.Final.TopicsCount) //topic once generated, return it
         {
-            topics.AddRange(_dbContext.Set<Topic>()
-                .Where(t => topicConfig.FinalTopicIds.Contains(t.Id))
+            var idsList = topicConfig.FinalTopicIds.ToList();
+            topics.AddRange((await db.Set<Topic>()
+                .Where(t => idsList.Contains(t.Id))
+                .ToListAsync())
                 .Select(t => t.ToDto())
             );
 
-            var idsList = topicConfig.FinalTopicIds.ToList();
             topics = topics.OrderBy(t => idsList.IndexOf(t.Id)).ToList();
         }
         else
         {
             //only topics that have a final question, otherwise the final round has nothing to ask
-            topics.AddRange(_dbContext.Set<Topic>()
+            topics.AddRange((await db.Set<Topic>()
                 .Where(t => t.Difficulty == TopicDifficulty.Final && t.Lang == lang &&
-                            _dbContext.Set<Question>().Any(q => q.TopicId == t.Id && q.Difficulty == QuestionDifficulty.LevelFinal))
+                            db.Set<Question>().Any(q => q.TopicId == t.Id && q.Difficulty == QuestionDifficulty.LevelFinal))
                 .OrderBy(x => Guid.NewGuid()).Take(GameConstants.Final.TopicsCount)
+                .ToListAsync())
                 .Select(t => t.ToDto())
             );
 
             if (topicConfig == null) topicConfig = new TopicConfig();
-            topicConfig.FinalTopicIds = topics.Select(t => t.Id);
+            topicConfig.FinalTopicIds = topics.Select(t => t.Id).ToList();
             game.TopicsConfig = TopicConfigParser.ToString(topicConfig);
-            _dbContext.Set<GameSession>().Update(game);
-            await _dbContext.SaveChangesAsync();
+            await db.SaveChangesAsync();
         }
 
         var topicsWithQuestion = new List<TopicDto>();
         foreach (var topic in topics)
         {
-            var question = _dbContext.Set<Question>()
+            var question = await db.Set<Question>()
                 .Where(q => q.TopicId == topic.Id && q.Difficulty == QuestionDifficulty.LevelFinal)
                 .OrderBy(x => Guid.NewGuid())
-                .FirstOrDefault();
+                .FirstOrDefaultAsync();
             if (question == null) continue; //e.g. the question was deleted after the topic set was saved
             topic.Questions = new List<QuestionDto> { question.ToDto() };
             topicsWithQuestion.Add(topic);
@@ -154,7 +161,8 @@ public class GameService<TContext> : IGameService where TContext : DbContext
 
     public async Task<TopicDto> GetCatQuestionAsync(Guid gameId)
     {
-        var game = _dbContext.Set<GameSession>().FirstOrDefault(g => g.Id == gameId);
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var game = await db.Set<GameSession>().AsNoTracking().FirstOrDefaultAsync(g => g.Id == gameId);
         if (game == null) return null; //game does not exist
 
         var topicConfig = TopicConfigParser.ToObject(game.TopicsConfig);
@@ -163,17 +171,17 @@ public class GameService<TContext> : IGameService where TContext : DbContext
 
         if (topicConfig?.RoundTopicIds == null) return null; //topics not generated
 
-        var topic = new TopicDto();
-        topic = _dbContext.Set<Topic>()
-            .Where(t => !topicConfig.RoundTopicIds.Contains(t.Id) && t.Difficulty == TopicDifficulty.Round && t.Lang == lang)
-            .OrderBy(x => Guid.NewGuid()).Take(1)
-            .First().ToDto();
+        var roundTopicIds = topicConfig.RoundTopicIds.ToList();
+        var topic = (await db.Set<Topic>()
+            .Where(t => !roundTopicIds.Contains(t.Id) && t.Difficulty == TopicDifficulty.Round && t.Lang == lang)
+            .OrderBy(x => Guid.NewGuid())
+            .FirstAsync()).ToDto();
 
         var questions = new List<QuestionDto>();
-        questions.Add(_dbContext.Set<Question>()
+        questions.Add((await db.Set<Question>()
             .Where(q => q.TopicId == topic.Id)
-            .OrderBy(x => Guid.NewGuid()).Take(1)
-            .First().ToDto()
+            .OrderBy(x => Guid.NewGuid())
+            .FirstAsync()).ToDto()
         );
 
         topic.Questions = questions;
@@ -181,38 +189,16 @@ public class GameService<TContext> : IGameService where TContext : DbContext
         return topic;
     }
 
-    private IEnumerable<Topic> GetValidRoundTopics(string lang)
+    /// <summary>Round topics of the language that have at least one question of every level 1-5.</summary>
+    private static IQueryable<Topic> ValidRoundTopics(SvoyaIgraDbContext db, string lang)
     {
-        var dbList = _dbContext.Set<Topic>()
-            .Where(t => t.Difficulty == TopicDifficulty.Round && t.Lang == lang)
-            .ToList()
-            .GroupJoin(_dbContext.Set<Question>(),
-                topic => topic.Id,
-                question => question.TopicId,
-                (x, y) => new { Topic = x, Questions = y })
-            .Where(t => t.Questions.Count() >= GameConstants.Round.QuestionDifficultiesCount);
+        var completeTopicIds = db.Set<Question>()
+            .Where(q => RoundLevels.Contains(q.Difficulty))
+            .GroupBy(q => q.TopicId)
+            .Where(g => g.Select(q => q.Difficulty).Distinct().Count() == RoundLevels.Length)
+            .Select(g => g.Key);
 
-        var qs = dbList.Select(x => x.Questions);
-
-        var validTopicIds = new List<int>();
-        foreach (var q in qs)
-        {
-            var topicId = q.First().TopicId;
-            var g = q.GroupBy(
-                    q => q.Difficulty,
-                    q => q.Id,
-                    (key, g) => new { Difficulty = key, Ids = g.ToList() })
-                .ToList();
-
-            if (g.Count() < GameConstants.Round.QuestionDifficultiesCount) continue;
-
-            if (g.Select(x => x.Ids.Count).All(x => x >= 1))
-            {
-                validTopicIds.Add(topicId);
-            }
-        }
-
-        return dbList.Select(x => x.Topic)
-            .Where(t => validTopicIds.Contains(t.Id));
+        return db.Set<Topic>()
+            .Where(t => t.Difficulty == TopicDifficulty.Round && t.Lang == lang && completeTopicIds.Contains(t.Id));
     }
 }

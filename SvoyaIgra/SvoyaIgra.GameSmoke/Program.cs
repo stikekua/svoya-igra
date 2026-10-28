@@ -1,0 +1,351 @@
+// Plays a whole game in-process, without mouse or keyboard: starts the real Game app, drives the
+// cockpit commands, presses buzzers through an in-process copy of Btn.WSTestServer, and checks
+// what the play screen shows after each step. Exit code: 0 = all checks passed, 1 = a check
+// failed, 2 = stuck (usually a MessageBox), 3 = bad arguments.
+//
+//   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- [--connection "<cs>"] [--provider SqlServer]
+//                                                          [--lang ru|en] [--allow-azure] [--stuck-after 60]
+//
+// Default connection: LocalDB database SvoyaIgra. Creates one game session per run in that database.
+using System.IO;
+using System.Media;
+using System.Reflection;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Extensions.DependencyInjection;
+using SvoyaIgra.Btn.WSTestServer;
+using SvoyaIgra.Game;
+using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Game.Metadata;
+using SvoyaIgra.Game.ViewModels;
+using SvoyaIgra.MultimediaProvider.Services;
+using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.WebSocketProvider.Client;
+using SvoyaIgra.WebSocketProvider.Entities;
+using SvoyaIgra.WebSocketProvider.Server;
+
+namespace SvoyaIgra.GameSmoke;
+
+public static class Program
+{
+    private const string DefaultConnection = @"Server=(localDb)\MSSQLLocalDB;Database=SvoyaIgra;Trusted_Connection=True;MultipleActiveResultSets=True";
+
+    private static readonly List<string> Failures = new();
+    private static readonly SortedSet<string> Warnings = new(); // data problems, not code failures
+    private static DateTime _lastProgress = DateTime.Now;
+    private static TimeSpan _stuckAfter = TimeSpan.FromSeconds(60);
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
+        var options = ParseArgs(args);
+        if (options == null) return 3;
+        Environment.SetEnvironmentVariable("Logging__LogLevel__Default", "Warning"); // no EF command log
+
+        // Real environment variables win over .env (DotNetEnv NoClobber), so this pins the database.
+        Environment.SetEnvironmentVariable("ConnectionStrings__SvoyaIgraDbContext", options.Connection);
+        Environment.SetEnvironmentVariable("Database__Provider", options.Provider);
+
+        // The Game reads appsettings.json and its Resources folder relative to the working
+        // directory, which must be the Game's own output folder (bin/<config>/<tfm>).
+        var gameBin = AppContext.BaseDirectory.Replace(
+            $"{Path.DirectorySeparatorChar}SvoyaIgra.GameSmoke{Path.DirectorySeparatorChar}",
+            $"{Path.DirectorySeparatorChar}SvoyaIgra.Game{Path.DirectorySeparatorChar}");
+        if (!File.Exists(Path.Combine(gameBin, "appsettings.json")))
+        {
+            Console.Error.WriteLine($"Game output not found at {gameBin}; build SvoyaIgra.Game first.");
+            return 3;
+        }
+        Environment.CurrentDirectory = gameBin;
+
+        var server = StartButtonServer();
+        StartWatchdog();
+
+        var app = new App();
+        app.InitializeComponent();
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            Fail($"unhandled {e.Exception.GetType().Name}: {e.Exception.Message}");
+            e.Handled = true;
+        };
+        app.Startup += (_, _) => app.Dispatcher.InvokeAsync(async () =>
+        {
+            try { await Run(options.Lang); }
+            catch (Exception ex) { Fail($"smoke run crashed: {ex}"); }
+            app.Shutdown();
+        });
+        app.Run();
+        server.Stop();
+
+        foreach (var w in Warnings) Console.WriteLine($"data warning: {w}");
+        Console.WriteLine(Failures.Count == 0 ? "SMOKE PASSED" : $"SMOKE FAILED ({Failures.Count}):");
+        lock (Failures) Failures.ForEach(f => Console.WriteLine($"  - {f}"));
+        return Failures.Count == 0 ? 0 : 1;
+    }
+
+    private static async Task Run(string lang)
+    {
+        await Task.Delay(2000);
+        var vm = App.ServiceProvider.GetRequiredService<GameViewModel>();
+        var setup = App.ServiceProvider.GetRequiredService<QuestionsSetupViewModel>();
+        var media = App.ServiceProvider.GetRequiredService<IMultimediaService>();
+
+        // What QuestionsSetupWindow does when the host opens it.
+        setup.ViewModelLocator ??= new ViewModelLocator();
+        _ = setup.Languages;
+        setup.CurrentLanguage = lang;
+
+        vm.ConnectButtonsServerCommand.Execute(null);
+        setup.CreateGameCommand.Execute(null);
+        await WaitFor(() => setup.GameId != Guid.Empty, "game created");
+        setup.GetRealQuestionsFromDbCommand.Execute(null);
+        await WaitFor(() => vm.AllRoundsQuestions.Sum(r => r.Count) > 0, "round questions loaded");
+        await Task.Delay(1500);
+        Log($"game {setup.GameId}: rounds [{string.Join(",", vm.AllRoundsQuestions.Select(r => r.Count))}], final questions {setup.FinalQuestions?.Count ?? 0}");
+        Check(vm.AllRoundsQuestions.Count == 3 && vm.AllRoundsQuestions.All(r => r.Count == 6), "3 rounds of 6 topics");
+
+        vm.OpenPresentScreenCommand.Execute(null);
+        await Step(800);
+        using var buzzer = new WebSocketClientProvider("ws://localhost:81");
+        Check(buzzer.Connect(), "test buzzer connects to the button server");
+
+        var opened = new HashSet<QuestionTypeEnum>();
+        var specials = new Dictionary<GamePhaseEnum, SpecialityTypesEnum>
+        {
+            [GamePhaseEnum.FirstRound] = SpecialityTypesEnum.Cat,
+            [GamePhaseEnum.SecondRound] = SpecialityTypesEnum.Auction,
+        };
+        var phases = new (GamePhaseEnum Phase, string View, string? IntroVideo)[]
+        {
+            (GamePhaseEnum.PreGame, "PreGame", null),
+            (GamePhaseEnum.GameIntro, "IntroPhase", "Intro.wmv"),
+            (GamePhaseEnum.FirstRoundIntro, "IntroPhase", "FirstRound.wmv"),
+            (GamePhaseEnum.FirstRound, "NormalRound", null),
+            (GamePhaseEnum.SecondRoundIntro, "IntroPhase", "SecondRound.wmv"),
+            (GamePhaseEnum.SecondRound, "NormalRound", null),
+            (GamePhaseEnum.ThirdRoundIntro, "IntroPhase", "ThirdRound.wmv"),
+            (GamePhaseEnum.ThirdRound, "NormalRound", null),
+            (GamePhaseEnum.FinalRoundIntro, "IntroPhase", "FinalRound.wmv"),
+            (GamePhaseEnum.FinalRound, "TextQuestion", null),
+            (GamePhaseEnum.Results, "Results", null),
+        };
+
+        foreach (var (phase, view, introVideo) in phases)
+        {
+            if (phase == GamePhaseEnum.FinalRound && (setup.FinalQuestions?.Count ?? 0) == 0)
+            {
+                Log("final round skipped: the database has no final questions for this language");
+                continue;
+            }
+            vm.ChangeGamePhaseCommand.Execute(phase);
+            await Step(3000);
+            Log($"phase {phase}: {Views()}");
+            Check(Views().Contains(view), $"{phase} shows {view}");
+            if (introVideo != null) CheckMedia(vm.VideoMediaElement, introVideo, $"{phase} intro video");
+
+            if (phase == GamePhaseEnum.FinalRound)
+            {
+                vm.PlayFinalMusicCommand.Execute(null);
+                await Step(1000);
+                var player = (SoundPlayer?)typeof(GameViewModel)
+                    .GetProperty("FinalMusicPlayer", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(vm);
+                Check(player != null && File.Exists(player.SoundLocation), "final music file found");
+                vm.StopMediaInQustionCommand.Execute("Play");
+            }
+
+            if (phase is not (GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound)) continue;
+
+            var roundQuestions = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).ToList();
+            var toOpen = new List<Question>();
+            // One question of each type not played yet, skipping ones whose media files are missing
+            // (a data problem the game reports with a MessageBox; listed as a warning instead).
+            foreach (var group in roundQuestions.GroupBy(q => q.QuestionType).Where(g => !opened.Contains(g.Key)))
+            {
+                foreach (var q in group.Where(q => !HasMedia(media, q)))
+                    Warnings.Add($"{q.QuestionType} '{q.TopicName}' {q.Price}: no media files for {q.MediaLink}");
+                if (group.FirstOrDefault(q => HasMedia(media, q)) is not { } playable) continue;
+                opened.Add(group.Key);
+                toOpen.Add(playable);
+            }
+            // In memory only: turn one more text question into Cat / Auction to exercise the special intro.
+            if (specials.TryGetValue(phase, out var special) &&
+                roundQuestions.LastOrDefault(q => q.QuestionType == QuestionTypeEnum.Text && !toOpen.Contains(q)) is { } q0)
+            {
+                q0.SpecialityType = special;
+                toOpen.Add(q0);
+            }
+            foreach (var q in toOpen) await PlayQuestion(vm, buzzer, q);
+        }
+
+        var allTypes = Enum.GetValues<QuestionTypeEnum>();
+        Log($"question types played: {string.Join(", ", opened)}; not in this game: {string.Join(", ", allTypes.Except(opened))}");
+    }
+
+    private static bool HasMedia(IMultimediaService media, Question q)
+    {
+        if (q.QuestionType == QuestionTypeEnum.Text) return true;
+        try { return media.GetMultimediaConfig(q.MediaLink).QuestionFiles.Any(); }
+        catch (Exception) { return false; }
+    }
+
+    private static async Task PlayQuestion(GameViewModel vm, WebSocketClientProvider buzzer, Question q)
+    {
+        var name = $"{q.QuestionType}{(q.IsSpecial ? $"/{q.SpecialityType}" : "")} '{q.TopicName}' {q.Price}";
+        Log($"  opening {name}");
+        vm.OpenQuestionCommand.Execute(q);
+        await Step(3000);
+        Log($"  opened: {Views()}");
+        Check(vm.GamePhase == (int)GamePhaseEnum.Question, $"{name}: question phase");
+
+        if (q.IsSpecial)
+        {
+            Check(Views().Contains("SpecialQuestionIntro"), $"{name}: special intro shown");
+            CheckMedia(vm.SpecialtyVideoMediaElement, q.SpecialityType == SpecialityTypesEnum.Cat ? "Cat.wmv" : "Auction.wmv", $"{name}: special intro video");
+            vm.CloseSpecialIntroCommand.Execute(null);
+            await Step(1500);
+        }
+
+        var expectedView = q.QuestionType switch
+        {
+            QuestionTypeEnum.Picture => "PictureQuestion",
+            QuestionTypeEnum.PictureSeries => "PictureSeriesQuestion",
+            QuestionTypeEnum.Musical => "MusicalQuestion",
+            QuestionTypeEnum.Video => "VideoQuestion",
+            _ => "TextQuestion",
+        };
+        Check(Views().Contains(expectedView), $"{name}: shows {expectedView}");
+
+        if (q.QuestionType is QuestionTypeEnum.Picture or QuestionTypeEnum.PictureSeries)
+        {
+            vm.ShowPictureInQustionCommand.Execute(MultimediaForEnum.Question);
+            await Step(1000);
+            Check(vm.ImageSourceQuestion != null, $"{name}: picture loaded");
+        }
+        if (q.QuestionType is QuestionTypeEnum.Musical or QuestionTypeEnum.Video)
+        {
+            vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+            await Step(2000);
+            var element = q.QuestionType == QuestionTypeEnum.Musical ? vm.MusicQuestionMediaElement : vm.VideoQuestionMediaElement;
+            Check(element?.Source != null, $"{name}: media element got its file (behaviors work)");
+            vm.StopMediaInQustionCommand.Execute(null);
+        }
+
+        vm.SetReadyForAnswersCommand.Execute(null);
+        await Step(800);
+        buzzer.Send("Blue");
+        await Step(1200);
+        buzzer.Send("Red");
+        await Step(1200);
+        Check(vm.SelectedPlayerIndex == (int)PlayerIndexEnum.Blue, $"{name}: first buzzer (Blue) is selected, got {vm.SelectedPlayer.Name}");
+
+        vm.CloseQuestionCommand.Execute(null);
+        await Step(1500);
+        Check(vm.GamePhase != (int)GamePhaseEnum.Question, $"{name}: closes back to the round");
+    }
+
+    private static string Views()
+    {
+        var names = new SortedSet<string>();
+        foreach (Window w in Application.Current.Windows) Walk(w);
+        return string.Join(",", names);
+
+        void Walk(DependencyObject d)
+        {
+            if (d is FrameworkElement { IsVisible: false }) return;
+            var t = d.GetType();
+            if (t.Namespace?.StartsWith("SvoyaIgra.Game.Views") == true && d is not Window) names.Add(t.Name);
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i));
+        }
+    }
+
+    private static void CheckMedia(MediaElement? element, string expectedFile, string what)
+    {
+        var source = element?.Source?.OriginalString;
+        Check(source != null && Path.GetFileName(source) == expectedFile && File.Exists(source),
+            $"{what}: {expectedFile} (got {source ?? "nothing"})");
+    }
+
+    private static WebSocketServerProvider StartButtonServer()
+    {
+        var server = new WebSocketServerProvider();
+        server.Received += message =>
+        {
+            var msg = JsonSerializer.Deserialize<Message>(message);
+            if (msg?.Data == null) return;
+            QueueOperator.ProcessMessage(msg.Data);
+            server.Brodcast(QueueOperator.MakeWsMessage());
+        };
+        server.Start();
+        return server;
+    }
+
+    /// <summary>
+    /// Closes the game's MessageBoxes (recording their text as failures) so the run continues,
+    /// and stops the run when nothing happens for too long.
+    /// </summary>
+    private static void StartWatchdog() => new Thread(() =>
+    {
+        while (true)
+        {
+            Thread.Sleep(2000);
+            foreach (var (hwnd, text) in Win32.MessageBoxes())
+            {
+                Fail($"game showed a message box: {text}");
+                Win32.Close(hwnd);
+            }
+            if (DateTime.Now - _lastProgress < _stuckAfter) continue;
+            Console.WriteLine($"SMOKE STUCK: no progress for {_stuckAfter.TotalSeconds} s.");
+            Failures.ForEach(f => Console.WriteLine($"  - {f}"));
+            Environment.Exit(2);
+        }
+    }) { IsBackground = true }.Start();
+
+    private static async Task Step(int ms) { await Task.Delay(ms); _lastProgress = DateTime.Now; }
+
+    private static async Task WaitFor(Func<bool> condition, string what)
+    {
+        for (var i = 0; i < 60 && !condition(); i++) await Step(500);
+        Check(condition(), what);
+    }
+
+    private static void Check(bool ok, string what)
+    {
+        _lastProgress = DateTime.Now;
+        if (!ok) Fail(what);
+    }
+
+    private static void Fail(string what) { lock (Failures) Failures.Add(what); Log($"FAIL {what}"); }
+
+    private static void Log(string s) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {s}");
+
+    private sealed record Options(string Connection, string Provider, string Lang);
+
+    private static Options? ParseArgs(string[] args)
+    {
+        string connection = DefaultConnection, provider = "SqlServer", lang = "ru";
+        var allowAzure = false;
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--connection" when i + 1 < args.Length: connection = args[++i]; break;
+                case "--provider" when i + 1 < args.Length: provider = args[++i]; break;
+                case "--lang" when i + 1 < args.Length: lang = args[++i]; break;
+                case "--allow-azure": allowAzure = true; break;
+                case "--stuck-after" when i + 1 < args.Length: _stuckAfter = TimeSpan.FromSeconds(int.Parse(args[++i])); break;
+                default:
+                    Console.Error.WriteLine($"Unknown argument {args[i]}. Use --connection, --provider, --lang, --allow-azure, --stuck-after <seconds>.");
+                    return null;
+            }
+        }
+        if (connection.Contains("database.windows.net", StringComparison.OrdinalIgnoreCase) && !allowAzure)
+        {
+            Console.Error.WriteLine("Refusing to run against Azure SQL (the run creates a game session). Pass --allow-azure to override.");
+            return null;
+        }
+        return new Options(connection, provider, lang);
+    }
+}

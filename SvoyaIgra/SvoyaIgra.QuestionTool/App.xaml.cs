@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using SvoyaIgra.QuestionTool.Data;
+using SvoyaIgra.Dal;
 using SvoyaIgra.QuestionTool.ViewModel;
 
 namespace SvoyaIgra.QuestionTool
@@ -28,23 +28,17 @@ namespace SvoyaIgra.QuestionTool
 
         public App()
         {
-            DotNetEnv.Env.TraversePath().Load();
+            DotNetEnv.Env.NoClobber().TraversePath().Load(); // real environment variables win over .env
             var builder = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())
                 .AddJsonFile("appsettings.json", false, true)
                 .AddEnvironmentVariables();
             _config = builder.Build();
 
-            var connectionString = _config.GetConnectionString("SvoyaIgraDbContext");
-            //if (string.IsNullOrWhiteSpace(connectionString))
-            //{
-            //    Ui.Error("Missing connection string for SvoyaIgraDbContext in appsettings.json");
-            //}
-
             host = Host.CreateDefaultBuilder().ConfigureServices((hostContext, services) =>
             {
                 // DbContexts
-                services.AddDbContext<SvoyaIgraDbContext>(options => options.UseSqlServer(connectionString));
+                services.AddSvoyaIgraDb(_config);
 
                 // Di
                 services.ConfigureAppOptions(_config);
