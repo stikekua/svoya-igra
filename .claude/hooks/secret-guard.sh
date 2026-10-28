@@ -35,41 +35,41 @@ local_only() {
   return 1
 }
 
-# Patterns for added lines (extended regex, matched case-insensitively).
-# Placeholders such as <password> are allowed.
-patterns=(
-  '(password|pwd)=[^<;"'"'"'[:space:]]'                                  # connection string Password=...
-  '(password|passwd|pwd)[a-z_]*[[:space:]]*[:=][[:space:]]*"[^"<]{4,}"' # password = "literal"
-  '[a-z][a-z0-9+.-]*://[^/:@[:space:]"]+:[^@/[:space:]"<]+@'            # scheme://user:pass@host
-  '(secret|access)[_-]?(access[_-]?)?key[a-z_]*["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"']?[A-Za-z0-9/+=]{16,}'
-  'AKIA[0-9A-Z]{16}'                                                    # AWS access key id
-  '[0-9]{8,10}:[A-Za-z0-9_-]{35}'                                       # Telegram bot token
-  '-----BEGIN [A-Z ]*PRIVATE KEY-----'
-  '(^|[^0-9.])(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}([^0-9.]|$)'
-)
+# Patterns for added lines (gawk extended regex, matched case-insensitively),
+# one per line. Placeholders such as <password> are allowed.
+patfile=$(mktemp)
+trap 'rm -f "$patfile"' EXIT
+cat > "$patfile" <<'EOF'
+(password|pwd)=[^<;"'[:space:]]
+(password|passwd|pwd)[a-z_]*[[:space:]]*[:=][[:space:]]*"[^"<]{4,}"
+[a-z][a-z0-9+.-]*://[^/:@[:space:]"]+:[^@/[:space:]"<]+@
+(secret|access)[_-]?(access[_-]?)?key[a-z_]*["']?[[:space:]]*[:=][[:space:]]*["']?[A-Za-z0-9/+=]{16,}
+AKIA[0-9A-Z]{16}
+[0-9]{8,10}:[A-Za-z0-9_-]{35}
+-----BEGIN [A-Z ]*PRIVATE KEY-----
+(^|[^0-9.])(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]{1,3}\.[0-9]{1,3}([^0-9.]|$)
+EOF
+# The lines above are, in order: connection-string Password=..., password = "literal",
+# scheme://user:pass@host, S3/AWS/MinIO secret or access keys, AWS access key id,
+# Telegram bot token, PEM private key, private (RFC 1918) IPv4 address.
 
 offenders=()
 
+# One gawk pass over a unified diff; prints each offending file once.
 # Report "file: kind" only; never echo the matched value.
 scan_lines() { # $1 = label, stdin = unified diff with added lines
-  local file="" line
-  while IFS= read -r line; do
-    case "$line" in
-      '+++ b/'*) file=${line#+++ b/}; continue ;;
-      '+++ '*|'---'*) continue ;;
-      '+'*) ;;
-      *) continue ;;
-    esac
-    [ -z "$file" ] && continue
-    printf '%s' "$file" | grep -Eq "$skip_re" && continue
-    local p
-    for p in "${patterns[@]}"; do
-      if printf '%s' "${line#+}" | grep -Eiq -e "$p"; then
-        offenders+=("$file ($1: looks like a secret or private address)")
-        break
-      fi
-    done
-  done
+  local f
+  while IFS= read -r f; do
+    [ -n "$f" ] && offenders+=("$f ($1: looks like a secret or private address)")
+  done < <(gawk -v skip="$skip_re" -v pf="$patfile" '
+    BEGIN { IGNORECASE = 1; while ((getline p < pf) > 0) if (p != "") pats[++n] = p }
+    /^\+\+\+ b\// { file = substr($0, 7); skipf = (file ~ skip); next }
+    /^\+\+\+ / || /^---/ { next }
+    /^\+/ {
+      if (file == "" || skipf || (file in hit)) next
+      line = substr($0, 2)
+      for (i = 1; i <= n; i++) if (line ~ pats[i]) { hit[file] = 1; print file; break }
+    }')
 }
 
 # 1. Staged files: local-only paths, then added lines.
@@ -90,11 +90,9 @@ if [ "$mode" = claude ]; then
   #    path): the staged check above runs too early, so scan the working tree.
   if printf '%s' "$input" | grep -Eiq '\badd\b|\bcommit\b[^"]*( -[a-zA-Z]*a| --all)'; then
     scan_lines "working tree" < <(git diff -U0 --no-color)
-    while IFS= read -r f; do
-      [ -f "$f" ] || continue
-      printf '%s' "$f" | grep -Eq "$skip_re" && continue
-      scan_lines "untracked" < <(printf '+++ b/%s\n' "$f"; sed 's/^/+/' "$f")
-    done < <(git ls-files -o --exclude-standard)
+    # Untracked files as one pseudo-diff (skip_re is applied inside scan_lines).
+    scan_lines "untracked" < <(git ls-files -o --exclude-standard -z |
+      xargs -0 -r gawk 'FNR == 1 { print "+++ b/" FILENAME } { print "+" $0 }')
   fi
 fi
 
