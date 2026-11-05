@@ -9,14 +9,6 @@
              mc:Ignorable="d" 
              d:Background="White">
     <UserControl.Resources>
-        <Style TargetType="TextBlock" x:Key="TopicTextBlockStyle">
-            <Setter Property="Foreground" Value="{StaticResource QuestionsFontColor}"/>
-            <Setter Property="FontFamily" Value="{StaticResource PlayscreenFont}"/>
-            <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="FontSize" Value="40"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="HorizontalAlignment" Value="Center"/>
-        </Style>
         <Style TargetType="TextBlock" x:Key="QuestionTextBlockStyle">
             <Setter Property="Foreground" Value="{StaticResource QuestionsFontColor}"/>
             <Setter Property="FontFamily" Value="{StaticResource PlayscreenFont}"/>

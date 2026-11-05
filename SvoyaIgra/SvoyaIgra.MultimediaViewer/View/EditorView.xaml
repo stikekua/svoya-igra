@@ -121,6 +121,13 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0 5">
+                        <TextBlock Text="Answer: "
+                                   Foreground="White"/>
+                        <TextBlock Text="{Binding SelectedQuestion.Answer}"
+                                   Foreground="White" FontWeight="Bold" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0 5">
                         <TextBlock Text="MultimediaId: "
                                    Foreground="White"/>
                         <TextBlock Text="{Binding SelectedQuestion.MultimediaId}"

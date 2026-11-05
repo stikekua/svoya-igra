@@ -14,6 +14,9 @@ public enum GamePhaseEnum
     FinalRound = 8,
     Results = 9,
 
-    Question = 10
+    Question = 10,
+
+    // Values must stay unique: the screens pick their view by comparing the int value.
+    TopicsPreview = 11,
 
 }

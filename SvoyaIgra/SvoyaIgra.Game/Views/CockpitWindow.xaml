@@ -160,6 +160,10 @@
                              Content="Game Intro" 
                              Command="{Binding ChangeGamePhaseCommand}"
                              CommandParameter="{x:Static enums:GamePhaseEnum.GameIntro}"/>
+                <RadioButton GroupName="GamePhase"
+                             Content="Topics preview"
+                             Command="{Binding ChangeGamePhaseCommand}"
+                             CommandParameter="{x:Static enums:GamePhaseEnum.TopicsPreview}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="1st round Intro" 
                              Command="{Binding ChangeGamePhaseCommand}" 
@@ -193,7 +197,7 @@
                              Command="{Binding ChangeGamePhaseCommand}"
                              CommandParameter="{x:Static enums:GamePhaseEnum.FinalRound}"/>
                 <RadioButton GroupName="GamePhase"
-                             Content="Results" 
+                             Content="Results"
                              Command="{Binding ChangeGamePhaseCommand}"
                              CommandParameter="{x:Static enums:GamePhaseEnum.Results}"/>
             </StackPanel>

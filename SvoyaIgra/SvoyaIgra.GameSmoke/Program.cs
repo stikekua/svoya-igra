@@ -127,6 +127,7 @@ public static class Program
         {
             (GamePhaseEnum.PreGame, "PreGame", null),
             (GamePhaseEnum.GameIntro, "IntroPhase", "Intro.wmv"),
+            (GamePhaseEnum.TopicsPreview, "TopicsPreview", null),
             (GamePhaseEnum.FirstRoundIntro, "IntroPhase", "FirstRound.wmv"),
             (GamePhaseEnum.FirstRound, "NormalRound", null),
             (GamePhaseEnum.SecondRoundIntro, "IntroPhase", "SecondRound.wmv"),
@@ -150,6 +151,16 @@ public static class Program
             Log($"phase {phase}: {Views()}");
             Check(Views().Contains(view), $"{phase} shows {view}");
             if (introVideo != null) CheckMedia(vm.VideoMediaElement, introVideo, $"{phase} intro video");
+            if (phase == GamePhaseEnum.TopicsPreview)
+            {
+                var expected = vm.AllRoundsQuestions.SelectMany(r => r).Select(t => t.Name).ToList();
+                var (names, y1) = TopicsRoll();
+                Check(names.Order().SequenceEqual(expected.Order()), $"all {expected.Count} topics in the roll (got {names.Count})");
+                if (expected.Count > 3) Check(!names.SequenceEqual(expected), "topics shuffled");
+                await Step(1000);
+                var y2 = TopicsRoll().Offset;
+                Check(y2 < y1, $"topics roll up ({y1:0} -> {y2:0})");
+            }
 
             if (phase == GamePhaseEnum.FinalRound)
             {
@@ -204,6 +215,7 @@ public static class Program
         await Step(3000);
         Log($"  opened: {Views()}");
         Check(vm.GamePhase == (int)GamePhaseEnum.Question, $"{name}: question phase");
+        Check(!Views().Contains("TopicsPreview"), $"{name}: topics preview hidden");
 
         if (q.IsSpecial)
         {
@@ -263,6 +275,24 @@ public static class Program
             var t = d.GetType();
             if (t.Namespace?.StartsWith("SvoyaIgra.Game.Views") == true && d is not Window) names.Add(t.Name);
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i));
+        }
+    }
+
+    /// <summary>Topic names in the visible topics preview, top to bottom, and how far the roll has moved.</summary>
+    private static (List<string> Names, double Offset) TopicsRoll()
+    {
+        var names = new List<string>();
+        var offset = double.NaN;
+        foreach (Window w in Application.Current.Windows) Walk(w, false);
+        return (names, offset);
+
+        void Walk(DependencyObject d, bool inPreview)
+        {
+            if (d is FrameworkElement { IsVisible: false }) return;
+            inPreview |= d.GetType().Name == "TopicsPreview";
+            if (inPreview && d is ItemsControl { RenderTransform: TranslateTransform roll }) offset = roll.Y;
+            if (inPreview && d is TextBlock text) names.Add(text.Text);
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i), inPreview);
         }
     }
 

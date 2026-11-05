@@ -8,6 +8,16 @@
 
     <FontFamily x:Key="PlayscreenFont">Segoe UI</FontFamily>
 
+    <!-- Topic names on the play screen (round table, topics preview). Dynamic: Colors.xaml is merged after this file. -->
+    <Style TargetType="TextBlock" x:Key="TopicTextBlockStyle">
+        <Setter Property="Foreground" Value="{DynamicResource QuestionsFontColor}"/>
+        <Setter Property="FontFamily" Value="{StaticResource PlayscreenFont}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="FontSize" Value="40"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
+
     <Style TargetType="DataGrid" x:Key="MainQuestionsGrid">
         <Setter Property="HeadersVisibility" Value="None"/>
         <Setter Property="CanUserAddRows" Value="False"/>
