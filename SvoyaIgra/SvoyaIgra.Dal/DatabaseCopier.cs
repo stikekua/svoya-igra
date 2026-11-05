@@ -6,7 +6,7 @@ using SvoyaIgra.Dal.Bo;
 namespace SvoyaIgra.Dal;
 
 /// <summary>
-/// Copies the whole database (authors, topics, questions, game sessions) between providers,
+/// Copies the whole database (authors, topics, questions, game sessions and their results) between providers,
 /// keeping Ids, then checks that every table has the same rows on both sides.
 /// The target must be migrated and empty.
 /// </summary>
@@ -32,17 +32,12 @@ public static class DatabaseCopier
         var topics = await source.Set<Topic>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var questions = await source.Set<Question>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var games = await source.Set<GameSession>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
+        var players = await source.Set<GameSessionPlayer>().AsNoTracking().ToListAsync();
+        var scoreEvents = await source.Set<GameScoreEvent>().AsNoTracking().ToListAsync();
 
-        foreach (var game in games)
-        {
-            game.CreatedAt = game.CreatedAt.Kind switch
-            {
-                DateTimeKind.Utc => game.CreatedAt,
-                DateTimeKind.Local => game.CreatedAt.ToUniversalTime(),
-                _ when sourceTimesAreLocal => DateTime.SpecifyKind(game.CreatedAt, DateTimeKind.Local).ToUniversalTime(),
-                _ => DateTime.SpecifyKind(game.CreatedAt, DateTimeKind.Utc),
-            };
-        }
+        foreach (var game in games) game.CreatedAt = ToUtc(game.CreatedAt, sourceTimesAreLocal);
+        // Score events were always written in UTC (results files), whatever the source stores.
+        foreach (var e in scoreEvents) e.At = ToUtc(e.At, unspecifiedIsLocal: false);
 
         var isSqlServer = target.Database.IsSqlServer();
         await using var transaction = await target.Database.BeginTransactionAsync();
@@ -50,7 +45,9 @@ public static class DatabaseCopier
         await InsertKeepingIds(target, topics, IdentityTable.Topic, isSqlServer);
         await InsertKeepingIds(target, questions, IdentityTable.Question, isSqlServer);
         target.AddRange(games);
-        await target.SaveChangesAsync(); // Guid keys: nothing to keep
+        target.AddRange(players);
+        target.AddRange(scoreEvents);
+        await target.SaveChangesAsync(); // Guid and composite keys: nothing to keep
         if (!isSqlServer)
         {
             // Explicit Ids do not move PostgreSQL identity sequences; the next insert would collide.
@@ -82,6 +79,9 @@ public static class DatabaseCopier
         // PostgreSQL keeps microseconds, SQL Server datetime2 keeps 100 ns: compare at microsecond precision.
         await Table<GameSession>("Game.GameSessions", x =>
             $"{x.Id}|{TruncateToMicroseconds(ToUtc(x.CreatedAt, sourceTimesAreLocal)):O}|{x.ParametersConfig}|{x.TopicsConfig}");
+        await Table<GameSessionPlayer>("Game.GameSessionPlayers", x => $"{x.SessionId}|{x.Index}|{x.Name}|{x.Color}");
+        await Table<GameScoreEvent>("Game.GameScoreEvents", x =>
+            $"{x.SessionId}|{x.Seq}|{TruncateToMicroseconds(ToUtc(x.At, false)):O}|{(int)x.Kind}|{x.Round}|{x.Player}|{x.Delta}|{x.ScoreAfter}|{x.Topic}|{x.Price}|{x.QuestionType}|{x.Special}");
         return reports;
     }
 

@@ -45,3 +45,50 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261105144537_GameResults') THEN
+    CREATE TABLE "Game"."GameScoreEvents" (
+        "SessionId" uuid NOT NULL,
+        "Seq" integer NOT NULL,
+        "At" timestamp with time zone NOT NULL,
+        "Kind" integer NOT NULL,
+        "Round" integer NOT NULL,
+        "Player" integer,
+        "Delta" integer NOT NULL,
+        "ScoreAfter" integer,
+        "Topic" character varying(50),
+        "Price" integer,
+        "QuestionType" character varying(20),
+        "Special" character varying(20),
+        CONSTRAINT "PK_GameScoreEvents" PRIMARY KEY ("SessionId", "Seq"),
+        CONSTRAINT "FK_GameScoreEvents_GameSessions_SessionId" FOREIGN KEY ("SessionId") REFERENCES "Game"."GameSessions" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261105144537_GameResults') THEN
+    CREATE TABLE "Game"."GameSessionPlayers" (
+        "SessionId" uuid NOT NULL,
+        "Index" integer NOT NULL,
+        "Name" character varying(50) NOT NULL,
+        "Color" character varying(9) NOT NULL,
+        CONSTRAINT "PK_GameSessionPlayers" PRIMARY KEY ("SessionId", "Index"),
+        CONSTRAINT "FK_GameSessionPlayers_GameSessions_SessionId" FOREIGN KEY ("SessionId") REFERENCES "Game"."GameSessions" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261105144537_GameResults') THEN
+    INSERT INTO "Game"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261105144537_GameResults', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+

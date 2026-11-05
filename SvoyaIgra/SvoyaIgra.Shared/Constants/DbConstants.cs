@@ -6,7 +6,10 @@
         public const int LongStringLength = 255;
         public const int LongLongStringLength = 1000;
 
+        public const int ShortStringLength = 20;
+
         public const int GuidLength = 36;
+        public const int ColorLength = 9; // "#RRGGBB" or "#AARRGGBB"
         public const int LangCodeLength = 2;
 
         public const string SchemaQBank = "QBank";

@@ -17,10 +17,56 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "6.0.6")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
-            SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder, 1L, 1);
+            SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameScoreEvent", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Delta")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Player")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Price")
+                        .HasColumnType("int");
+
+                    b.Property<string>("QuestionType")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ScoreAfter")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Special")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Topic")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("SessionId", "Seq");
+
+                    b.ToTable("GameScoreEvents", "Game");
+                });
 
             modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSession", b =>
                 {
@@ -40,6 +86,47 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game
                     b.HasKey("Id");
 
                     b.ToTable("GameSessions", "Game");
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionPlayer", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("nvarchar(9)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("SessionId", "Index");
+
+                    b.ToTable("GameSessionPlayers", "Game");
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameScoreEvent", b =>
+                {
+                    b.HasOne("SvoyaIgra.Dal.Bo.GameSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionPlayer", b =>
+                {
+                    b.HasOne("SvoyaIgra.Dal.Bo.GameSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

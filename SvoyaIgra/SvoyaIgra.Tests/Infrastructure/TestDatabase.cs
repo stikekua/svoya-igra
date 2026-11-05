@@ -48,6 +48,8 @@ public abstract class TestDatabase : IAsyncLifetime
     public async Task ResetAsync()
     {
         await using var ctx = CreateContext();
+        await ctx.Set<GameScoreEvent>().ExecuteDeleteAsync();
+        await ctx.Set<GameSessionPlayer>().ExecuteDeleteAsync();
         await ctx.Set<GameSession>().ExecuteDeleteAsync();
         await ctx.Set<Question>().ExecuteDeleteAsync();
         await ctx.Set<Topic>().ExecuteDeleteAsync();

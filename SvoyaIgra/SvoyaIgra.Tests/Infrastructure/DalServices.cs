@@ -12,6 +12,7 @@ public sealed class DalServices(TestDatabase db)
     public IAuthorService Authors { get; } = new AuthorService(db.ContextFactory);
     public ITopicService Topics { get; } = new TopicService(db.ContextFactory);
     public IQuestionService Questions { get; } = new QuestionService(db.ContextFactory);
+    public IGameResultsService Results { get; } = new GameResultsService(db.ContextFactory);
 }
 
 /// <summary>Base for Dal tests: an empty database and fresh services per test.</summary>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal;
 using SvoyaIgra.Dal.Bo;
+using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Tests.Infrastructure;
 
@@ -72,6 +73,10 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
         var game = new GameSession { CreatedAt = gameCreatedAt, ParametersConfig = "{\"Lang\":\"ru\"}" };
         context.Add(game);
         await context.SaveChangesAsync();
+        // Its results: players and score events, with times in 100 ns that PostgreSQL rounds to microseconds.
+        var results = ResultsSamples.Game(game.Id);
+        results.Events.ForEach(e => e.At = e.At.AddTicks(7));
+        await new GameResultsService(db.ContextFactory).SaveAsync(results);
         return game.Id;
     }
 
