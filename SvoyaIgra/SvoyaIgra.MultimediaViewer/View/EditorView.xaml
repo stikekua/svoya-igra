@@ -51,6 +51,12 @@
                         Margin="0"
                         Padding="20,10"/>
 
+                    <Button Content="Upload folder"
+                        Command="{Binding UploadFolderCommand}"
+                        ToolTip="S3 storage: upload files added or changed in the opened folder"
+                        Margin="10,0,0,0"
+                        Padding="20,10"/>
+
                     <Button Content="Copy Id to clipboard"
                         Command="{Binding CopyToClipboardCommand}"
                         Margin="10,0,0,0"

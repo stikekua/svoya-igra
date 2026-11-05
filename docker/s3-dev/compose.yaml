@@ -1,0 +1,30 @@
+# Local S3 storage for development: question media for MultimediaStore:Provider=S3.
+# Listens on 127.0.0.1:9100 only.
+#
+#   docker compose -f docker/s3-dev/compose.yaml --env-file .env.s3-dev up -d
+#
+# .env.s3-dev (gitignored, see .env.example) holds SVOYAIGRA_S3_DEV_ACCESS_KEY and
+# SVOYAIGRA_S3_DEV_SECRET_KEY. The bucket is created by the app on first upload
+# (upload-media) or by the tests.
+#
+# Open-source MinIO no longer ships images or binaries, so this is Versity S3 Gateway
+# (Apache-2.0) on a plain directory. The app speaks only the S3 API, the same against
+# MinIO or any other S3 server.
+name: svoyaigra-s3-dev
+
+services:
+  s3:
+    image: versity/versitygw:v1.9.0
+    container_name: svoyaigra-s3-dev
+    command: ["posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: ${SVOYAIGRA_S3_DEV_ACCESS_KEY:?set SVOYAIGRA_S3_DEV_ACCESS_KEY in .env.s3-dev}
+      ROOT_SECRET_KEY: ${SVOYAIGRA_S3_DEV_SECRET_KEY:?set SVOYAIGRA_S3_DEV_SECRET_KEY in .env.s3-dev}
+    ports:
+      - "127.0.0.1:9100:7070"
+    volumes:
+      - s3data:/data
+    restart: unless-stopped
+
+volumes:
+  s3data: {}

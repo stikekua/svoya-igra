@@ -21,6 +21,7 @@ public partial class EditorViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(OpenFolderCommand))]
+    [NotifyCanExecuteChangedFor(nameof(UploadFolderCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyToClipboardCommand))]
     [NotifyCanExecuteChangedFor(nameof(SetMultimediaIdCommand))]
     private string _selected_multimedia;
@@ -65,10 +66,14 @@ public partial class EditorViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenFolder))]
-    private void OpenFolder(object obj)
+    private async Task OpenFolder(object obj)
     {
+        // With S3 storage the folder is the local cache: bring it up to date first.
+        await _multimediaService.PrefetchAsync(new[] { Selected_multimedia });
         var mutimediaCfg = _multimediaService.GetMultimediaConfig(Selected_multimedia);
         var path = mutimediaCfg.FolderPath;
+        Directory.CreateDirectory(Path.Combine(path, "Question"));
+        Directory.CreateDirectory(Path.Combine(path, "Answer"));
         if (Directory.Exists(path))
         {
             ProcessStartInfo startInfo = new ProcessStartInfo
@@ -87,6 +92,21 @@ public partial class EditorViewModel : ObservableObject
     public bool CanOpenFolder(object obj)
     {
         return !string.IsNullOrWhiteSpace(Selected_multimedia);
+    }
+
+    /// <summary>With S3 storage: uploads files added or changed in the opened folder. Local storage: nothing to do.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenFolder))]
+    private async Task UploadFolder(object obj)
+    {
+        try
+        {
+            var uploaded = await _multimediaService.UploadFolderAsync(Selected_multimedia);
+            MessageBox.Show($"Uploaded {uploaded} file(s) of {Selected_multimedia}.", "Upload folder");
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show($"Upload failed: {e.Message}", "Upload folder", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenFolder))]

@@ -15,6 +15,7 @@ class Program
     static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == CopyDbCommand.Name) return CopyDbCommand.Run(args[1..]);
+        if (args.Length > 0 && args[0] == UploadMediaCommand.Name) return UploadMediaCommand.Run(args[1..]);
 
         Ui.Write("Hello!");
 

@@ -11,7 +11,7 @@ static class DiConfiguration
     {
 
         services.AddScoped<IMultimediaService, MultimediaService>();
-        services.AddMultimediaStore(config.GetSection("MultimediaStore").Get<MultimediaStoreOptions>());
+        services.AddMultimediaStore(config);
         return services;
     }
 }

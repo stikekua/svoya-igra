@@ -9,6 +9,8 @@ using System.Windows;
 using SvoyaIgra.Game.Enums;
 using System.Runtime.ConstrainedExecution;
 using SvoyaIgra.Shared.Constants;
+using SvoyaIgra.MultimediaProvider.Services;
+using System.Threading.Tasks;
 
 namespace SvoyaIgra.Game.ViewModels
 {
@@ -17,10 +19,26 @@ namespace SvoyaIgra.Game.ViewModels
         private readonly ITopicService _topicService;
         private readonly IQuestionService _questionService;
         private readonly IGameService _gameService;
+        private readonly IMultimediaService _multimediaService;
 
         public ViewModelLocator ViewModelLocator { get; set; }
 
         #region Properties
+
+        private string _mediaStatus = "";
+        /// <summary>Media of the loaded questions: fetched, or what is missing. Shown before the game starts.</summary>
+        public string MediaStatus
+        {
+            get => _mediaStatus;
+            set
+            {
+                if (_mediaStatus != value)
+                {
+                    _mediaStatus = value;
+                    OnPropertyChanged(nameof(MediaStatus));
+                }
+            }
+        }
 
         private Guid _gameId = Guid.Empty;
         public Guid GameId
@@ -342,13 +360,14 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
-        public QuestionsSetupViewModel(ITopicService topicService, IQuestionService questionService, IGameService gameService)
+        public QuestionsSetupViewModel(ITopicService topicService, IQuestionService questionService, IGameService gameService, IMultimediaService multimediaService)
         {
             ViewModelLocator = new ViewModelLocator();
 
             _topicService = topicService;
             _questionService = questionService;
             _gameService = gameService;
+            _multimediaService = multimediaService;
 
             ApplyQuestionChangesCommand = new RelayCommand(ApplyQuestionChangesMethod);
             GetTestQuestionsCommand = new RelayCommand(GetTestQuestionsMethod);
@@ -521,12 +540,13 @@ namespace SvoyaIgra.Game.ViewModels
                     finaltopicsFromDB.ToList().ForEach(q =>
                     {
                         var question = q.Questions!.ToList()[0];
-                        FinalQuestions.Add(new Question(question.Text, question.Answer, 0, QuestionTypeEnum.Text, true, q.Name));
+                        FinalQuestions.Add(new Question(q.Name, question.Text, question.Answer, 0, (QuestionTypeEnum)question.Type, question.MultimediaId ?? Guid.Empty.ToString()));
                     });
                     FinalQuestionSetup = FinalQuestions[0];
                 }
                 
                 RefreshQuestionMethod(null);
+                await PrefetchMediaAsync();
             }
             catch (Exception e)
             {
@@ -534,6 +554,31 @@ namespace SvoyaIgra.Game.ViewModels
             }
 
         }
+        /// <summary>
+        /// Fetches the media of every loaded question into the local cache, so the game does not wait for
+        /// the storage mid-question, and shows which media are missing.
+        /// </summary>
+        private async Task PrefetchMediaAsync()
+        {
+            var links = AllRoundsQuestions.SelectMany(r => r).SelectMany(t => t.Questions)
+                .Concat(FinalQuestions ?? new List<Question>())
+                .Select(q => q.MediaLink)
+                .ToList();
+            MediaStatus = "Media: fetching...";
+            try
+            {
+                var report = await _multimediaService.PrefetchAsync(links);
+                var missing = report.Empty.Select(id => $"no files: {id}").Concat(report.Failed).ToList();
+                MediaStatus = missing.Count == 0
+                    ? $"Media: {report.Files} files ready ({report.Downloaded} downloaded)"
+                    : $"Media: {report.Files} files ready, {missing.Count} missing:{Environment.NewLine}" + string.Join(Environment.NewLine, missing);
+            }
+            catch (Exception e)
+            {
+                MediaStatus = $"Media: prefetch failed: {e.Message}";
+            }
+        }
+
         void GetCurrentQuestion()
         {
             try

@@ -820,8 +820,8 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                string workingDirectory = Environment.CurrentDirectory;
-                string projectDirectory = Directory.GetParent(workingDirectory).Parent.Parent.FullName;
+                // Intro videos and sounds are copied next to the exe (Content in the .csproj).
+                string projectDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
 
                 switch (GamePhase)
                 {
@@ -1391,8 +1391,8 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                string workingDirectory = Environment.CurrentDirectory;
-                string projectDirectory = Directory.GetParent(workingDirectory).Parent.Parent.FullName;
+                // Intro videos and sounds are copied next to the exe (Content in the .csproj).
+                string projectDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
                 string finalFile = projectDirectory + @"\Resources\Sounds\FinalTime.wav";
                 FinalMusicPlayer = new SoundPlayer(finalFile); //put your own .wave file path
                 FinalMusicPlayer.Play();

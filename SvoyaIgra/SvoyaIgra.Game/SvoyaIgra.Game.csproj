@@ -39,6 +39,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Played by file path (MediaElement, SoundPlayer), so they go next to the exe. -->
+    <Content Include="Resources\Videos\*.wmv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Resources\Sounds\FinalTime.wav" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="appsettings.json">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

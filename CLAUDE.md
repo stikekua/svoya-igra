@@ -24,12 +24,16 @@ dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --provider PostgreSql --co
 
 # local PostgreSQL 17 for development on 127.0.0.1:5433 (password in the gitignored .env.postgres-dev)
 docker compose -f docker/postgres-dev/compose.yaml --env-file .env.postgres-dev up -d
+# local S3 for media on 127.0.0.1:9100 (keys in the gitignored .env.s3-dev)
+docker compose -f docker/s3-dev/compose.yaml --env-file .env.s3-dev up -d
+# copy a local media folder into the bucket from MultimediaStore__S3__* and compare size + MD5
+dotnet run --project SvoyaIgra/SvoyaIgra.TestClient -- upload-media --from C:\SvoyaIgra\MultimediaStore [--create-bucket] [--verify-only]
 # copy a whole database into a freshly migrated, empty one (any provider to any provider)
 dotnet run --project SvoyaIgra/SvoyaIgra.TestClient -- copy-db --from-provider SqlServer --from "<cs>" --to-provider PostgreSql --to "<cs>" [--verify-only]
 ```
 
-- `SvoyaIgra.Tests` (xUnit): every test class is written once against `TestDatabase` and has one subclass per provider (`…_SqlServer` on LocalDB, `…_PostgreSql` in a `postgres:17-alpine` Testcontainers container shared by the run). Each class gets its own database built by the real migrations and dropped afterwards; each test starts with empty tables (`ResetAsync`) and seeds its own rows via `Seed`. A change counts as done only when both providers pass.
-- `SvoyaIgra.GameSmoke` runs the real Game app in-process: drives the cockpit commands through every phase and question type, presses buzzers through an in-process `Btn.WSTestServer`, closes the game's MessageBoxes as failures, and reports missing media as data warnings. It needs a desktop session, so it is not a CI job. It writes one game session per run, defaults to LocalDB `SvoyaIgra`, and refuses Azure unless `--allow-azure`. Options: `--connection`, `--provider`, `--lang`, `--stuck-after`.
+- `SvoyaIgra.Tests` (xUnit): every test class is written once against `TestDatabase` and has one subclass per provider (`…_SqlServer` on LocalDB, `…_PostgreSql` in a `postgres:17-alpine` Testcontainers container shared by the run). Each class gets its own database built by the real migrations and dropped afterwards; each test starts with empty tables (`ResetAsync`) and seeds its own rows via `Seed`. A change counts as done only when both providers pass. `S3MultimediaStoreTests` run against a Versity S3 Gateway container (`TestS3`, a bucket per test): open-source MinIO is archived and no longer ships images or binaries, so `docker/s3-dev` uses the same gateway; the app speaks plain S3 either way.
+- `SvoyaIgra.GameSmoke` runs the real Game app in-process: drives the cockpit commands through every phase and question type, presses buzzers through an in-process `Btn.WSTestServer`, closes the game's MessageBoxes as failures, and reports missing media as data warnings. It needs a desktop session, so it is not a CI job. It writes one game session per run, defaults to LocalDB `SvoyaIgra`, and refuses Azure unless `--allow-azure`. Options: `--connection`, `--provider`, `--lang`, `--stuck-after`. Media come from the Game's configured store; set `MultimediaStore__Provider=S3` and `MultimediaStore__S3__*` in the environment to run it on S3.
 - Deploying to a real PostgreSQL server (owner and app roles, grants, `pg_hba`, migrations, copy, checks): `deploy/postgresql/README.md`. `setup-app-role.sql` must be re-run after a migration only if it adds a schema; new tables in `"QBank"`/`"Game"` are covered by default privileges. `verify-app-role.sh` proves the app role's rights by trying them. `deploy/postgresql/sql/*.sql` are the PostgreSQL migrations as idempotent SQL (for a server without the SDK); after adding a PostgreSQL migration run `sh deploy/postgresql/generate-sql.sh` and commit the result with it (`--check` exits 1 if stale).
 - `copy-db` (`Dal/DatabaseCopier.cs`) keeps Ids, moves PostgreSQL identity sequences, converts SQL Server's zone-less game times (local before 2026-10-28; `--source-times`), then compares row counts and a hash of every table. It refuses a non-empty target and Azure without `--allow-azure`.
 
@@ -69,7 +73,10 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
 - A single `GameViewModel` (~1600 lines) drives two windows. `CockpitWindow` is the host's control panel. `PlayScreenWindow` is the audience screen, opened via `WindowLocator`.
 - Which view shows is chosen by `GamePhase`, an int backed by `GamePhaseEnum`. Views under `Views/GamePhases/` and `Views/Questions/` are switched with DataTriggers and converters in the XAML of both windows.
 - When you add a phase, you must update the enum, the `GameViewModel` phase logic (`IsIntro`, `ActualRoundGamePhase`, and so on), and the triggers in both `CockpitWindow.xaml` and `PlayScreenWindow.xaml`.
-- Question media are files, not DB blobs. `Question.MultimediaId` (a GUID) maps to `<MultimediaStore:RootPath>/<MultimediaId>/<Question|Answer>/<file>`, read through `SvoyaIgra.MultimediaProvider` (`IMultimediaStore`).
+- Question media are files, not DB blobs. `Question.MultimediaId` (a GUID) maps to `<MultimediaId>/<Question|Answer>/<file>`, read through `SvoyaIgra.MultimediaProvider` (`IMultimediaStore`, registered by `AddMultimediaStore(config)`). `MultimediaStore:Provider` picks the store:
+  - `Local` (default): the folder `MultimediaStore:RootPath`.
+  - `S3` (`S3MultimediaStore`): an S3 bucket (MinIO or any S3 server), keys with the Id in lower case; `RootPath` is then a local cache, because WPF plays files from disk. A cached file carries the object's `LastModified` as its write time, which is how staleness is detected. QuestionsSetup prefetches every loaded question's media (`PrefetchAsync`) and shows what is missing; after that the game lists from memory and reads from the cache, also when the server is down. Address and keys only in `.env` (`MultimediaStore__S3__*`).
+  - New Ids are lower-case GUIDs; old ones in the database are upper case, so compare Ids case-insensitively.
 
 ### Buzzer buttons: firmware ↔ PC protocol
 - Four wireless buttons (ESP8266 clients) talk to an ESP8266 server over ESP-NOW. The server runs a Wi-Fi AP and a WebSocket server on port 81. The Game connects as a client via `SvoyaIgra.WebSocketProvider` (WebSocketSharp); the default address is `ws://localhost:81`.
@@ -97,7 +104,7 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
 - Local paths, hosting and infrastructure details are in the gitignored `CLAUDE.local.md`. Don't copy them into tracked files.
 
 ## Configuration
-- Each app has its own `appsettings.json`, copied to the output folder, with `ConnectionStrings:SvoyaIgraDbContext`. The Game also has `MultimediaStore:RootPath`. The committed default is LocalDB (`(localDb)\MSSQLLocalDB`, database `SvoyaIgra`).
+- Each app has its own `appsettings.json`, copied to the output folder, with `ConnectionStrings:SvoyaIgraDbContext`. The Game, QuestionTool and MultimediaViewer also have `MultimediaStore:RootPath` (and optionally `Provider` and `S3`). The Game's intro videos and sounds are copied next to the exe (`Resources/`). The committed default is LocalDB (`(localDb)\MSSQLLocalDB`, database `SvoyaIgra`).
 - Secrets live in a gitignored `.env` at the repo root (template: `.env.example`).
   - All six config sites (the 4 apps plus both migration factories) call `DotNetEnv.Env.NoClobber().TraversePath().Load()`, then `.AddEnvironmentVariables()` after `appsettings.json`.
   - So `ConnectionStrings__SvoyaIgraDbContext` and `Database__Provider` from `.env` override `appsettings.json`. With no `.env`, the apps fall back to LocalDB.

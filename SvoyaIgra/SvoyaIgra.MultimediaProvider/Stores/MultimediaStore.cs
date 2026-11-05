@@ -64,7 +64,7 @@ public class MultimediaStore: IMultimediaStore
 
     public string CreateMultimedia()
     {
-        var multimediaId = Guid.NewGuid().ToString().ToUpperInvariant();
+        var multimediaId = Guid.NewGuid().ToString(); // lower case, like the S3 keys
         var pathQuestion = Path.Combine(_multimediaStoreOptions.RootPath, multimediaId, MultimediaForEnum.Question.ToString());
         Directory.CreateDirectory(pathQuestion);
         var pathAnswer = Path.Combine(_multimediaStoreOptions.RootPath, multimediaId, MultimediaForEnum.Answer.ToString());
@@ -82,5 +82,24 @@ public class MultimediaStore: IMultimediaStore
     public string[] GetMultimedias()
     {
         return Directory.GetDirectories(_multimediaStoreOptions.RootPath).Select(d => new DirectoryInfo(d).Name).ToArray();
+    }
+
+    public Task<PrefetchReport> PrefetchAsync(IEnumerable<string> multimediaIds, CancellationToken cancellationToken = default)
+    {
+        // Nothing to fetch: only report what is missing.
+        var files = 0;
+        var empty = new List<string>();
+        foreach (var id in multimediaIds.Where(i => !MultimediaIds.IsEmpty(i)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var list = ListMultimedia(id).ToList();
+            files += list.Count;
+            if (!list.Any(f => f.Item1 == MultimediaForEnum.Question)) empty.Add(id);
+        }
+        return Task.FromResult(new PrefetchReport(files, 0, empty, []));
+    }
+
+    public Task<int> UploadFolderAsync(string multimediaId, CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(0); // the folder is the store
     }
 }

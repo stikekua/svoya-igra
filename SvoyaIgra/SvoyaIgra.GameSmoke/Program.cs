@@ -7,6 +7,8 @@
 //                                                          [--lang ru|en] [--allow-azure] [--stuck-after 60]
 //
 // Default connection: LocalDB database SvoyaIgra. Creates one game session per run in that database.
+// Media come from the store the Game is configured with; for S3 set MultimediaStore__Provider=S3 and
+// MultimediaStore__S3__* (and a cache folder in MultimediaStore__RootPath) in the environment.
 using System.IO;
 using System.Media;
 using System.Reflection;
@@ -105,6 +107,9 @@ public static class Program
         await WaitFor(() => vm.AllRoundsQuestions.Sum(r => r.Count) > 0, "round questions loaded");
         await Task.Delay(1500);
         Log($"game {setup.GameId}: rounds [{string.Join(",", vm.AllRoundsQuestions.Select(r => r.Count))}], final questions {setup.FinalQuestions?.Count ?? 0}");
+        await WaitFor(() => setup.MediaStatus.Length > 0 && !setup.MediaStatus.EndsWith("fetching..."), "media prefetched");
+        Log(setup.MediaStatus.Split(Environment.NewLine)[0]);
+        Check(!setup.MediaStatus.Contains("prefetch failed"), "media prefetch ran");
         Check(vm.AllRoundsQuestions.Count == 3 && vm.AllRoundsQuestions.All(r => r.Count == 6), "3 rounds of 6 topics");
 
         vm.OpenPresentScreenCommand.Execute(null);

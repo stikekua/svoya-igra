@@ -66,4 +66,14 @@ public class MultimediaService : IMultimediaService
     {
         return _multimediaStore.GetMultimedias();
     }
+
+    public Task<PrefetchReport> PrefetchAsync(IEnumerable<string> multimediaIds, CancellationToken cancellationToken = default)
+    {
+        return _multimediaStore.PrefetchAsync(multimediaIds, cancellationToken);
+    }
+
+    public Task<int> UploadFolderAsync(string multimediaId, CancellationToken cancellationToken = default)
+    {
+        return _multimediaStore.UploadFolderAsync(multimediaId, cancellationToken);
+    }
 }

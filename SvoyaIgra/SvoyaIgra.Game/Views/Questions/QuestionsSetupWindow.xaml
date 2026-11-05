@@ -61,9 +61,12 @@
                     </GroupBox>
 
                     <GroupBox Header="3">
-                        <Button Content="Get Real Questions" Command="{Binding GetRealQuestionsFromDbCommand}"
+                        <StackPanel>
+                            <Button Content="Get Real Questions" Command="{Binding GetRealQuestionsFromDbCommand}"
                                     MinWidth="200" FontSize="16"
                                     Margin="10" Padding="10"/>
+                            <TextBlock Text="{Binding MediaStatus}" TextWrapping="Wrap" MaxWidth="400" MaxHeight="120" Margin="10,0,10,10"/>
+                        </StackPanel>
                     </GroupBox>
                 </StackPanel>
             </GroupBox>

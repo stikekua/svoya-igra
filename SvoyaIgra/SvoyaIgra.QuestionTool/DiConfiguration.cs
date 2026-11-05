@@ -10,7 +10,7 @@ static class DiConfiguration
     public static IServiceCollection AddDiRegistration(this IServiceCollection services, IConfiguration config)
     {
         services.AddScoped<IMultimediaService, MultimediaService>();
-        services.AddMultimediaStore(config.GetSection("MultimediaStore").Get<MultimediaStoreOptions>());
+        services.AddMultimediaStore(config);
         return services;
     }
 }

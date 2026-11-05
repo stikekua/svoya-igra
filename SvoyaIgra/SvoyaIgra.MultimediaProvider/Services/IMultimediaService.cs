@@ -1,4 +1,5 @@
 ﻿using SvoyaIgra.MultimediaProvider.Entities;
+using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.MultimediaProvider.Services;
@@ -14,4 +15,8 @@ public interface IMultimediaService
     Task SaveMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName, Stream fileStream);
 
     string[] GetMultimedias();
+
+    Task<PrefetchReport> PrefetchAsync(IEnumerable<string> multimediaIds, CancellationToken cancellationToken = default);
+
+    Task<int> UploadFolderAsync(string multimediaId, CancellationToken cancellationToken = default);
 }
