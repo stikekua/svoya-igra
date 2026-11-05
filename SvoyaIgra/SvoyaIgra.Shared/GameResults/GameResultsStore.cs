@@ -10,6 +10,7 @@ public static class GameResultsStore
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, // a closed question has no player or score
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 

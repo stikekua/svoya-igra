@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SvoyaIgra.Shared.GameResults;
 
 /// <summary>
@@ -44,6 +46,9 @@ public sealed class ResultsEvent
     public ResultsEventKind Kind { get; set; }
     public int Round { get; set; }
     public int? Player { get; set; }
+
+    /// <summary>Score change of a Score event; left out of the file when 0 (a closed question).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Delta { get; set; }
     public int? ScoreAfter { get; set; }
     public ResultsQuestion? Question { get; set; }

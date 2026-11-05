@@ -135,7 +135,10 @@ public sealed class GameResultsTests : IDisposable
 
         Assert.EndsWith($"_{game.SessionId}.json", path);
         Assert.Empty(Directory.GetFiles(_folder, "*.tmp"));
-        Assert.Contains("\"kind\": \"questionClosed\"", File.ReadAllText(path));
+        var json = File.ReadAllText(path);
+        Assert.Contains("\"kind\": \"questionClosed\"", json);
+        Assert.DoesNotContain("null", json);             // a closed question writes no player, score or question
+        Assert.DoesNotContain("\"delta\": 0", json);
         Assert.Equal(game.Events.Count, found.Events.Count);
         Assert.Equal("Topic 2", found.Events.Single(e => e.Delta == 1000).Question!.Topic);
         Assert.Null(GameResultsStore.FindSession(_folder, Guid.NewGuid()));
