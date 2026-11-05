@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using Microsoft.Extensions.Options;
+using SvoyaIgra.Game.Metadata;
+using SvoyaIgra.Shared.GameResults;
+
+namespace SvoyaIgra.Game.Services;
+
+public sealed class GameResultsOptions
+{
+    /// <summary>Folder of the results files, one JSON per game (GameResults:Path).</summary>
+    public string Path { get; set; } = @"C:\SvoyaIgra\Results";
+}
+
+/// <summary>
+/// Writes every score change and every closed question of the game to its results file, right away,
+/// so the history survives a crash or a restart. Always on; failing to write never stops the game.
+/// </summary>
+public sealed class GameResultsRecorder
+{
+    private bool _errorShown;
+
+    public GameResultsRecorder(IOptions<GameResultsOptions> options)
+    {
+        Folder = options.Value.Path;
+    }
+
+    public string Folder { get; }
+
+    /// <summary>The game being recorded, or null before the first event of a game without a session.</summary>
+    public GameResultsFile? Current { get; private set; }
+
+    /// <summary>
+    /// Switches to a session from the database. If its file exists (the game was restarted), recording
+    /// continues in it and the caller restores names and scores from it.
+    /// </summary>
+    public GameResultsFile Begin(Guid sessionId)
+    {
+        if (Current?.SessionId == sessionId) return Current;
+        GameResultsFile? existing = null;
+        try { existing = GameResultsStore.FindSession(Folder, sessionId); }
+        catch (Exception e) { Report(e); }
+        Current = existing ?? new GameResultsFile { SessionId = sessionId, StartedAt = DateTime.UtcNow };
+        return Current;
+    }
+
+    public void UpdatePlayers(IReadOnlyList<Player> players)
+    {
+        if (Current == null) return;
+        SyncPlayers(players);
+        Save();
+    }
+
+    public void RecordScore(int round, int player, int delta, int scoreAfter, ResultsQuestion? question, IReadOnlyList<Player> players) =>
+        Add(new ResultsEvent
+        {
+            Kind = ResultsEventKind.Score,
+            Round = round,
+            Player = player,
+            Delta = delta,
+            ScoreAfter = scoreAfter,
+            Question = question,
+        }, players);
+
+    public void RecordQuestionClosed(int round, ResultsQuestion question, IReadOnlyList<Player> players) =>
+        Add(new ResultsEvent { Kind = ResultsEventKind.QuestionClosed, Round = round, Question = question }, players);
+
+    private void Add(ResultsEvent e, IReadOnlyList<Player> players)
+    {
+        // A game played on test questions has no session in the database; it still gets its own file.
+        Current ??= new GameResultsFile { SessionId = Guid.NewGuid(), StartedAt = DateTime.UtcNow };
+        e.Seq = Current.Events.Count == 0 ? 1 : Current.Events[^1].Seq + 1;
+        e.At = DateTime.UtcNow;
+        Current.Events.Add(e);
+        SyncPlayers(players);
+        Save();
+    }
+
+    private void SyncPlayers(IReadOnlyList<Player> players) =>
+        Current!.Players = players.Select((p, i) => new ResultsPlayer { Index = i, Name = p.Name, Color = p.ColorCode }).ToList();
+
+    private void Save()
+    {
+        try { GameResultsStore.Save(Folder, Current!); }
+        catch (Exception e) { Report(e); }
+    }
+
+    private void Report(Exception e)
+    {
+        if (_errorShown) return; // once per run: the host has a game to play
+        _errorShown = true;
+        MessageBox.Show($"Game results cannot be written to {Folder}: {e.Message}{Environment.NewLine}The game goes on, but its history may be incomplete.",
+            "Game results", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+}

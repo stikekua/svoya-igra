@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SvoyaIgra.Game.Services;
 using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.MultimediaProvider.Stores;
 
@@ -12,6 +13,7 @@ static class DiConfiguration
 
         services.AddScoped<IMultimediaService, MultimediaService>();
         services.AddMultimediaStore(config);
+        services.AddSingleton<GameResultsRecorder>();
         return services;
     }
 }

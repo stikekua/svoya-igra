@@ -21,6 +21,8 @@ using Topic = SvoyaIgra.Game.Metadata.Topic;
 using Question = SvoyaIgra.Game.Metadata.Question;
 using System.Media;
 using SvoyaIgra.Game.Views.Questions;
+using SvoyaIgra.Game.Services;
+using SvoyaIgra.Shared.GameResults;
 
 namespace SvoyaIgra.Game.ViewModels
 {
@@ -228,6 +230,15 @@ namespace SvoyaIgra.Game.ViewModels
                 if (_gamePhase != value)
                 {
                     _gamePhase = value;
+                    _resultsRound = (GamePhaseEnum)value switch
+                    {
+                        GamePhaseEnum.FirstRound => 1,
+                        GamePhaseEnum.SecondRound => 2,
+                        GamePhaseEnum.ThirdRound => 3,
+                        GamePhaseEnum.FinalRoundIntro or GamePhaseEnum.FinalRound => GameResultsFile.FinalRound,
+                        _ => _resultsRound,
+                    };
+                    if (value != (int)GamePhaseEnum.Results) IsHistoryShown = false;
                     OnPropertyChanged(nameof(GamePhase));
                     OnPropertyChanged(nameof(IsIntroOnScreen));
                     OnPropertyChanged(nameof(IsQuestion));
@@ -485,38 +496,38 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
-        #region Statistics
+        #region Score history
 
-        string _statisticsCsvPath = "";
-        public string StatisticsCsvPath
+        private readonly GameResultsRecorder _results;
+
+        /// <summary>Round of the recorded events: 1–3, GameResultsFile.FinalRound, or 0 before the first round.</summary>
+        private int _resultsRound;
+
+        bool _isHistoryShown;
+        /// <summary>Results phase: the history chart and statistics instead of the score bars.</summary>
+        public bool IsHistoryShown
         {
-            get { return _statisticsCsvPath; }
+            get { return _isHistoryShown; }
             set
             {
-                if (_statisticsCsvPath != value)
+                if (_isHistoryShown != value)
                 {
-                    _statisticsCsvPath = value;
-                    OnPropertyChanged(nameof(ScoreBoardText));
+                    _isHistoryShown = value;
+                    OnPropertyChanged(nameof(IsHistoryShown));
+                    OnPropertyChanged(nameof(IsScoreBarsShown));
+                    OnPropertyChanged(nameof(HistoryButtonText));
                 }
             }
         }
+        public bool IsScoreBarsShown => !IsHistoryShown;
+        public string HistoryButtonText => IsHistoryShown ? "Scores" : "History";
 
-        bool _statisticsRecordingIsActive = false;
-        public bool StatisticsRecordingIsActive
-        {
-            get { return _statisticsRecordingIsActive; }
-            set
-            {
-                if (_statisticsRecordingIsActive != value)
-                {
-                    _statisticsRecordingIsActive = value;
-                    OnPropertyChanged(nameof(StatisticsRecordingIsActive));
-                }
-            }
-        }
+        /// <summary>The recorded game, taken when the History screen is opened.</summary>
+        public GameResultsFile? History { get; private set; }
+        public GameStatistics? HistoryStats { get; private set; }
+        public string HistorySummary { get; private set; } = "";
 
-        public RelayCommand StartRecordStatisticsCommand { get; set; }
-        public RelayCommand RecordScoresCommand { get; set; }
+        public RelayCommand ToggleHistoryCommand { get; set; }
 
         #endregion
 
@@ -634,10 +645,11 @@ namespace SvoyaIgra.Game.ViewModels
         
         #endregion
 
-        public GameViewModel(IMultimediaService multimediaService)
+        public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results)
         {
             WindowLocator = new WindowLocator();
             _multimediaService = multimediaService;
+            _results = results;
 
             CloseAppCommand = new RelayCommand(CloseAppMethod);
             OpenPresentScreenCommand = new RelayCommand(OpenPresentScreenMethod);
@@ -663,8 +675,7 @@ namespace SvoyaIgra.Game.ViewModels
             MediaElementLoadedCommand = new RelayCommand(MediaElementLoadedMethod);
             SpecialtyVideoMediaElementLoadedCommand = new RelayCommand(SpecialtyVideoMediaElementLoadedMethod);
 
-            StartRecordStatisticsCommand = new RelayCommand(StartRecordStatisticsMethod);
-            RecordScoresCommand = new RelayCommand(RecordScoresMethod);
+            ToggleHistoryCommand = new RelayCommand(ToggleHistoryMethod);
             
             GetPlayers();
 
@@ -1142,6 +1153,7 @@ namespace SvoyaIgra.Game.ViewModels
                         case "+":
                             Players[SelectedPlayerIndex].Score += ScoreToChange;
                             OnPropertyChanged(nameof(Players));
+                            RecordScoreChange(SelectedPlayerIndex, ScoreToChange); // before an auto-close records the question
                             if (GamePhase == (int)GamePhaseEnum.Question && AutoCloseuestionOnPositiveAnswer)
                             {
                                 CloseQuestionMethod(null);
@@ -1152,6 +1164,7 @@ namespace SvoyaIgra.Game.ViewModels
                         case "-":
                             Players[SelectedPlayerIndex].Score -= ScoreToChange;
                             OnPropertyChanged(nameof(Players));
+                            RecordScoreChange(SelectedPlayerIndex, -ScoreToChange);
                             if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && AutoNextPLayerOnNegativeAnswer)
                             {
                                 RequestNextPlayerMethod(null);
@@ -1377,7 +1390,8 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                if (StatisticsRecordingIsActive) RecordScoresMethod(null);
+                if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
+                    _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players);
                 ChangeGamePhaseMethod(ActualRoundGamePhase);
             }
             catch (Exception e)
@@ -1547,60 +1561,83 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
-        #region Statistics
+        #region Score history
 
-        private void RecordScoresMethod(object obj)
+        /// <summary>
+        /// Called when the questions of a database game are loaded. Recording goes to that session's file;
+        /// if the file already has events (the game was restarted), names and scores come back from it.
+        /// </summary>
+        public void BeginResults(Guid sessionId)
         {
             try
             {
-                if (StatisticsRecordingIsActive)
+                var results = _results.Begin(sessionId);
+                if (results.Events.Count > 0)
                 {
-                    using (StreamWriter sw = File.AppendText(StatisticsCsvPath))
-                    {
-                        string raw = "";
-                        for (int i = 0; i < Players.Count; i++)
-                        {
-                            raw = raw + Players[i].Score.ToString() + ";";
-                        }
-                        raw = raw.Remove(raw.Length - 1);
-                        sw.WriteLine(raw);
-                    }
+                    foreach (var p in results.Players.Where(p => p.Index >= 0 && p.Index < Players.Count))
+                        Players[p.Index].Name = p.Name;
+                    foreach (var e in results.Events.Where(e => e.Kind == ResultsEventKind.Score && e.ScoreAfter != null && e.Player >= 0 && e.Player < Players.Count))
+                        Players[e.Player!.Value].Score = e.ScoreAfter!.Value;
+                    OnPropertyChanged(nameof(Players));
                 }
+                _results.UpdatePlayers(Players);
             }
             catch (Exception e)
             {
-                MessageBox.Show($"Some problem in RecordScoresMethod, message:{e.Message}");
+                MessageBox.Show($"Some problem in BeginResults, message:{e.Message}");
             }
         }
 
-        private void StartRecordStatisticsMethod(object obj)
+        private void RecordScoreChange(int player, int delta)
+        {
+            if (delta == 0) return;
+            var question = GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null ? ResultsQuestionOf(CurrentQuestion) : null;
+            _results.RecordScore(_resultsRound, player, delta, Players[player].Score, question, Players);
+        }
+
+        private static ResultsQuestion ResultsQuestionOf(Question q) => new()
+        {
+            Topic = q.TopicName,
+            Price = q.SpecialityType == SpecialityTypesEnum.Cat ? q.SpecialityCatPrice : q.Price,
+            Type = q.QuestionType.ToString(),
+            Special = q.SpecialityType.ToString(),
+        };
+
+        private void ToggleHistoryMethod(object obj)
         {
             try
             {
-                StatisticsCsvPath = @"C:\SvoyaIgra\Statistics_" + DateTime.Now.ToString("HH_mm_ddMMyyyy") + ".csv";
-
-                MessageBoxResult result = MessageBox.Show("Do you really want to start game statistics recording with these names?", "Statistics", MessageBoxButton.YesNo);
-
-                if (result == MessageBoxResult.Yes)
+                if (!IsHistoryShown)
                 {
-
-                    StatisticsRecordingIsActive = true;
-                    using (StreamWriter sw = File.AppendText(StatisticsCsvPath))
-                    {
-                        string raw = "";
-                        for (int i = 0; i < Players.Count; i++)
-                        {
-                            raw = raw + Players[i].Name + ";";
-                        }
-                        raw = raw.Remove(raw.Length - 1);
-                        sw.WriteLine(raw);
-                    }
+                    History = _results.Current;
+                    HistoryStats = History == null ? null : GameStatistics.From(History);
+                    HistorySummary = History == null || HistoryStats == null
+                        ? "No scores recorded yet"
+                        : Summary(History, HistoryStats);
+                    OnPropertyChanged(nameof(History));
+                    OnPropertyChanged(nameof(HistorySummary));
+                    OnPropertyChanged(nameof(HistoryStats)); // last: the view redraws on it
                 }
+                IsHistoryShown = !IsHistoryShown;
             }
             catch (Exception e)
             {
-                MessageBox.Show($"Some problem in StartRecordStatisticsMethod, message:{e.Message}");
+                MessageBox.Show($"Some problem in ToggleHistoryMethod, message:{e.Message}");
             }
+        }
+
+        /// <summary>The line under the table: what belongs to the whole game, not to one player.</summary>
+        private static string Summary(GameResultsFile results, GameStatistics stats)
+        {
+            string Name(int player) => results.Players.FirstOrDefault(p => p.Index == player)?.Name ?? $"Player {player + 1}";
+            static string Round(int round) => round == GameResultsFile.FinalRound ? "the final" : $"round {round}";
+
+            var parts = new List<string> { $"Lead changes: {stats.LeadChanges}" };
+            if (stats.BiggestGain is { } gain && gain.Question != null)
+                parts.Add($"biggest gain: {Name(gain.Player)} on {gain.Question.Topic} {gain.Question.Price}");
+            if (stats.Comeback is { } comeback)
+                parts.Add($"comeback: {Name(comeback.Player)} was {comeback.Deficit} behind in {Round(comeback.Round)}");
+            return string.Join(" · ", parts);
         }
 
         #endregion

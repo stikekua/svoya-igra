@@ -8,7 +8,8 @@
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
-    <Viewbox>
+    <Grid>
+    <Viewbox Visibility="{Binding IsScoreBarsShown, Converter={StaticResource visibilityCollapsedConverter}}">
         <StackPanel>
             <Label Content="Results" Margin="10"
                    VerticalAlignment="Center" HorizontalAlignment="Center" 
@@ -87,4 +88,6 @@
 
         </StackPanel>
     </Viewbox>
+    <local:ScoreHistory Visibility="{Binding IsHistoryShown, Converter={StaticResource visibilityCollapsedConverter}}"/>
+    </Grid>
 </UserControl>

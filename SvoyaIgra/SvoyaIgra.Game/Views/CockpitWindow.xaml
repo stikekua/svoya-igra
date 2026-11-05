@@ -89,13 +89,7 @@
                             Command="{Binding OpenQuestionsSetupWindowCommand}" 
                             Style="{StaticResource WindowButtons}"/>
                 </GroupBox>
-                <GroupBox Header="2. Game statistics" >
-                    <Button Content="Start recording scores" 
-                            Command="{Binding StartRecordStatisticsCommand}" 
-                            Style="{StaticResource WindowButtons}"/>
-                </GroupBox>
-
-                <GroupBox Header="3. Playscreen" Margin="10 0 0 0">
+                <GroupBox Header="2. Playscreen" Margin="10 0 0 0">
                     <StackPanel Orientation="Horizontal">
                         <Button Content="Open" 
                         Command="{Binding OpenPresentScreenCommand}"
@@ -200,6 +194,10 @@
                              Content="Results"
                              Command="{Binding ChangeGamePhaseCommand}"
                              CommandParameter="{x:Static enums:GamePhaseEnum.Results}"/>
+                <Button Content="{Binding HistoryButtonText}"
+                        Command="{Binding ToggleHistoryCommand}"
+                        Margin="20 2 0 0" HorizontalAlignment="Left" Padding="10 0"
+                        Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Results}}"/>
             </StackPanel>
         </GroupBox>
         <Grid Grid.Row="2" x:Name="PlayerControl">
@@ -895,9 +893,6 @@
                                             Command="{Binding PlayFinalMusicCommand}"/>
                                     <Button Content="Stop" 
                                             Command="{Binding StopMediaInQustionCommand}" 
-                                            CommandParameter="Play"/>
-                                    <Button Content="Record final results" 
-                                            Command="{Binding RecordScoresCommand}" 
                                             CommandParameter="Play"/>
                                 </StackPanel>
 

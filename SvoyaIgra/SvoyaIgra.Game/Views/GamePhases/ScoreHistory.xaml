@@ -1,0 +1,31 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.GamePhases.ScoreHistory"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
+             d:DesignHeight="450" d:DesignWidth="800">
+
+    <!-- Results phase, History: the score of every player after each question with round boundaries,
+         and under it a table with a column per player whose header is also the chart legend.
+         Fixed 1920x1080 stage, scaled by the Viewbox. -->
+    <Viewbox>
+        <Grid Width="1920" Height="1080">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="90"/>
+                <RowDefinition Height="510"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Text="History" Style="{StaticResource TopicTextBlockStyle}" FontSize="60"/>
+
+            <Canvas x:Name="Chart" Grid.Row="1" Width="1840" Height="500" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+
+            <Grid x:Name="Table" Grid.Row="2" Margin="40 10 40 0"/>
+
+            <TextBlock Grid.Row="3" Text="{Binding HistorySummary}" Style="{StaticResource TopicTextBlockStyle}"
+                       FontSize="32" FontWeight="Normal" Margin="40 0 40 0" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
+    </Viewbox>
+</UserControl>

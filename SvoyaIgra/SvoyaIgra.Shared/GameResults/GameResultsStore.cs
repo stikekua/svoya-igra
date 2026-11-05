@@ -1,0 +1,51 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace SvoyaIgra.Shared.GameResults;
+
+/// <summary>Reads and writes results files: one JSON file per game, named by start time and session Id.</summary>
+public static class GameResultsStore
+{
+    public static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    public static string FileName(GameResultsFile results) =>
+        $"{results.StartedAt.ToLocalTime():yyyy-MM-dd_HHmm}_{results.SessionId}.json";
+
+    /// <summary>
+    /// Writes the whole file through a temporary one, so a crash in the middle of a write leaves the
+    /// previous version intact. Returns the path.
+    /// </summary>
+    public static string Save(string folder, GameResultsFile results)
+    {
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, FileName(results));
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(results, JsonOptions));
+        File.Move(temp, path, overwrite: true);
+        return path;
+    }
+
+    public static GameResultsFile Load(string path)
+    {
+        var results = JsonSerializer.Deserialize<GameResultsFile>(File.ReadAllText(path), JsonOptions)
+            ?? throw new InvalidDataException($"{path} is empty");
+        if (results.Format > GameResultsFile.CurrentFormat)
+            throw new InvalidDataException($"{path} has results format {results.Format}; this version reads up to {GameResultsFile.CurrentFormat}");
+        return results;
+    }
+
+    /// <summary>The newest results file of a session in the folder, or null.</summary>
+    public static GameResultsFile? FindSession(string folder, Guid sessionId)
+    {
+        if (!Directory.Exists(folder)) return null;
+        var path = Directory.EnumerateFiles(folder, $"*_{sessionId}.json")
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+        return path == null ? null : Load(path);
+    }
+}

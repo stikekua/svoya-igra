@@ -24,6 +24,7 @@ using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.ViewModels;
 using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.Shared.GameResults;
 using SvoyaIgra.WebSocketProvider.Client;
 using SvoyaIgra.WebSocketProvider.Entities;
 using SvoyaIgra.WebSocketProvider.Server;
@@ -39,6 +40,10 @@ public static class Program
     private static DateTime _lastProgress = DateTime.Now;
     private static TimeSpan _stuckAfter = TimeSpan.FromSeconds(60);
 
+    // Results files of this run go to a temporary folder; counted against what the run did.
+    private static readonly string ResultsFolder = Path.Combine(Path.GetTempPath(), $"svoyaigra-smoke-results-{Guid.NewGuid():N}");
+    private static int _scoreChanges, _questionsPlayed;
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -50,6 +55,7 @@ public static class Program
         // Real environment variables win over .env (DotNetEnv NoClobber), so this pins the database.
         Environment.SetEnvironmentVariable("ConnectionStrings__SvoyaIgraDbContext", options.Connection);
         Environment.SetEnvironmentVariable("Database__Provider", options.Provider);
+        Environment.SetEnvironmentVariable("GameResults__Path", ResultsFolder);
 
         // The Game reads appsettings.json and its Resources folder relative to the working
         // directory, which must be the Game's own output folder (bin/<config>/<tfm>).
@@ -81,6 +87,7 @@ public static class Program
         });
         app.Run();
         server.Stop();
+        if (Directory.Exists(ResultsFolder)) Directory.Delete(ResultsFolder, recursive: true);
 
         foreach (var w in Warnings) Console.WriteLine($"data warning: {w}");
         Console.WriteLine(Failures.Count == 0 ? "SMOKE PASSED" : $"SMOKE FAILED ({Failures.Count}):");
@@ -198,6 +205,29 @@ public static class Program
 
         var allTypes = Enum.GetValues<QuestionTypeEnum>();
         Log($"question types played: {string.Join(", ", opened)}; not in this game: {string.Join(", ", allTypes.Except(opened))}");
+
+        // Still in Results: the results file of this game, then the History screen.
+        var resultsFile = Directory.Exists(ResultsFolder) ? Directory.GetFiles(ResultsFolder, $"*_{setup.GameId}.json").SingleOrDefault() : null;
+        Check(resultsFile != null, "results file written for the game");
+        if (resultsFile != null)
+        {
+            var results = GameResultsStore.Load(resultsFile);
+            var scores = results.Events.Count(e => e.Kind == ResultsEventKind.Score);
+            var closed = results.Events.Count(e => e.Kind == ResultsEventKind.QuestionClosed);
+            Log($"results file: {scores} score changes, {closed} closed questions");
+            Check(scores == _scoreChanges && closed == _questionsPlayed,
+                $"results file matches the run ({_scoreChanges} score changes, {_questionsPlayed} questions)");
+            Check(results.Players.Count == 4 && results.Players.All(p => p.Color.StartsWith('#')), "results file lists the 4 players with colours");
+        }
+        vm.ToggleHistoryCommand.Execute(null);
+        await Step(1500);
+        Log($"history: {Views()}; {vm.HistorySummary}");
+        Check(Views().Contains("ScoreHistory") && Visible<System.Windows.Shapes.Polyline>("ScoreHistory") == 8, "History shows a score line (and its dark edge) per player");
+        Check(Visible<System.Windows.Shapes.Rectangle>("ScoreHistory") == 4, "History table header has a colour per player");
+        SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-history.png"));
+        vm.ToggleHistoryCommand.Execute(null);
+        await Step(800);
+        Check(!Views().Contains("ScoreHistory"), "History toggles back to the score bars");
     }
 
     private static bool HasMedia(IMultimediaService media, Question q)
@@ -258,6 +288,16 @@ public static class Program
         await Step(1200);
         Check(vm.SelectedPlayerIndex == (int)PlayerIndexEnum.Blue, $"{name}: first buzzer (Blue) is selected, got {vm.SelectedPlayer.Name}");
 
+        // Blue answers wrong on every other question, right on the rest (the score board holds the price).
+        if (vm.ScoreBoardText == "0") vm.ScoreBoardText = "100"; // a Cat made up by the smoke has no price
+        var before = vm.Players[(int)PlayerIndexEnum.Blue].Score;
+        var right = _questionsPlayed % 2 == 0;
+        vm.ChangePlayerScoreCommand.Execute(right ? "+" : "-");
+        await Step(1000);
+        _scoreChanges++;
+        Check(vm.Players[(int)PlayerIndexEnum.Blue].Score != before, $"{name}: Blue's score changed ({(right ? "right" : "wrong")})");
+        _questionsPlayed++;
+
         vm.CloseQuestionCommand.Execute(null);
         await Step(1500);
         Check(vm.GamePhase != (int)GamePhaseEnum.Question, $"{name}: closes back to the round");
@@ -293,6 +333,37 @@ public static class Program
             if (inPreview && d is ItemsControl { RenderTransform: TranslateTransform roll }) offset = roll.Y;
             if (inPreview && d is TextBlock text) names.Add(text.Text);
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i), inPreview);
+        }
+    }
+
+    /// <summary>Renders a window of the game to a PNG for a look by eye; logs where.</summary>
+    private static void SaveScreenshot(string windowType, string path)
+    {
+        var window = Application.Current.Windows.Cast<Window>().FirstOrDefault(w => w.GetType().Name == windowType);
+        if (window?.Content is not FrameworkElement content || content.ActualWidth < 1) return;
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            (int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(window);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
+        Log($"screenshot: {path}");
+    }
+
+    /// <summary>How many visible elements of type T are inside the visible view of the given name.</summary>
+    private static int Visible<T>(string view) where T : DependencyObject
+    {
+        var count = 0;
+        foreach (Window w in Application.Current.Windows) Walk(w, false);
+        return count;
+
+        void Walk(DependencyObject d, bool inView)
+        {
+            if (d is FrameworkElement { IsVisible: false }) return;
+            inView |= d.GetType().Name == view;
+            if (inView && d is T) count++;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i), inView);
         }
     }
 

@@ -546,6 +546,7 @@ namespace SvoyaIgra.Game.ViewModels
                 }
                 
                 RefreshQuestionMethod(null);
+                ViewModelLocator.GameViewModel.BeginResults(GameId);
                 await PrefetchMediaAsync();
             }
             catch (Exception e)
