@@ -10,7 +10,7 @@
 
     <!-- Cockpit: one entry of GameViewModel.AnswerQueue (question panel, button test); the current one framed. -->
     <ItemsPanelTemplate x:Key="HorizontalItems">
-        <StackPanel Orientation="Horizontal"/>
+        <WrapPanel Orientation="Horizontal"/>
     </ItemsPanelTemplate>
     <DataTemplate x:Key="AnswerQueueItem">
         <Border Background="{Binding ColorCode}" CornerRadius="4" Padding="12 6" Margin="0 0 8 0" BorderBrush="Black">

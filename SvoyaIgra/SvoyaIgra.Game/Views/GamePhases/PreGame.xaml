@@ -19,15 +19,17 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border Background="{Binding ColorCode}" CornerRadius="12" Padding="30 18" Margin="16 0"
-                            BorderBrush="White" BorderThickness="3" MinWidth="280" MinHeight="90">
-                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource PlayscreenFont}"
-                                   FontSize="40" FontWeight="Bold" Foreground="White"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock.Effect>
-                                <DropShadowEffect ShadowDepth="0" BlurRadius="8" Color="Black" Opacity="1"/>
-                            </TextBlock.Effect>
-                        </TextBlock>
+                    <!-- Fixed width: a long name shrinks to fit instead of pushing the plates off screen -->
+                    <Border Background="{Binding ColorCode}" CornerRadius="12" Padding="24 18" Margin="16 0"
+                            BorderBrush="White" BorderThickness="3" Width="400" Height="100">
+                        <Viewbox StretchDirection="DownOnly">
+                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource PlayscreenFont}"
+                                       FontSize="40" FontWeight="Bold" Foreground="White">
+                                <TextBlock.Effect>
+                                    <DropShadowEffect ShadowDepth="0" BlurRadius="8" Color="Black" Opacity="1"/>
+                                </TextBlock.Effect>
+                            </TextBlock>
+                        </Viewbox>
                     </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>

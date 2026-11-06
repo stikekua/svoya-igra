@@ -15,8 +15,8 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Background="{Binding ColorCode}" CornerRadius="12" Padding="40 20" Margin="20 0"
-                                BorderBrush="White" BorderThickness="4" MinWidth="260">
+                        <Border Background="{Binding ColorCode}" CornerRadius="12" Padding="24 20" Margin="16 0"
+                                BorderBrush="White" BorderThickness="4" Width="400">
                             <StackPanel>
                                 <TextBlock Text="{Binding Position}" FontFamily="{StaticResource PlayscreenFont}"
                                            FontSize="64" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center">
@@ -24,12 +24,14 @@
                                         <DropShadowEffect ShadowDepth="0" BlurRadius="8" Color="Black" Opacity="1"/>
                                     </TextBlock.Effect>
                                 </TextBlock>
-                                <TextBlock Text="{Binding Name}" FontFamily="{StaticResource PlayscreenFont}"
-                                           FontSize="40" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect ShadowDepth="0" BlurRadius="8" Color="Black" Opacity="1"/>
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                <Viewbox StretchDirection="DownOnly" Height="54"><!-- a long name shrinks to fit -->
+                                    <TextBlock Text="{Binding Name}" FontFamily="{StaticResource PlayscreenFont}"
+                                               FontSize="40" FontWeight="Bold" Foreground="White">
+                                        <TextBlock.Effect>
+                                            <DropShadowEffect ShadowDepth="0" BlurRadius="8" Color="Black" Opacity="1"/>
+                                        </TextBlock.Effect>
+                                    </TextBlock>
+                                </Viewbox>
                             </StackPanel>
                         </Border>
                     </DataTemplate>

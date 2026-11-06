@@ -797,7 +797,7 @@ namespace SvoyaIgra.Game.ViewModels
             EndButtonTestCommand = new RelayCommand(EndButtonTestMethod);
             ShowSetupCommand = new RelayCommand(_ => IsSetupOverlayShown = true, _ => IsGameStarted && !IsQuestion);
             HideSetupCommand = new RelayCommand(_ => IsSetupOverlayShown = false);
-            StartGameCommand = new RelayCommand(_ => ChangeGamePhaseMethod(GamePhaseEnum.GameIntro));
+            StartGameCommand = new RelayCommand(_ => ChangeGamePhaseMethod(GamePhaseEnum.GameIntro), _ => QuestionsArePrepared);
             
             GetPlayers();
 

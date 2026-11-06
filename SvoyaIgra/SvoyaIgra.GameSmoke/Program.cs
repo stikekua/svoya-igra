@@ -107,6 +107,8 @@ public static class Program
         _ = setup.Languages;
         setup.CurrentLanguage = lang;
 
+        Check(!vm.StartGameCommand.CanExecute(null), "Start game needs questions");
+
         // Button test before any server connection: says so, no MessageBox.
         vm.StartButtonTestCommand.Execute(null);
         await Step(500);
@@ -127,6 +129,7 @@ public static class Program
         Log(setup.MediaStatus.Split(Environment.NewLine)[0]);
         Check(!setup.MediaStatus.Contains("prefetch failed"), "media prefetch ran");
         Check(vm.AllRoundsQuestions.Count == 3 && vm.AllRoundsQuestions.All(r => r.Count == 6), "3 rounds of 6 topics");
+        Check(vm.StartGameCommand.CanExecute(null), "Start game is enabled once questions are loaded");
 
         vm.OpenPresentScreenCommand.Execute(null);
         await Step(800);
@@ -141,6 +144,10 @@ public static class Program
         vm.Players[0].Name = "Anna Q";
         await Step(300);
         Check(Texts("PreGame").Contains("Anna Q"), $"the play screen shows a name as it is typed (got {string.Join(", ", Texts("PreGame"))})");
+        vm.Players[0].Name = new string('W', 80);
+        await Step(300);
+        var (pregameWidth, screenWidth) = Widths("PlayScreenWindow", "PreGame");
+        Check(pregameWidth <= screenWidth, $"a long name stays on the play screen ({pregameWidth:0} of {screenWidth:0} px)");
         vm.Players[0].Name = name0;
         Check(!vm.ShowSetupCommand.CanExecute(null), "no Setup overlay before the game (Setup is the screen)");
         Check(Views().Contains("SetupPanel"), "the cockpit shows the setup screen in PreGame");
@@ -215,6 +222,7 @@ public static class Program
                 vm.ShowSetupCommand.Execute(null);
                 await Step(500);
                 Check(vm.IsSetupOverlayShown && Views().Contains("SetupPanel"), "Setup overlay opens");
+                Check(Texts("SetupPanel").Contains("Open Questions setup"), "Questions setup stays reachable during the game");
                 SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-setup-overlay.png"));
                 vm.HideSetupCommand.Execute(null);
                 Check(!vm.IsSetupOverlayShown, "Setup overlay closes");
@@ -448,6 +456,23 @@ public static class Program
     }
 
     /// <summary>How many visible elements of type T are inside the visible view of the given name.</summary>
+    /// <summary>How wide a view wants to be (unclipped) and how wide its window's content is.</summary>
+    private static (double View, double Window) Widths(string windowType, string view)
+    {
+        var window = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == windowType);
+        var found = Find(window);
+        found?.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return (found?.DesiredSize.Width ?? 0, ((FrameworkElement)window.Content).ActualWidth);
+
+        FrameworkElement? Find(DependencyObject d)
+        {
+            if (d is FrameworkElement f && d.GetType().Name == view) return f;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+                if (Find(VisualTreeHelper.GetChild(d, i)) is { } hit) return hit;
+            return null;
+        }
+    }
+
     /// <summary>Texts of the visible TextBlocks inside a visible view, in any window.</summary>
     private static List<string> Texts(string view)
     {

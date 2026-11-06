@@ -66,7 +66,9 @@
 
             <StackPanel>
                 <Border Style="{StaticResource PlayerNameBorder}" >
-                    <helpers:OutlinedTextBlock Text="{Binding Players[0].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}" />
+                    <Viewbox StretchDirection="DownOnly" MaxWidth="380"><!-- a long name shrinks instead of widening the board -->
+                        <helpers:OutlinedTextBlock Text="{Binding Players[0].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}" />
+                    </Viewbox>
                 </Border>
                 <helpers:OutlinedTextBlock Text="{Binding Players[0].Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
             </StackPanel>
@@ -111,7 +113,9 @@
                         Visibility="{Binding Players[1].isActive, Converter={StaticResource visibilityCollapsedConverter}}">
                 <StackPanel>
                     <Border Style="{StaticResource PlayerNameBorder}">
-                        <helpers:OutlinedTextBlock Text="{Binding Players[1].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
+                        <Viewbox StretchDirection="DownOnly" MaxWidth="380"><!-- a long name shrinks instead of widening the board -->
+                            <helpers:OutlinedTextBlock Text="{Binding Players[1].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
+                        </Viewbox>
                     </Border>
                     <helpers:OutlinedTextBlock Text="{Binding Players[1].Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
                 </StackPanel>
@@ -153,7 +157,9 @@
                         Visibility="{Binding Players[2].isActive, Converter={StaticResource visibilityCollapsedConverter}}">
                 <StackPanel>
                     <Border Style="{StaticResource PlayerNameBorder}">
-                        <helpers:OutlinedTextBlock Text="{Binding Players[2].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
+                        <Viewbox StretchDirection="DownOnly" MaxWidth="380"><!-- a long name shrinks instead of widening the board -->
+                            <helpers:OutlinedTextBlock Text="{Binding Players[2].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
+                        </Viewbox>
                     </Border>
                     <helpers:OutlinedTextBlock Text="{Binding Players[2].Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
                 </StackPanel>
@@ -195,7 +201,9 @@
                         Visibility="{Binding Players[3].isActive, Converter={StaticResource visibilityCollapsedConverter}}">
                 <StackPanel>
                     <Border Style="{StaticResource PlayerNameBorder}">
-                        <helpers:OutlinedTextBlock Text="{Binding Players[3].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
+                        <Viewbox StretchDirection="DownOnly" MaxWidth="380"><!-- a long name shrinks instead of widening the board -->
+                            <helpers:OutlinedTextBlock Text="{Binding Players[3].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
+                        </Viewbox>
                     </Border>
                     <helpers:OutlinedTextBlock Text="{Binding Players[3].Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
                 </StackPanel>
