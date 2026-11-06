@@ -781,7 +781,14 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="1*"/>
                                             <ColumnDefinition Width="1*"/>
+                                            <ColumnDefinition Width="1*"/>
                                         </Grid.ColumnDefinitions>
+
+                                        <Button Content="Question panel" Grid.Column="2"
+                                                Command="{Binding ShowQuestionPanelCommand}"
+                                                IsEnabled="{Binding IsQuestion}"
+                                                Margin="10" Padding="10"
+                                                MinWidth="150" MinHeight="50"/>
 
                                         <Button Content="Close Question" Grid.Column="0"
                                             Command="{Binding CloseQuestionCommand}" 
@@ -903,6 +910,207 @@
                         </GroupBox>
                 </Grid>
             </Grid>
+        </Grid>
+
+        <!-- Question panel: only what an open question needs. Esc or ✕ hides it; "Question panel" brings it back. -->
+        <Grid Grid.Row="0" Grid.RowSpan="4" x:Name="QuestionPanel"
+              Background="#B0000000"
+              Visibility="{Binding IsQuestionPanelShown, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Border Background="White" CornerRadius="8" Padding="28 20"
+                    Width="1000" MaxHeight="900"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border.Resources>
+                    <Style TargetType="Button" x:Key="PanelButton">
+                        <Setter Property="FontSize" Value="20"/>
+                        <Setter Property="Padding" Value="16 8"/>
+                        <Setter Property="Margin" Value="0 0 10 0"/>
+                        <Setter Property="MinWidth" Value="120"/>
+                    </Style>
+                    <Style TargetType="TextBlock" x:Key="PanelLabel">
+                        <Setter Property="FontSize" Value="14"/>
+                        <Setter Property="Foreground" Value="#777"/>
+                        <Setter Property="Margin" Value="0 14 0 4"/>
+                    </Style>
+                </Border.Resources>
+                <DockPanel LastChildFill="True">
+
+                    <!-- Header: topic, price, type; close -->
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button DockPanel.Dock="Right" Content="✕" FontSize="18" Padding="10 2"
+                                Background="Transparent" BorderThickness="0"
+                                ToolTip="Hide the panel (Esc)"
+                                Command="{Binding DismissQuestionPanelCommand}"/>
+                        <TextBlock FontSize="18" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding CurrentQuestion.TopicName, Mode=OneWay}" FontWeight="Bold"/>
+                            <Run Text="·"/>
+                            <Run Text="{Binding ScoreBoardText, Mode=OneWay}"/>
+                            <Run Text="·" Foreground="#999"/>
+                            <Run Text="{Binding CurrentQuestion.QuestionType, Mode=OneWay}" Foreground="#999"/>
+                            <Run Text="{Binding CurrentQuestion.SpecialityType, Mode=OneWay}" Foreground="#C04000"/>
+                        </TextBlock>
+                    </DockPanel>
+
+                    <!-- Bottom: close the question when nobody answers -->
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0 18 0 0">
+                        <Button DockPanel.Dock="Right" Content="Close Question  (C)" Style="{StaticResource PanelButton}" Margin="0"
+                                Command="{Binding CloseQuestionCommand}"/>
+                        <TextBlock VerticalAlignment="Center" Foreground="#999" FontSize="13"
+                                   Text="Space = ready to collect answers · Q = + · E = − · C = close question · Esc = hide panel"/>
+                    </DockPanel>
+
+                    <!-- Answer: last row before Close, also for when nobody answers and the host says it -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <TextBlock Text="Answer" Style="{StaticResource PanelLabel}"/>
+                        <TextBlock Text="{Binding CurrentQuestion.QuestionAnswer}" FontSize="26" FontWeight="Bold"
+                                   Foreground="#1B5E20" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <!-- Queue: who pressed, in order -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <TextBlock Text="Queue" Style="{StaticResource PanelLabel}"/>
+                        <ItemsControl ItemsSource="{Binding AnswerQueue}" MinHeight="44">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{Binding ColorCode}" CornerRadius="4" Padding="12 6" Margin="0 0 8 0"
+                                            BorderBrush="Black">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="BorderThickness" Value="0"/>
+                                                <Setter Property="Opacity" Value="0.55"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                        <Setter Property="BorderThickness" Value="3"/>
+                                                        <Setter Property="Opacity" Value="1"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock FontSize="18">
+                                            <Run Text="{Binding Position, Mode=OneWay}"/><Run Text=". "/><Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold"/>
+                                        </TextBlock>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Manual mode: pick who answers -->
+                        <StackPanel Visibility="{Binding IsManualSelection, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock Text="Manual: who answers" Style="{StaticResource PanelLabel}"/>
+                            <ItemsControl ItemsSource="{Binding Players}" AlternationCount="4">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding Name}" Background="{Binding ColorCode}"
+                                                FontSize="16" Padding="12 6" Margin="0 0 8 0"
+                                                Command="{Binding DataContext.SelectPlayerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                CommandParameter="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource TemplatedParent}}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel>
+                        <!-- Question text -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="300" Margin="0 14 0 0">
+                            <TextBlock Text="{Binding CurrentQuestion.QuestionText}" FontSize="28" TextWrapping="Wrap"/>
+                        </ScrollViewer>
+                        <!-- Cat / auction: the intro video plays first -->
+                        <Button Content="Close intro" HorizontalAlignment="Left" Margin="0 14 0 0"
+                                Command="{Binding CloseSpecialIntroCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PanelButton}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding CurrentQuestion.IsSpecial}" Value="True"/>
+                                                <Condition Binding="{Binding CurrentQuestion.SpecialIntroWasNotPlayed}" Value="True"/>
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <!-- Music / video -->
+                        <StackPanel Orientation="Horizontal" Margin="0 14 0 0"
+                                    Visibility="{Binding IsMediaQuestion, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button Content="▶ Question" Style="{StaticResource PanelButton}"
+                                    Command="{Binding PlayMediaInQustionCommand}"
+                                    CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
+                            <Button Content="■ Stop" Style="{StaticResource PanelButton}"
+                                    Command="{Binding StopMediaInQustionCommand}"/>
+                            <Button Content="▶ Answer" Style="{StaticResource PanelButton}"
+                                    Command="{Binding PlayMediaInQustionCommand}"
+                                    CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
+                        </StackPanel>
+
+                        <!-- Picture -->
+                        <StackPanel Orientation="Horizontal" Margin="0 14 0 0"
+                                    Visibility="{Binding IsPictureQuestion, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button Content="Show question" Style="{StaticResource PanelButton}"
+                                    Command="{Binding ShowPictureInQustionCommand}"
+                                    CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
+                            <Button Content="Show answer" Style="{StaticResource PanelButton}"
+                                    Command="{Binding ShowPictureInQustionCommand}"
+                                    CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
+                        </StackPanel>
+
+                        <!-- Picture series -->
+                        <StackPanel Orientation="Horizontal" Margin="0 14 0 0"
+                                    Visibility="{Binding IsPictureSeriesQuestion, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button Content="Next picture" Style="{StaticResource PanelButton}"
+                                    Command="{Binding NextInPictureSeriesCommand}"/>
+                        </StackPanel>
+
+                        <!-- Step 1: nobody answering yet -->
+                        <StackPanel Margin="0 20 0 0" Orientation="Horizontal"
+                                    Visibility="{Binding IsWaitingForAnswer, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button Content="Ready to collect answers  (Space)"
+                                    FontSize="24" FontWeight="Bold" Padding="24 14" Background="#FF9FE0A0"
+                                    Command="{Binding SetReadyForAnswersCommand}"/>
+                            <TextBlock Text="Buttons are live, waiting for a press…" FontSize="16" Foreground="#2E7D32"
+                                       VerticalAlignment="Center" Margin="16 0 0 0"
+                                       Visibility="{Binding ReadyToCollectAnswers, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        </StackPanel>
+
+                        <!-- Step 2: someone answers -->
+                        <StackPanel Margin="0 20 0 0"
+                                    Visibility="{Binding HasAnsweringPlayer, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Background="{Binding SelectedPlayer.ColorCode}" CornerRadius="4" Padding="14 6">
+                                    <TextBlock Text="{Binding SelectedPlayer.Name}" FontSize="22" FontWeight="Bold"/>
+                                </Border>
+                                <TextBlock Text="answers" FontSize="18" Foreground="#777" VerticalAlignment="Center" Margin="10 0 0 0"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0 16 0 0"
+                                        IsEnabled="{Binding IsAvailableForScoreChange}">
+                                <Button Command="{Binding ChangePlayerScoreCommand}" CommandParameter="+"
+                                        FontSize="26" FontWeight="Bold" Padding="30 10" Margin="0 0 14 0"
+                                        Background="#FFA5D6A7">
+                                    <TextBlock><Run Text="+ "/><Run Text="{Binding ScoreBoardText, Mode=OneWay}"/><Run Text="  (Q)" FontSize="16" FontWeight="Normal"/></TextBlock>
+                                </Button>
+                                <Button Command="{Binding ChangePlayerScoreCommand}" CommandParameter="-"
+                                        FontSize="26" FontWeight="Bold" Padding="30 10"
+                                        Background="#FFEF9A9A">
+                                    <TextBlock><Run Text="− "/><Run Text="{Binding ScoreBoardText, Mode=OneWay}"/><Run Text="  (E)" FontSize="16" FontWeight="Normal"/></TextBlock>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
         </Grid>
     </Grid>
 </Window>

@@ -9,9 +9,12 @@
 
 Любой пункт можно выбросить.
 
-- [ ] Доделать `TopicsPreview` (незаконченная работа лежит в ветке `wip/topics-preview`).
-      В `GamePhaseEnum` там `TopicsPreview = 10` и `Question = 10`, поэтому `IsQuestion`
-      срабатывает и на превью тем.
+- [x] Доделать `TopicsPreview`: сделано в `dev-game` (`TopicsPreview = 11`, темы уезжают как титры).
+- [ ] Результаты игр в базу ([история счёта](2026-11-05-game-history.md)). База готова
+      (`Game.GameSessionPlayers`, `Game.GameScoreEvents`, `IGameResultsService.SaveAsync`
+      повторять безопасно), но её никто не вызывает: пока результаты живут только в JSON-файлах
+      `GameResults:Path`. Решить, кто сохраняет: команда `TestClient import-results --from <папка>`
+      (нужна для [игр на выезде](2026-10-27-future-away-games.md)), игра в фазе Results или оба.
 - [x] Влить `claude-code-setup` в `dev-claude` (ветка создана от неё).
 - [ ] «Кот в мешке» не должен ронять игру. `GameService.GetCatQuestionAsync` дважды делает
       `.First()`: падает, если нет свободной темы раунда на нужном языке (все в раундах) или у

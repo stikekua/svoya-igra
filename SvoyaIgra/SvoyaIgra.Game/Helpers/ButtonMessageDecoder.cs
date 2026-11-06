@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Shared.Entities;
@@ -11,6 +12,19 @@ public static class ButtonMessageDecoder
 
     public static PlayerIndexEnum GetSelectedPlayerIndex(string message)
     {
+        var (queue, selected) = Parse(message);
+        return ToPlayer(queue[selected - 1]);
+    }
+
+    /// <summary>Players in the order they pressed, and the 1-based position of the one selected now.</summary>
+    public static (IReadOnlyList<PlayerIndexEnum> Players, int Selected) GetQueue(string message)
+    {
+        var (queue, selected) = Parse(message);
+        return (queue.Select(ToPlayer).Where(p => p != PlayerIndexEnum.Nobody).ToList(), selected);
+    }
+
+    private static (ButtonEnum[] Queue, int Selected) Parse(string message)
+    {
         const char separator = ';';
         var buttonsIndexes = message.Split(separator);
 
@@ -19,21 +33,15 @@ public static class ButtonMessageDecoder
         var queue = buttonsIndexes
             .Skip(1).Take(4)
             .Select(Enum.Parse<ButtonEnum>).ToArray();
-        
-        switch (queue[qIndex - 1])
-        {
-            case ButtonEnum.Red:
-                return PlayerIndexEnum.Red;
-            case ButtonEnum.Green:
-                return PlayerIndexEnum.Green;
-            case ButtonEnum.Blue:
-                return PlayerIndexEnum.Blue;
-            case ButtonEnum.Yellow:
-                return PlayerIndexEnum.Yellow;
-
-            default:
-                return PlayerIndexEnum.Nobody;
-        }
-        
+        return (queue, qIndex);
     }
+
+    private static PlayerIndexEnum ToPlayer(ButtonEnum button) => button switch
+    {
+        ButtonEnum.Red => PlayerIndexEnum.Red,
+        ButtonEnum.Green => PlayerIndexEnum.Green,
+        ButtonEnum.Blue => PlayerIndexEnum.Blue,
+        ButtonEnum.Yellow => PlayerIndexEnum.Yellow,
+        _ => PlayerIndexEnum.Nobody,
+    };
 }

@@ -101,6 +101,7 @@ namespace SvoyaIgra.Game.ViewModels
                     {
                         SelectPlayerMethod((int)ButtonMessageDecoder.GetSelectedPlayerIndex(ButtonsMessageText));
                         PlayerInQueueDetector(ButtonsMessageText);
+                        UpdateAnswerQueue();
                     }
                 }
             }
@@ -123,6 +124,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     _playerSelectionMode = value;
                     OnPropertyChanged(nameof(PlayerSelectionMode));
+                    OnPropertyChanged(nameof(IsManualSelection));
 
                     if (_playerSelectionMode == PlayerSelectionModeEnum.Manual)
                     {
@@ -242,7 +244,8 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(GamePhase));
                     OnPropertyChanged(nameof(IsIntroOnScreen));
                     OnPropertyChanged(nameof(IsQuestion));
-                    
+                    OnPropertyChanged(nameof(IsQuestionPanelShown));
+
                     GamePhaseUpdate();
                 }
             }
@@ -321,8 +324,9 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsPictureSeriesQuestion));
                     OnPropertyChanged(nameof(IsMusicQuestion));
                     OnPropertyChanged(nameof(IsVideoQuestion));
-                } 
-            } 
+                    OnPropertyChanged(nameof(IsMediaQuestion));
+                }
+            }
         }
         public bool IsQuestion => GamePhase == (int)GamePhaseEnum.Question;
 
@@ -330,6 +334,7 @@ namespace SvoyaIgra.Game.ViewModels
         public bool IsPictureSeriesQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries;
         public bool IsMusicQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Musical;
         public bool IsVideoQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Video;
+        public bool IsMediaQuestion => IsMusicQuestion || IsVideoQuestion;
 
 
         private Question _finalQuestion = new Question();
@@ -485,6 +490,8 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(SelectedPlayerIndex));
                     OnPropertyChanged(nameof(SelectedPlayer));
                     OnPropertyChanged(nameof(IsAvailableForScoreChange));
+                    OnPropertyChanged(nameof(HasAnsweringPlayer));
+                    OnPropertyChanged(nameof(IsWaitingForAnswer));
                 }
             }
         }
@@ -493,6 +500,36 @@ namespace SvoyaIgra.Game.ViewModels
             SelectedPlayerIndex != -1 ? Players[SelectedPlayerIndex] : new Player("None", "#a2a2a2");
 
         public RelayCommand SelectPlayerCommand { get; set; }
+
+        #endregion
+
+        #region Question panel
+
+        public sealed record AnswerQueueEntry(int Position, string Name, string ColorCode, bool IsCurrent);
+
+        bool _questionPanelDismissed;
+        /// <summary>The cockpit overlay with only what an open question needs; not in the final.</summary>
+        public bool IsQuestionPanelShown =>
+            IsQuestion && !_questionPanelDismissed && _resultsRound != GameResultsFile.FinalRound;
+
+        public bool HasAnsweringPlayer => SelectedPlayerIndex != -1;
+        public bool IsWaitingForAnswer => SelectedPlayerIndex == -1;
+        public bool IsManualSelection => PlayerSelectionMode == PlayerSelectionModeEnum.Manual;
+
+        IReadOnlyList<AnswerQueueEntry> _answerQueue = [];
+        /// <summary>Who pressed, in press order, from the last buttons message.</summary>
+        public IReadOnlyList<AnswerQueueEntry> AnswerQueue
+        {
+            get { return _answerQueue; }
+            private set
+            {
+                _answerQueue = value;
+                OnPropertyChanged(nameof(AnswerQueue));
+            }
+        }
+
+        public RelayCommand DismissQuestionPanelCommand { get; set; }
+        public RelayCommand ShowQuestionPanelCommand { get; set; }
 
         #endregion
 
@@ -676,6 +713,8 @@ namespace SvoyaIgra.Game.ViewModels
             SpecialtyVideoMediaElementLoadedCommand = new RelayCommand(SpecialtyVideoMediaElementLoadedMethod);
 
             ToggleHistoryCommand = new RelayCommand(ToggleHistoryMethod);
+            DismissQuestionPanelCommand = new RelayCommand(_ => SetQuestionPanelDismissed(true));
+            ShowQuestionPanelCommand = new RelayCommand(_ => SetQuestionPanelDismissed(false));
             
             GetPlayers();
 
@@ -700,6 +739,11 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (GamePhase==(int)GamePhaseEnum.Question) ReadyToCollectAnswers = true;
 
+            if (WebSocketClient == null)
+            {
+                AddToLogList("Buttons server is not connected");
+                return;
+            }
             try
             {
                 if (WebSocketClient.Send(WsMessages.StartCommand))
@@ -895,6 +939,7 @@ namespace SvoyaIgra.Game.ViewModels
                             }
                             OnPropertyChanged(nameof(Players));
                         }
+                        AnswerQueue = [];
 
                         switch (CurrentQuestion.SpecialityType)
                         {
@@ -1320,6 +1365,7 @@ namespace SvoyaIgra.Game.ViewModels
                 CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
                 CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
 
+                _questionPanelDismissed = false;
 
                 GamePhase = (int)GamePhaseEnum.Question;
                 if (CurrentQuestion.SpecialityType == SpecialityTypesEnum.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
@@ -1602,6 +1648,27 @@ namespace SvoyaIgra.Game.ViewModels
             Type = q.QuestionType.ToString(),
             Special = q.SpecialityType.ToString(),
         };
+
+        private void SetQuestionPanelDismissed(bool dismissed)
+        {
+            _questionPanelDismissed = dismissed;
+            OnPropertyChanged(nameof(IsQuestionPanelShown));
+        }
+
+        private void UpdateAnswerQueue()
+        {
+            try
+            {
+                var (pressed, selected) = ButtonMessageDecoder.GetQueue(ButtonsMessageText);
+                AnswerQueue = pressed
+                    .Select((p, i) => new AnswerQueueEntry(i + 1, Players[(int)p].Name, Players[(int)p].ColorCode, i + 1 == selected))
+                    .ToList();
+            }
+            catch (Exception e)
+            {
+                AddToLogList($"Cannot read the queue: {e.Message}");
+            }
+        }
 
         private void ToggleHistoryMethod(object obj)
         {
