@@ -111,6 +111,7 @@ public static class Program
         vm.StartButtonTestCommand.Execute(null);
         await Step(500);
         Check(vm.IsButtonTestRunning && !vm.IsButtonsConnected, "button test runs without a buttons server");
+        Check(Texts("ButtonTestPanel").Contains("Connect"), "the test without a server offers Connect");
         vm.EndButtonTestCommand.Execute(null);
         await Step(300);
         Check(!vm.IsButtonTestRunning, "button test ends without a buttons server");
@@ -217,6 +218,14 @@ public static class Program
                 SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-setup-overlay.png"));
                 vm.HideSetupCommand.Execute(null);
                 Check(!vm.IsSetupOverlayShown, "Setup overlay closes");
+
+                // PreGame clicked by mistake during the game: no setup screen, no Questions setup; one click back.
+                vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.PreGame);
+                await Step(800);
+                Check(vm.IsGameStarted && !Views().Contains("SetupPanel"), "PreGame during the game does not bring the setup screen back");
+                vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+                await Step(1500);
+                Check(vm.GamePhase == (int)GamePhaseEnum.FirstRound, "back on the round board");
             }
 
             var roundQuestions = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).ToList();

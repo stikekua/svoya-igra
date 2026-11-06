@@ -806,8 +806,17 @@
         </Grid>
 
         <!-- PreGame: the setup screen covers the game controls -->
-        <cockpit:SetupPanel Grid.Row="1" Grid.RowSpan="3" Background="White"
-                            Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.PreGame}}"/>
+        <cockpit:SetupPanel Grid.Row="1" Grid.RowSpan="3" Background="White">
+            <cockpit:SetupPanel.Style>
+                <Style TargetType="cockpit:SetupPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsGameStarted}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </cockpit:SetupPanel.Style>
+        </cockpit:SetupPanel>
 
         <!-- Setup overlay during the game: the same steps without Questions and Start. Esc or ✕ closes it. -->
         <Grid Grid.Row="0" Grid.RowSpan="4" Background="#B0000000"

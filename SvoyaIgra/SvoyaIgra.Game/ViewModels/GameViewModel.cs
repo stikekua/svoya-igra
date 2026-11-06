@@ -254,8 +254,12 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsQuestion));
                     OnPropertyChanged(nameof(IsQuestionPanelShown));
                     OnPropertyChanged(nameof(CanStartButtonTest));
-                    OnPropertyChanged(nameof(IsGameStarted));
-                    if (!IsGameStarted || IsQuestion) IsSetupOverlayShown = false;
+                    if (value != (int)GamePhaseEnum.PreGame && !_isGameStarted)
+                    {
+                        _isGameStarted = true;
+                        OnPropertyChanged(nameof(IsGameStarted));
+                    }
+                    if (IsQuestion) IsSetupOverlayShown = false;
 
                     GamePhaseUpdate();
                 }
@@ -578,8 +582,13 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region Setup
 
-        /// <summary>PreGame is the setup screen; after Start game the setup is the Setup overlay.</summary>
-        public bool IsGameStarted => GamePhase != (int)GamePhaseEnum.PreGame;
+        bool _isGameStarted;
+        /// <summary>
+        /// Before the first phase change the setup is the cockpit's screen; after it the setup is the
+        /// Setup overlay. Latched: PreGame clicked by mistake later neither brings the screen back nor
+        /// reopens Questions setup (another game would swap the board and the results file).
+        /// </summary>
+        public bool IsGameStarted => _isGameStarted;
 
         bool _isSetupOverlayShown;
         public bool IsSetupOverlayShown
