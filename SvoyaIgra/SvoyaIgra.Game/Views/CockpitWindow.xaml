@@ -827,6 +827,10 @@
             </Border>
         </Grid>
 
+        <!-- Button test: above the Setup overlay it may be started from -->
+        <cockpit:ButtonTestPanel Grid.Row="0" Grid.RowSpan="4" Panel.ZIndex="1"
+                                 Visibility="{Binding IsButtonTestRunning, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
         <!-- Question panel: only what an open question needs. Esc or ✕ hides it; "Question panel" brings it back. -->
         <Grid Grid.Row="0" Grid.RowSpan="4" x:Name="QuestionPanel"
               Background="#B0000000"
@@ -883,35 +887,9 @@
                     <!-- Queue: who pressed, in order -->
                     <StackPanel DockPanel.Dock="Bottom">
                         <TextBlock Text="Queue" Style="{StaticResource PanelLabel}"/>
-                        <ItemsControl ItemsSource="{Binding AnswerQueue}" MinHeight="44">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Background="{Binding ColorCode}" CornerRadius="4" Padding="12 6" Margin="0 0 8 0"
-                                            BorderBrush="Black">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="BorderThickness" Value="0"/>
-                                                <Setter Property="Opacity" Value="0.55"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                        <Setter Property="BorderThickness" Value="3"/>
-                                                        <Setter Property="Opacity" Value="1"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock FontSize="18">
-                                            <Run Text="{Binding Position, Mode=OneWay}"/><Run Text=". "/><Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold"/>
-                                        </TextBlock>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding AnswerQueue}" MinHeight="44"
+                                      ItemsPanel="{StaticResource HorizontalItems}"
+                                      ItemTemplate="{StaticResource AnswerQueueItem}"/>
 
                         <!-- Manual mode: pick who answers -->
                         <StackPanel Visibility="{Binding IsManualSelection, Converter={StaticResource BoolToVisibilityConverter}}">

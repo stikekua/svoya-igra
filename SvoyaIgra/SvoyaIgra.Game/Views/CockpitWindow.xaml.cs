@@ -18,13 +18,27 @@ namespace SvoyaIgra.Game
         }
 
         /// <summary>
-        /// Question panel keys, under the left hand: Space = ready to collect answers, Q = +, E = −,
+        /// Overlay keys. Button test: Space = reset, Esc = end. Setup overlay: Esc = close.
+        /// Question panel, under the left hand: Space = ready to collect answers, Q = +, E = −,
         /// C = close question, Esc = hide the panel.
         /// Handled before any focused button, so Space never clicks one; typing in a text box is left alone.
         /// </summary>
         private void QuestionPanel_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (DataContext is not GameViewModel vm || Keyboard.Modifiers != ModifierKeys.None) return;
+
+            // Button test first: it may run on top of the Setup overlay (first Esc ends it, the next closes Setup).
+            if (vm.IsButtonTestRunning)
+            {
+                if (e.Key == Key.Escape) vm.EndButtonTestCommand.Execute(null);
+                else if (e.Key == Key.Space) // the overlay has no text box; focus may still sit in a name field under it
+                {
+                    if (!e.IsRepeat) vm.ResetButtonTestCommand.Execute(null);
+                }
+                else return;
+                e.Handled = true;
+                return;
+            }
 
             // Esc types nothing, so it also works from a name field.
             if (vm.IsSetupOverlayShown && e.Key == Key.Escape)

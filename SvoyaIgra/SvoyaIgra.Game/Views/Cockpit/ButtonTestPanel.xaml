@@ -1,0 +1,39 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.Cockpit.ButtonTestPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Cockpit overlay while GameViewModel.IsButtonTestRunning: the queue, Reset (Space), End test (Esc). -->
+    <Grid Background="#B0000000">
+        <Border Background="White" CornerRadius="8" Padding="28 20" Width="900"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel>
+                <TextBlock Text="Button test" FontSize="24" FontWeight="Bold"/>
+                <TextBlock Text="Players press their buttons; the queue shows here and on the play screen. Nothing is scored."
+                           FontSize="14" Foreground="#777" TextWrapping="Wrap" Margin="0 4 0 0"/>
+                <TextBlock Text="Buttons are not connected: connect them in Setup (step 3) first."
+                           FontSize="16" FontWeight="Bold" Foreground="#C62828" Margin="0 12 0 0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsButtonsConnected}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <TextBlock Text="Queue" FontSize="14" Foreground="#777" Margin="0 18 0 4"/>
+                <ItemsControl ItemsSource="{Binding AnswerQueue}" MinHeight="44"
+                              ItemsPanel="{StaticResource HorizontalItems}"
+                              ItemTemplate="{StaticResource AnswerQueueItem}"/>
+
+                <StackPanel Orientation="Horizontal" Margin="0 22 0 0">
+                    <Button Content="Reset  (Space)" Command="{Binding ResetButtonTestCommand}"
+                            FontSize="20" Padding="18 8" Margin="0 0 12 0"/>
+                    <Button Content="End test  (Esc)" Command="{Binding EndButtonTestCommand}"
+                            FontSize="20" Padding="18 8"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

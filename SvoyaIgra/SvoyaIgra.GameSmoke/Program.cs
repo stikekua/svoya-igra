@@ -137,6 +137,9 @@ public static class Program
         var name0 = vm.Players[0].Name;
         vm.Players[0].Name = "";
         Check(vm.Players[0].Name == "", $"a cleared name stays empty (got '{vm.Players[0].Name}')");
+        vm.Players[0].Name = "Anna Q";
+        await Step(300);
+        Check(Texts("PreGame").Contains("Anna Q"), $"the play screen shows a name as it is typed (got {string.Join(", ", Texts("PreGame"))})");
         vm.Players[0].Name = name0;
         Check(!vm.ShowSetupCommand.CanExecute(null), "no Setup overlay before the game (Setup is the screen)");
         Check(Views().Contains("SetupPanel"), "the cockpit shows the setup screen in PreGame");
@@ -277,11 +280,15 @@ public static class Program
         vm.StartButtonTestCommand.Execute(null);
         await Step(800);
         Check(vm.IsButtonTestRunning && vm.IsButtonsConnected, $"{where}: button test runs with buttons connected");
+        Check(Views().Contains("ButtonTestPanel") && Views().Contains("ButtonTestScreen"), $"{where}: the test shows in the cockpit and on the play screen");
         buzzer.Send("Green");
         await Step(1200);
         buzzer.Send("Red");
         await Step(1200);
         Check(QueueIs(PlayerIndexEnum.Green, PlayerIndexEnum.Red), $"{where}: test queue Green, Red (got {string.Join(", ", vm.AnswerQueue.Select(e => e.Name))})");
+        var onScreen = Texts("ButtonTestScreen");
+        Check(onScreen.Contains(NameOf(PlayerIndexEnum.Green)) && onScreen.Contains(NameOf(PlayerIndexEnum.Red)), $"{where}: the play screen lists who pressed");
+        if (where == "PreGame") SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-button-test.png"));
         Check(vm.SelectedPlayerIndex == -1, $"{where}: button test selects nobody");
 
         vm.ResetButtonTestCommand.Execute(null);
@@ -303,6 +310,7 @@ public static class Program
         await Step(1200);
         Check(!vm.IsButtonTestRunning && vm.AnswerQueue.Count == 0 && vm.SelectedPlayerIndex == -1 && vm.Players.All(p => !p.isInQueue),
             $"{where}: the test leaves no queue and no selected player");
+        Check(!Views().Contains("ButtonTestPanel") && !Views().Contains("ButtonTestScreen"), $"{where}: the test overlays close");
         Check(vm.Players.Select(p => p.Score).SequenceEqual(scores), $"{where}: the test changes no score");
     }
 
@@ -431,6 +439,22 @@ public static class Program
     }
 
     /// <summary>How many visible elements of type T are inside the visible view of the given name.</summary>
+    /// <summary>Texts of the visible TextBlocks inside a visible view, in any window.</summary>
+    private static List<string> Texts(string view)
+    {
+        var texts = new List<string>();
+        foreach (Window w in Application.Current.Windows) Walk(w, false);
+        return texts;
+
+        void Walk(DependencyObject d, bool inView)
+        {
+            if (d is FrameworkElement { IsVisible: false }) return;
+            inView |= d.GetType().Name == view;
+            if (inView && d is TextBlock text) texts.Add(text.Text);
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i), inView);
+        }
+    }
+
     private static int Visible<T>(string view) where T : DependencyObject
     {
         var count = 0;

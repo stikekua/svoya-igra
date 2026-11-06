@@ -8,6 +8,30 @@
 
     <FontFamily x:Key="PlayscreenFont">Segoe UI</FontFamily>
 
+    <!-- Cockpit: one entry of GameViewModel.AnswerQueue (question panel, button test); the current one framed. -->
+    <ItemsPanelTemplate x:Key="HorizontalItems">
+        <StackPanel Orientation="Horizontal"/>
+    </ItemsPanelTemplate>
+    <DataTemplate x:Key="AnswerQueueItem">
+        <Border Background="{Binding ColorCode}" CornerRadius="4" Padding="12 6" Margin="0 0 8 0" BorderBrush="Black">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="BorderThickness" Value="0"/>
+                    <Setter Property="Opacity" Value="0.55"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                            <Setter Property="BorderThickness" Value="3"/>
+                            <Setter Property="Opacity" Value="1"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock FontSize="18">
+                <Run Text="{Binding Position, Mode=OneWay}"/><Run Text=". "/><Run Text="{Binding Name, Mode=OneWay}" FontWeight="Bold"/>
+            </TextBlock>
+        </Border>
+    </DataTemplate>
+
     <!-- Topic names on the play screen (round table, topics preview). Dynamic: Colors.xaml is merged after this file. -->
     <Style TargetType="TextBlock" x:Key="TopicTextBlockStyle">
         <Setter Property="Foreground" Value="{DynamicResource QuestionsFontColor}"/>
