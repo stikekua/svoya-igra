@@ -133,6 +133,15 @@ public static class Program
         Check(buzzer.Connect(), "test buzzer connects to the button server");
         await ButtonTest(vm, buzzer, "PreGame");
 
+        // Setup: a name cleared while typing stays empty; the Setup overlay is for a running game.
+        var name0 = vm.Players[0].Name;
+        vm.Players[0].Name = "";
+        Check(vm.Players[0].Name == "", $"a cleared name stays empty (got '{vm.Players[0].Name}')");
+        vm.Players[0].Name = name0;
+        Check(!vm.ShowSetupCommand.CanExecute(null), "no Setup overlay before the game (Setup is the screen)");
+        Check(Views().Contains("SetupPanel"), "the cockpit shows the setup screen in PreGame");
+        SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-setup.png"));
+
         var opened = new HashSet<QuestionTypeEnum>();
         var specials = new Dictionary<GamePhaseEnum, SpecialityTypesEnum>
         {
@@ -162,7 +171,12 @@ public static class Program
                 Log("final round skipped: the database has no final questions for this language");
                 continue;
             }
-            vm.ChangeGamePhaseCommand.Execute(phase);
+            if (phase == GamePhaseEnum.GameIntro)
+            {
+                vm.StartGameCommand.Execute(null);
+                Check(vm.GamePhase == (int)GamePhaseEnum.GameIntro && vm.IsGameStarted, "Start game goes to Game Intro");
+            }
+            else vm.ChangeGamePhaseCommand.Execute(phase);
             await Step(3000);
             Log($"phase {phase}: {Views()}");
             Check(Views().Contains(view), $"{phase} shows {view}");
@@ -189,7 +203,18 @@ public static class Program
             }
 
             if (phase is not (GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound)) continue;
-            if (phase == GamePhaseEnum.FirstRound) await ButtonTest(vm, buzzer, "round board");
+            if (phase == GamePhaseEnum.FirstRound)
+            {
+                await ButtonTest(vm, buzzer, "round board");
+                Check(vm.ShowSetupCommand.CanExecute(null), "Setup overlay available on a round board");
+                Check(!Views().Contains("SetupPanel"), "no setup screen once the game runs");
+                vm.ShowSetupCommand.Execute(null);
+                await Step(500);
+                Check(vm.IsSetupOverlayShown && Views().Contains("SetupPanel"), "Setup overlay opens");
+                SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-setup-overlay.png"));
+                vm.HideSetupCommand.Execute(null);
+                Check(!vm.IsSetupOverlayShown, "Setup overlay closes");
+            }
 
             var roundQuestions = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).ToList();
             var toOpen = new List<Question>();
@@ -298,6 +323,7 @@ public static class Program
         Check(vm.GamePhase == (int)GamePhaseEnum.Question, $"{name}: question phase");
         Check(!Views().Contains("TopicsPreview"), $"{name}: topics preview hidden");
         Check(!vm.CanStartButtonTest && !vm.StartButtonTestCommand.CanExecute(null), $"{name}: no button test during a question");
+        Check(!vm.ShowSetupCommand.CanExecute(null), $"{name}: no Setup overlay during a question");
         Check(vm.SelectedPlayerIndex == -1 && vm.AnswerQueue.Count == 0, $"{name}: starts with nobody selected and an empty queue");
 
         if (q.IsSpecial)

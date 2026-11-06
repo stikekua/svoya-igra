@@ -13,6 +13,7 @@
         xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers"
         xmlns:i="http://schemas.microsoft.com/xaml/behaviors"
         xmlns:enums="clr-namespace:SvoyaIgra.Game.Enums"
+        xmlns:cockpit="clr-namespace:SvoyaIgra.Game.Views.Cockpit"
         mc:Ignorable="d"
         Title="CockpitWindow" 
         Height="1000"         
@@ -82,54 +83,36 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal">
-
-                <GroupBox Header="1. Questions" >
-                    <Button Content="Open Questions setup" 
-                            Command="{Binding OpenQuestionsSetupWindowCommand}" 
-                            Style="{StaticResource WindowButtons}"/>
-                </GroupBox>
-                <GroupBox Header="2. Playscreen" Margin="10 0 0 0">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="Open" 
-                        Command="{Binding OpenPresentScreenCommand}"
-                        Style="{StaticResource WindowButtons}">
-                            <Button.Resources>
-                                <Style TargetType="Button">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding PlayScreenRunning}" Value="True">
-                                            <Setter Property="IsEnabled" Value="False" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding PlayScreenRunning}" Value="False">
-                                            <Setter Property="IsEnabled" Value="True" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Resources>
-                        </Button>
-                        <Button Content="Close" 
-                            Style="{StaticResource WindowButtons}"
-                            Command="{Binding ClosePresentScreenCommand}"
-                            IsEnabled="{Binding PlayScreenRunning}"/>
-
-                        <Border CornerRadius="3" 
-                        BorderThickness="1" 
-                        BorderBrush="Black"
-                        VerticalAlignment="Center"
-                        Height="50"
-                        Padding="10" Margin="10">
-                            <StackPanel Orientation="Horizontal" >
-                                <CheckBox Style="{StaticResource CheckBoxWindow}"
-                                  VerticalAlignment="Center"
-                                  IsChecked="{Binding PlayScreenLocked}"
-                                  IsEnabled="{Binding PlayScreenRunning}"/>
-                                <TextBlock Text="Lock Playscreen" 
-                                   Margin="5,0,0,0"
-                                   Style="{StaticResource DefaultTextBlock}"/>
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </GroupBox>
+            <!-- Status row: the setup lives in the PreGame screen and, during the game, in the Setup overlay -->
+            <StackPanel Orientation="Horizontal" Margin="10 6">
+                <TextBlock Style="{StaticResource DefaultTextBlock}" Margin="0 0 20 0">
+                    <Run Text="Playscreen:" FontWeight="Bold"/>
+                    <Run>
+                        <Run.Style>
+                            <Style TargetType="Run">
+                                <Setter Property="Text" Value="closed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PlayScreenRunning}" Value="True">
+                                        <Setter Property="Text" Value="open"/>
+                                    </DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding PlayScreenRunning}" Value="True"/>
+                                            <Condition Binding="{Binding PlayScreenLocked}" Value="True"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Text" Value="open, locked"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Run.Style>
+                    </Run>
+                </TextBlock>
+                <TextBlock Style="{StaticResource DefaultTextBlock}" Margin="0 0 20 0">
+                    <Run Text="Buttons:" FontWeight="Bold"/>
+                    <Run Text="{Binding ButtonsConnectionStatus, Mode=OneWay}"/>
+                </TextBlock>
+                <Button Content="Button test" Command="{Binding StartButtonTestCommand}" Padding="12 4" Margin="0 0 8 0"/>
+                <Button Content="Setup" Command="{Binding ShowSetupCommand}" Padding="12 4"/>
             </StackPanel>
             <Button Grid.Column="1" Content="Close app"
                     Command="{Binding CloseAppCommand}"
@@ -275,55 +258,6 @@
                         </StackPanel>
                     </ToggleButton>
                 </StackPanel>
-                <Grid Grid.Row="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="1*"/>
-                        <RowDefinition Height="2*"/>
-                    </Grid.RowDefinitions>
-                    <ToggleButton x:Name="ToggleButtonEditPlayersNames" Height="30" HorizontalAlignment="Center">
-                        <ToggleButton.Resources>
-                            <Style TargetType="ToggleButton">
-                                <Style.Triggers>
-                                    <Trigger Property="IsChecked" Value="False">
-                                        <Setter Property="Content" Value="Edit Player's names"/>
-                                    </Trigger>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter Property="Content" Value="Accept Player's names"/>
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ToggleButton.Resources>
-                    </ToggleButton>
-                    <Grid x:Name="EditPlayerNames" Grid.Row="1"
-                          Visibility="{Binding ElementName=ToggleButtonEditPlayersNames, Path=IsChecked, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <Grid.Resources>
-                        </Grid.Resources>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition/>
-                            <ColumnDefinition/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition/>
-                            <RowDefinition/>
-                        </Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" Grid.Column="0">
-                            <Label Content="Red" HorizontalAlignment="Center"/>
-                            <TextBox Text="{Binding Players[0].Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="100"/>
-                        </StackPanel >
-                        <StackPanel Grid.Row="0" Grid.Column="1">
-                            <Label Content="Green" HorizontalAlignment="Center"/>
-                            <TextBox Text="{Binding Players[1].Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="100"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="0">
-                            <Label Content="Blue" HorizontalAlignment="Center"/>
-                            <TextBox Text="{Binding Players[2].Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="100"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="1">
-                            <Label Content="Yellow" HorizontalAlignment="Center"/>
-                            <TextBox Text="{Binding Players[3].Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" Width="100"/>
-                        </StackPanel>
-                    </Grid>
-                </Grid>
             </Grid>
             <GroupBox Grid.Column="1" Header="Buttons">
                     <StackPanel Orientation="Vertical" VerticalAlignment="Top">
@@ -341,47 +275,6 @@
                             </Style>
                         </StackPanel.Resources>
                         
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-
-                            <GroupBox Grid.Column="0" Header="Connection">
-                                <StackPanel Orientation="Vertical">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Label Content="Button Server address"/>
-                                        <TextBox Text="{Binding ButtonServerAddress}" Width="150" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button Content="Connect" Command="{Binding ConnectButtonsServerCommand}"/>
-                                        <Button Content="Disconnect" Command="{Binding DisconnectButtonsServerCommand}"/>
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Label Content="Connection Status:"/>
-                                        <TextBlock Text="{Binding ButtonsConnectionStatus}"
-                                                   VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </StackPanel>
-                            </GroupBox>
-
-                            <GroupBox Grid.Column="1" Header="Logs">
-                                <StackPanel>
-                                    <ListView ItemsSource="{Binding WsLogOC}" Height="75" SelectedIndex="{Binding WsLogSelectedIndex, Mode=OneWay}" SelectionChanged="ListView_SelectionChanged">
-                                        <ListBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding}" FontSize="12"/>
-                                            </DataTemplate>
-                                        </ListBox.ItemTemplate>
-                                    </ListView>
-                                    <Button Content="Clear log" 
-                                            HorizontalAlignment="Center"
-                                            MinWidth="150"
-                                            Command="{Binding ClearWsLogCommand}"/>
-                                </StackPanel>
-                            </GroupBox>
-                        </Grid>
-
                         <StackPanel Orientation="Horizontal">
                             <Label Content="Button message: "/>
                             <TextBox Text="{Binding ButtonsMessageText, UpdateSourceTrigger=LostFocus}"
@@ -910,6 +803,28 @@
                         </GroupBox>
                 </Grid>
             </Grid>
+        </Grid>
+
+        <!-- PreGame: the setup screen covers the game controls -->
+        <cockpit:SetupPanel Grid.Row="1" Grid.RowSpan="3" Background="White"
+                            Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.PreGame}}"/>
+
+        <!-- Setup overlay during the game: the same steps without Questions and Start. Esc or ✕ closes it. -->
+        <Grid Grid.Row="0" Grid.RowSpan="4" Background="#B0000000"
+              Visibility="{Binding IsSetupOverlayShown, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Border Background="White" CornerRadius="8" Padding="8"
+                    Width="1150" MaxHeight="900"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="12 4">
+                        <Button DockPanel.Dock="Right" Content="✕" FontSize="18" Padding="10 2"
+                                Background="Transparent" BorderThickness="0"
+                                ToolTip="Close (Esc)" Command="{Binding HideSetupCommand}"/>
+                        <TextBlock Text="Setup" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <cockpit:SetupPanel/>
+                </DockPanel>
+            </Border>
         </Grid>
 
         <!-- Question panel: only what an open question needs. Esc or ✕ hides it; "Question panel" brings it back. -->

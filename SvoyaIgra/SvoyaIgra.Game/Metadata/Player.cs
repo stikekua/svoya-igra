@@ -5,22 +5,18 @@ namespace SvoyaIgra.Game.Metadata
     public class Player : ViewModelBase
     {
         string _name { get; set; }
-        public string Name 
-        { 
+        /// <summary>As the host types it, letter by letter (an empty name stays empty while editing).</summary>
+        public string Name
+        {
             get { return _name; }
-            set 
+            set
             {
                 if (value!=_name)
                 {
-                    if (value.Equals(string.Empty))
-                    {
-                        _name = "NoName";
-                    }
-                    else _name = value;
+                    _name = value ?? string.Empty;
                     OnPropertyChanged(nameof(Name));
                 }
-            
-            } 
+            }
         }
         int _score = 0;
         public int Score 

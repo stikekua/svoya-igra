@@ -254,6 +254,8 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsQuestion));
                     OnPropertyChanged(nameof(IsQuestionPanelShown));
                     OnPropertyChanged(nameof(CanStartButtonTest));
+                    OnPropertyChanged(nameof(IsGameStarted));
+                    if (!IsGameStarted || IsQuestion) IsSetupOverlayShown = false;
 
                     GamePhaseUpdate();
                 }
@@ -574,6 +576,31 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
+        #region Setup
+
+        /// <summary>PreGame is the setup screen; after Start game the setup is the Setup overlay.</summary>
+        public bool IsGameStarted => GamePhase != (int)GamePhaseEnum.PreGame;
+
+        bool _isSetupOverlayShown;
+        public bool IsSetupOverlayShown
+        {
+            get { return _isSetupOverlayShown; }
+            private set
+            {
+                if (_isSetupOverlayShown != value)
+                {
+                    _isSetupOverlayShown = value;
+                    OnPropertyChanged(nameof(IsSetupOverlayShown));
+                }
+            }
+        }
+
+        public RelayCommand ShowSetupCommand { get; set; }
+        public RelayCommand HideSetupCommand { get; set; }
+        public RelayCommand StartGameCommand { get; set; }
+
+        #endregion
+
         #region Score history
 
         private readonly GameResultsRecorder _results;
@@ -759,6 +786,9 @@ namespace SvoyaIgra.Game.ViewModels
             StartButtonTestCommand = new RelayCommand(StartButtonTestMethod, _ => CanStartButtonTest);
             ResetButtonTestCommand = new RelayCommand(ResetButtonTestMethod);
             EndButtonTestCommand = new RelayCommand(EndButtonTestMethod);
+            ShowSetupCommand = new RelayCommand(_ => IsSetupOverlayShown = true, _ => IsGameStarted && !IsQuestion);
+            HideSetupCommand = new RelayCommand(_ => IsSetupOverlayShown = false);
+            StartGameCommand = new RelayCommand(_ => ChangeGamePhaseMethod(GamePhaseEnum.GameIntro));
             
             GetPlayers();
 

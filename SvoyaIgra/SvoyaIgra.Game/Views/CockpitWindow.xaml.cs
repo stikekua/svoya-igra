@@ -17,12 +17,6 @@ namespace SvoyaIgra.Game
             PreviewKeyDown += QuestionPanel_PreviewKeyDown;
         }
 
-        private void ListView_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-        {
-            var lv = (ListView)sender;
-            lv.ScrollIntoView(lv.SelectedItem);
-        }
-
         /// <summary>
         /// Question panel keys, under the left hand: Space = ready to collect answers, Q = +, E = −,
         /// C = close question, Esc = hide the panel.
@@ -30,8 +24,16 @@ namespace SvoyaIgra.Game
         /// </summary>
         private void QuestionPanel_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (DataContext is not GameViewModel vm || !vm.IsQuestionPanelShown) return;
-            if (Keyboard.FocusedElement is TextBoxBase || Keyboard.Modifiers != ModifierKeys.None) return;
+            if (DataContext is not GameViewModel vm || Keyboard.Modifiers != ModifierKeys.None) return;
+
+            // Esc types nothing, so it also works from a name field.
+            if (vm.IsSetupOverlayShown && e.Key == Key.Escape)
+            {
+                vm.HideSetupCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (!vm.IsQuestionPanelShown || Keyboard.FocusedElement is TextBoxBase) return;
 
             switch (e.Key)
             {
