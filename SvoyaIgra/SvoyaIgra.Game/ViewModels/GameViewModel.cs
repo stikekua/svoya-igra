@@ -82,6 +82,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     _buttonsConnectionStatus = value;
                     OnPropertyChanged(nameof(ButtonsConnectionStatus));
+                    OnPropertyChanged(nameof(IsButtonsConnected));
                 }
             }
         }
@@ -97,7 +98,12 @@ namespace SvoyaIgra.Game.ViewModels
                     _buttonsMessageText = value;
                     OnPropertyChanged(nameof(ButtonsMessageText));
 
-                    if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto)
+                    if (IsButtonTestRunning)
+                    {
+                        // The test only shows the queue: nobody is selected, whatever the selection mode.
+                        UpdateAnswerQueue();
+                    }
+                    else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto)
                     {
                         SelectPlayerMethod((int)ButtonMessageDecoder.GetSelectedPlayerIndex(ButtonsMessageText));
                         PlayerInQueueDetector(ButtonsMessageText);
@@ -106,6 +112,8 @@ namespace SvoyaIgra.Game.ViewModels
                 }
             }
         }
+
+        public bool IsButtonsConnected => ButtonsConnectionStatus == BtnsConnectionStatus.Connected;
 
         public RelayCommand ConnectButtonsServerCommand { get; set; }
         public RelayCommand DisconnectButtonsServerCommand { get; set; }
@@ -245,6 +253,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsIntroOnScreen));
                     OnPropertyChanged(nameof(IsQuestion));
                     OnPropertyChanged(nameof(IsQuestionPanelShown));
+                    OnPropertyChanged(nameof(CanStartButtonTest));
 
                     GamePhaseUpdate();
                 }
@@ -533,6 +542,38 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
+        #region Button test
+
+        bool _isButtonTestRunning;
+        /// <summary>
+        /// Players press to check their buttons; the queue shows in both windows. A flag, not a phase:
+        /// it never scores, never records results and leaves no selection or queue behind.
+        /// </summary>
+        public bool IsButtonTestRunning
+        {
+            get { return _isButtonTestRunning; }
+            private set
+            {
+                if (_isButtonTestRunning != value)
+                {
+                    _isButtonTestRunning = value;
+                    OnPropertyChanged(nameof(IsButtonTestRunning));
+                    OnPropertyChanged(nameof(CanStartButtonTest));
+                }
+            }
+        }
+
+        /// <summary>Before the game and on a round board, never while a question is open.</summary>
+        public bool CanStartButtonTest =>
+            !IsButtonTestRunning && (GamePhaseEnum)GamePhase is GamePhaseEnum.PreGame
+                or GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound;
+
+        public RelayCommand StartButtonTestCommand { get; set; }
+        public RelayCommand ResetButtonTestCommand { get; set; }
+        public RelayCommand EndButtonTestCommand { get; set; }
+
+        #endregion
+
         #region Score history
 
         private readonly GameResultsRecorder _results;
@@ -715,6 +756,9 @@ namespace SvoyaIgra.Game.ViewModels
             ToggleHistoryCommand = new RelayCommand(ToggleHistoryMethod);
             DismissQuestionPanelCommand = new RelayCommand(_ => SetQuestionPanelDismissed(true));
             ShowQuestionPanelCommand = new RelayCommand(_ => SetQuestionPanelDismissed(false));
+            StartButtonTestCommand = new RelayCommand(StartButtonTestMethod, _ => CanStartButtonTest);
+            ResetButtonTestCommand = new RelayCommand(ResetButtonTestMethod);
+            EndButtonTestCommand = new RelayCommand(EndButtonTestMethod);
             
             GetPlayers();
 
@@ -1551,6 +1595,7 @@ namespace SvoyaIgra.Game.ViewModels
             try
             {
                 AddToLogList($"Closed");
+                ButtonsConnectionStatus = BtnsConnectionStatus.Disconnected;
             }
             catch (Exception e)
             {
@@ -1653,6 +1698,34 @@ namespace SvoyaIgra.Game.ViewModels
         {
             _questionPanelDismissed = dismissed;
             OnPropertyChanged(nameof(IsQuestionPanelShown));
+        }
+
+        private void StartButtonTestMethod(object obj)
+        {
+            if (!CanStartButtonTest) return;
+            IsButtonTestRunning = true;
+            ResetButtonTestMethod(null);
+        }
+
+        /// <summary>Empties the queue and turns the buttons on again.</summary>
+        private void ResetButtonTestMethod(object obj)
+        {
+            if (!IsButtonTestRunning) return;
+            AnswerQueue = [];
+            if (!IsButtonsConnected) return;
+            ResetButtonsStateMethod(null);
+            SetReadyForAnswersMethod(null); // outside a question it only sends the start command
+        }
+
+        private void EndButtonTestMethod(object obj)
+        {
+            if (!IsButtonTestRunning) return;
+            if (IsButtonsConnected) ResetButtonsStateMethod(null);
+            IsButtonTestRunning = false;
+            AnswerQueue = [];
+            SelectPlayerMethod(-1);
+            foreach (var player in Players) player.isInQueue = false;
+            OnPropertyChanged(nameof(Players));
         }
 
         private void UpdateAnswerQueue()

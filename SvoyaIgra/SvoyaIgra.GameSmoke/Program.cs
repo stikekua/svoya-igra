@@ -107,6 +107,14 @@ public static class Program
         _ = setup.Languages;
         setup.CurrentLanguage = lang;
 
+        // Button test before any server connection: says so, no MessageBox.
+        vm.StartButtonTestCommand.Execute(null);
+        await Step(500);
+        Check(vm.IsButtonTestRunning && !vm.IsButtonsConnected, "button test runs without a buttons server");
+        vm.EndButtonTestCommand.Execute(null);
+        await Step(300);
+        Check(!vm.IsButtonTestRunning, "button test ends without a buttons server");
+
         vm.ConnectButtonsServerCommand.Execute(null);
         setup.CreateGameCommand.Execute(null);
         await WaitFor(() => setup.GameId != Guid.Empty, "game created");
@@ -123,6 +131,7 @@ public static class Program
         await Step(800);
         using var buzzer = new WebSocketClientProvider("ws://localhost:81");
         Check(buzzer.Connect(), "test buzzer connects to the button server");
+        await ButtonTest(vm, buzzer, "PreGame");
 
         var opened = new HashSet<QuestionTypeEnum>();
         var specials = new Dictionary<GamePhaseEnum, SpecialityTypesEnum>
@@ -180,6 +189,7 @@ public static class Program
             }
 
             if (phase is not (GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound)) continue;
+            if (phase == GamePhaseEnum.FirstRound) await ButtonTest(vm, buzzer, "round board");
 
             var roundQuestions = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).ToList();
             var toOpen = new List<Question>();
@@ -230,6 +240,47 @@ public static class Program
         Check(!Views().Contains("ScoreHistory"), "History toggles back to the score bars");
     }
 
+    /// <summary>The host's button test: presses fill the queue in order, nothing is scored or selected.</summary>
+    private static async Task ButtonTest(GameViewModel vm, WebSocketClientProvider buzzer, string where)
+    {
+        string NameOf(PlayerIndexEnum p) => vm.Players[(int)p].Name;
+        bool QueueIs(params PlayerIndexEnum[] players) =>
+            vm.AnswerQueue.Select(e => e.Name).SequenceEqual(players.Select(NameOf)) && (players.Length == 0 || vm.AnswerQueue[0].IsCurrent);
+        var scores = vm.Players.Select(p => p.Score).ToList();
+
+        Check(vm.CanStartButtonTest, $"{where}: button test can start");
+        vm.StartButtonTestCommand.Execute(null);
+        await Step(800);
+        Check(vm.IsButtonTestRunning && vm.IsButtonsConnected, $"{where}: button test runs with buttons connected");
+        buzzer.Send("Green");
+        await Step(1200);
+        buzzer.Send("Red");
+        await Step(1200);
+        Check(QueueIs(PlayerIndexEnum.Green, PlayerIndexEnum.Red), $"{where}: test queue Green, Red (got {string.Join(", ", vm.AnswerQueue.Select(e => e.Name))})");
+        Check(vm.SelectedPlayerIndex == -1, $"{where}: button test selects nobody");
+
+        vm.ResetButtonTestCommand.Execute(null);
+        await Step(1200);
+        Check(QueueIs(), $"{where}: reset empties the test queue");
+        buzzer.Send("Blue");
+        await Step(1200);
+        Check(QueueIs(PlayerIndexEnum.Blue), $"{where}: after reset the queue is Blue");
+
+        vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
+        vm.ResetButtonTestCommand.Execute(null);
+        await Step(1200);
+        buzzer.Send("Yellow");
+        await Step(1200);
+        Check(QueueIs(PlayerIndexEnum.Yellow), $"{where}: the test reads the buttons in Manual mode too");
+
+        vm.EndButtonTestCommand.Execute(null);
+        vm.PlayerSelectionMode = PlayerSelectionModeEnum.Auto;
+        await Step(1200);
+        Check(!vm.IsButtonTestRunning && vm.AnswerQueue.Count == 0 && vm.SelectedPlayerIndex == -1 && vm.Players.All(p => !p.isInQueue),
+            $"{where}: the test leaves no queue and no selected player");
+        Check(vm.Players.Select(p => p.Score).SequenceEqual(scores), $"{where}: the test changes no score");
+    }
+
     private static bool HasMedia(IMultimediaService media, Question q)
     {
         if (q.QuestionType == QuestionTypeEnum.Text) return true;
@@ -246,6 +297,8 @@ public static class Program
         Log($"  opened: {Views()}");
         Check(vm.GamePhase == (int)GamePhaseEnum.Question, $"{name}: question phase");
         Check(!Views().Contains("TopicsPreview"), $"{name}: topics preview hidden");
+        Check(!vm.CanStartButtonTest && !vm.StartButtonTestCommand.CanExecute(null), $"{name}: no button test during a question");
+        Check(vm.SelectedPlayerIndex == -1 && vm.AnswerQueue.Count == 0, $"{name}: starts with nobody selected and an empty queue");
 
         if (q.IsSpecial)
         {
