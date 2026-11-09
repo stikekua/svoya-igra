@@ -40,6 +40,13 @@ namespace SvoyaIgra.Game
                 return;
             }
 
+            if (vm.IsScoreCorrectionShown && e.Key == Key.Escape)
+            {
+                vm.HideScoreCorrectionCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
             // Esc types nothing, so it also works from a name field.
             if (vm.IsSetupOverlayShown && e.Key == Key.Escape)
             {

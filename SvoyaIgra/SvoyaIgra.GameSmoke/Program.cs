@@ -42,7 +42,7 @@ public static class Program
 
     // Results files of this run go to a temporary folder; counted against what the run did.
     private static readonly string ResultsFolder = Path.Combine(Path.GetTempPath(), $"svoyaigra-smoke-results-{Guid.NewGuid():N}");
-    private static int _scoreChanges, _questionsPlayed;
+    private static int _scoreChanges, _questionsPlayed, _corrections;
     private static bool _textAnswerShot;
 
     [STAThread]
@@ -286,6 +286,7 @@ public static class Program
                 vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
                 await Step(1500);
                 Check(vm.GamePhase == (int)GamePhaseEnum.FirstRound, "back on the round board");
+                await ScoreCorrectionOnBoard(vm);
             }
 
             var roundQuestions = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).ToList();
@@ -337,6 +338,8 @@ public static class Program
             var scores = results.Events.Count(e => e.Kind == ResultsEventKind.Score);
             var closed = results.Events.Count(e => e.Kind == ResultsEventKind.QuestionClosed);
             Log($"results file: {scores} score changes, {closed} closed questions");
+            var corrections = results.Events.Count(e => e.Kind == ResultsEventKind.Score && e.Question == null);
+            Check(corrections == _corrections, $"score corrections are recorded without a question ({corrections} of {_corrections})");
             Check(scores == _scoreChanges && closed == _questionsPlayed,
                 $"results file matches the run ({_scoreChanges} score changes, {_questionsPlayed} questions)");
             Check(results.Players.Count == 4 && results.Players.All(p => p.Color.StartsWith('#')), "results file lists the 4 players with colours");
@@ -350,6 +353,60 @@ public static class Program
         vm.ToggleHistoryCommand.Execute(null);
         await Step(800);
         Check(!Views().Contains("ScoreHistory"), "History toggles back to the score bars");
+    }
+
+    /// <summary>Score correction on the round board: quick amounts are the board's prices, + and − change the score.</summary>
+    private static async Task ScoreCorrectionOnBoard(GameViewModel vm)
+    {
+        Check(vm.ShowScoreCorrectionCommand.CanExecute(null), "Score correction available on the round board");
+        vm.ShowScoreCorrectionCommand.Execute(null);
+        await Step(500);
+        Check(vm.IsScoreCorrectionShown && Views().Contains("ScoreCorrectionPanel"), "Score correction overlay opens");
+        var prices = vm.CurrentRoundQuestions[0].Questions.Select(q => q.Price).ToList();
+        Check(vm.CorrectionQuickAmounts.SequenceEqual(prices), $"quick amounts are the board's prices ({string.Join(",", vm.CorrectionQuickAmounts)} vs {string.Join(",", prices)})");
+        var green = (int)PlayerIndexEnum.Green;
+        var before = vm.Players[green].Score;
+        vm.SelectCorrectionPlayerCommand.Execute(green);
+        vm.SetCorrectionAmountCommand.Execute(prices[1]);
+        Check(vm.CorrectionPreview.Contains($"{before} → {before + prices[1]}"), $"preview shows the new score (got '{vm.CorrectionPreview}')");
+        await Step(300);
+        SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-score-correction.png"));
+        vm.ApplyCorrectionCommand.Execute("+");
+        await Step(300);
+        Check(vm.Players[green].Score == before + prices[1], $"+ adds the amount to Green ({vm.Players[green].Score})");
+        vm.ApplyCorrectionCommand.Execute("-");
+        await Step(300);
+        Check(vm.Players[green].Score == before, $"− takes it back ({vm.Players[green].Score})");
+        _scoreChanges += 2; _corrections += 2;
+        Check(vm.SelectedPlayerIndex == -1, "a correction selects nobody");
+        vm.HideScoreCorrectionCommand.Execute(null);
+        await Step(300);
+        Check(!vm.IsScoreCorrectionShown && !Views().Contains("ScoreCorrectionPanel"), "Score correction overlay closes");
+    }
+
+    /// <summary>Score correction in an open question: after hiding the panel; the selected player and the queue stay.</summary>
+    private static async Task ScoreCorrectionInQuestion(GameViewModel vm, string name)
+    {
+        Check(!vm.ShowScoreCorrectionCommand.CanExecute(null), $"{name}: no Score correction over the question panel");
+        vm.DismissQuestionPanelCommand.Execute(null);
+        await Step(300);
+        Check(vm.ShowScoreCorrectionCommand.CanExecute(null), $"{name}: Score correction once the panel is hidden");
+        var selected = vm.SelectedPlayerIndex;
+        var queue = string.Join(",", vm.AnswerQueue.Select(e => e.Name));
+        var yellow = (int)PlayerIndexEnum.Yellow;
+        var before = vm.Players[yellow].Score;
+        vm.ShowScoreCorrectionCommand.Execute(null);
+        vm.SelectCorrectionPlayerCommand.Execute(yellow);
+        vm.SetCorrectionAmountCommand.Execute(100);
+        vm.ApplyCorrectionCommand.Execute("+");
+        await Step(300);
+        _scoreChanges++; _corrections++;
+        Check(vm.Players[yellow].Score == before + 100, $"{name}: Yellow corrected by +100");
+        Check(vm.SelectedPlayerIndex == selected && string.Join(",", vm.AnswerQueue.Select(e => e.Name)) == queue,
+            $"{name}: the correction keeps the answering player and the queue");
+        vm.HideScoreCorrectionCommand.Execute(null);
+        vm.ShowQuestionPanelCommand.Execute(null);
+        await Step(300);
     }
 
     /// <summary>The host's button test: presses fill the queue in order, nothing is scored or selected.</summary>
@@ -491,6 +548,7 @@ public static class Program
         buzzer.Send("Red");
         await Step(1200);
         Check(vm.SelectedPlayerIndex == (int)PlayerIndexEnum.Blue, $"{name}: first buzzer (Blue) is selected, got {vm.SelectedPlayer.Name}");
+        if (_questionsPlayed == 0) await ScoreCorrectionInQuestion(vm, name);
 
         // Blue answers wrong on every other question, right on the rest (the score board holds the price).
         if (vm.ScoreBoardText == "0") vm.ScoreBoardText = "100"; // a Cat made up by the smoke has no price

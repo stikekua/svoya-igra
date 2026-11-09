@@ -318,6 +318,87 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
+        #region Score correction
+
+        bool _isScoreCorrectionShown;
+        public bool IsScoreCorrectionShown
+        {
+            get => _isScoreCorrectionShown;
+            private set
+            {
+                if (_isScoreCorrectionShown == value) return;
+                _isScoreCorrectionShown = value;
+                OnPropertyChanged(nameof(IsScoreCorrectionShown));
+            }
+        }
+
+        /// <summary>Not over the Setup overlay, the button test or the question panel (its Q / E / C keys).</summary>
+        public bool CanShowScoreCorrection => IsGameStarted && !IsSetupOverlayShown && !IsButtonTestRunning && !IsQuestionPanelShown;
+
+        int _correctionPlayerIndex = -1;
+        public int CorrectionPlayerIndex
+        {
+            get => _correctionPlayerIndex;
+            set
+            {
+                if (_correctionPlayerIndex == value) return;
+                _correctionPlayerIndex = value;
+                OnPropertyChanged(nameof(CorrectionPlayerIndex));
+                OnPropertyChanged(nameof(CorrectionPreview));
+            }
+        }
+
+        int _correctionAmount;
+        public int CorrectionAmount
+        {
+            get => _correctionAmount;
+            set
+            {
+                if (_correctionAmount == value) return;
+                _correctionAmount = Math.Max(0, value);
+                OnPropertyChanged(nameof(CorrectionAmount));
+                OnPropertyChanged(nameof(CorrectionPreview));
+            }
+        }
+
+        /// <summary>Prices of the round board in play (or the last one played); the first round's before any.</summary>
+        public IReadOnlyList<int> CorrectionQuickAmounts =>
+            ((CurrentRoundQuestions?.Count > 0 ? CurrentRoundQuestions : AllRoundsQuestions.FirstOrDefault())?.FirstOrDefault()?.Questions
+                ?.Select(q => q.Price).ToList()) ?? [];
+
+        public string CorrectionPreview =>
+            CorrectionPlayerIndex < 0 || CorrectionPlayerIndex >= Players.Count ? "Choose a player"
+            : $"{Players[CorrectionPlayerIndex].Name}: + {Players[CorrectionPlayerIndex].Score} → {Players[CorrectionPlayerIndex].Score + CorrectionAmount}"
+              + $"   − {Players[CorrectionPlayerIndex].Score} → {Players[CorrectionPlayerIndex].Score - CorrectionAmount}";
+
+        public RelayCommand ShowScoreCorrectionCommand { get; set; }
+        public RelayCommand HideScoreCorrectionCommand { get; set; }
+        public RelayCommand SelectCorrectionPlayerCommand { get; set; }
+        public RelayCommand SetCorrectionAmountCommand { get; set; }
+        public RelayCommand ApplyCorrectionCommand { get; set; }
+
+        private void ShowScoreCorrectionMethod(object obj)
+        {
+            if (!CanShowScoreCorrection) return;
+            CorrectionPlayerIndex = -1;
+            OnPropertyChanged(nameof(CorrectionQuickAmounts));
+            OnPropertyChanged(nameof(CorrectionPreview));
+            IsScoreCorrectionShown = true;
+        }
+
+        /// <summary>Changes only the score: selection, mode, queue and buttons stay. Recorded as a correction (no question).</summary>
+        private void ApplyCorrectionMethod(object obj)
+        {
+            if (CorrectionPlayerIndex < 0 || CorrectionAmount <= 0) return;
+            var delta = (string)obj == "-" ? -CorrectionAmount : CorrectionAmount;
+            Players[CorrectionPlayerIndex].Score += delta;
+            OnPropertyChanged(nameof(Players));
+            RecordScoreChange(CorrectionPlayerIndex, delta, null, " correction");
+            OnPropertyChanged(nameof(CorrectionPreview));
+        }
+
+        #endregion
+
         #region Text answer
 
         bool _isTextAnswerShown;
@@ -956,6 +1037,11 @@ namespace SvoyaIgra.Game.ViewModels
 
             ChangeGamePhaseCommand = new RelayCommand(ChangeGamePhaseMethod);
             NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
+            ShowScoreCorrectionCommand = new RelayCommand(ShowScoreCorrectionMethod, _ => CanShowScoreCorrection);
+            HideScoreCorrectionCommand = new RelayCommand(_ => IsScoreCorrectionShown = false);
+            SelectCorrectionPlayerCommand = new RelayCommand(p => CorrectionPlayerIndex = Convert.ToInt32(p));
+            SetCorrectionAmountCommand = new RelayCommand(a => CorrectionAmount = Convert.ToInt32(a));
+            ApplyCorrectionCommand = new RelayCommand(ApplyCorrectionMethod, _ => CorrectionPlayerIndex >= 0 && CorrectionAmount > 0);
             ShowTextAnswerCommand = new RelayCommand(_ => IsTextAnswerShown = true, _ => IsTextQuestionOpen);
             ShowTextQuestionCommand = new RelayCommand(_ => IsTextAnswerShown = false, _ => IsTextQuestionOpen);
             BackPhaseCommand = new RelayCommand(BackPhaseMethod, _ => BackPhase != null);
@@ -1922,12 +2008,16 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
-        private void RecordScoreChange(int player, int delta)
+        private void RecordScoreChange(int player, int delta) =>
+            RecordScoreChange(player, delta,
+                GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null ? ResultsQuestionOf(CurrentQuestion) : null, "");
+
+        /// <summary>Records a score change already applied to the player; a null question means a manual correction.</summary>
+        private void RecordScoreChange(int player, int delta, ResultsQuestion question, string logSuffix)
         {
             if (delta == 0) return;
-            var question = GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null ? ResultsQuestionOf(CurrentQuestion) : null;
             _results.RecordScore(_resultsRound, player, delta, Players[player].Score, question, Players);
-            Log($"{(delta > 0 ? "+" : "−")}{Math.Abs(delta)} ({Players[player].Score})", player);
+            Log($"{(delta > 0 ? "+" : "−")}{Math.Abs(delta)} ({Players[player].Score}){logSuffix}", player);
         }
 
         private static ResultsQuestion ResultsQuestionOf(Question q) => new()
