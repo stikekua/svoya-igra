@@ -43,6 +43,7 @@ public static class Program
     // Results files of this run go to a temporary folder; counted against what the run did.
     private static readonly string ResultsFolder = Path.Combine(Path.GetTempPath(), $"svoyaigra-smoke-results-{Guid.NewGuid():N}");
     private static int _scoreChanges, _questionsPlayed;
+    private static bool _textAnswerShot;
 
     [STAThread]
     public static int Main(string[] args)
@@ -436,6 +437,22 @@ public static class Program
             _ => "TextQuestion",
         };
         Check(Views().Contains(expectedView), $"{name}: shows {expectedView}");
+
+        if (q.QuestionType == QuestionTypeEnum.Text)
+        {
+            Check(!vm.IsTextAnswerShown && Texts("TextQuestion").Contains(q.QuestionText), $"{name}: the play screen shows the question text");
+            vm.ShowTextAnswerCommand.Execute(null);
+            await Step(500);
+            var shown = Texts("TextQuestion");
+            Check(vm.IsTextAnswerShown && shown.Contains(q.QuestionAnswer) && !shown.Contains(q.QuestionText),
+                $"{name}: Show answer puts the answer in place of the text (got {string.Join(" | ", shown)})");
+            if (!_textAnswerShot) { SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-text-answer.png")); _textAnswerShot = true; }
+            vm.ShowTextQuestionCommand.Execute(null);
+            await Step(500);
+            Check(!vm.IsTextAnswerShown && Texts("TextQuestion").Contains(q.QuestionText), $"{name}: Show question brings the text back");
+            vm.ShowTextAnswerCommand.Execute(null); // left shown: the next question must open with its text
+        }
+        else Check(!vm.ShowTextAnswerCommand.CanExecute(null), $"{name}: no text answer for a {q.QuestionType} question");
 
         if (q.QuestionType is QuestionTypeEnum.Picture or QuestionTypeEnum.PictureSeries)
         {

@@ -252,6 +252,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(GamePhase));
                     OnPropertyChanged(nameof(IsIntroOnScreen));
                     OnPropertyChanged(nameof(IsQuestion));
+                    OnPropertyChanged(nameof(IsTextQuestionOpen));
                     OnPropertyChanged(nameof(IsQuestionPanelShown));
                     OnPropertyChanged(nameof(CanStartButtonTest));
                     NotifyPhaseNavigation();
@@ -291,6 +292,28 @@ namespace SvoyaIgra.Game.ViewModels
                 }
             }
         }
+        #endregion
+
+        #region Text answer
+
+        bool _isTextAnswerShown;
+        /// <summary>The play screen shows the answer of a text question in place of its text.</summary>
+        public bool IsTextAnswerShown
+        {
+            get => _isTextAnswerShown;
+            private set
+            {
+                if (_isTextAnswerShown == value) return;
+                _isTextAnswerShown = value;
+                OnPropertyChanged(nameof(IsTextAnswerShown));
+            }
+        }
+
+        public bool IsTextQuestionOpen => IsQuestion && CurrentQuestion?.QuestionType == QuestionTypeEnum.Text;
+
+        public RelayCommand ShowTextAnswerCommand { get; set; }
+        public RelayCommand ShowTextQuestionCommand { get; set; }
+
         #endregion
 
         #region Phase navigation
@@ -906,6 +929,8 @@ namespace SvoyaIgra.Game.ViewModels
 
             ChangeGamePhaseCommand = new RelayCommand(ChangeGamePhaseMethod);
             NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
+            ShowTextAnswerCommand = new RelayCommand(_ => IsTextAnswerShown = true, _ => IsTextQuestionOpen);
+            ShowTextQuestionCommand = new RelayCommand(_ => IsTextAnswerShown = false, _ => IsTextQuestionOpen);
             BackPhaseCommand = new RelayCommand(BackPhaseMethod, _ => BackPhase != null);
             CloseSpecialIntroCommand = new RelayCommand(CloseSpecialIntroMethod);
             
@@ -1142,6 +1167,7 @@ namespace SvoyaIgra.Game.ViewModels
                         break;
 
                     case (int)GamePhaseEnum.FinalRound:
+                        IsTextAnswerShown = false;
                         AutoCloseuestionOnPositiveAnswer = false;
                         AutoNextPLayerOnNegativeAnswer = false;
                         PlayerSelectionMode = PlayerSelectionModeEnum.Manual;                   
@@ -1582,6 +1608,7 @@ namespace SvoyaIgra.Game.ViewModels
                 }
                 CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
                 CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
+                IsTextAnswerShown = false;
 
                 _questionPanelDismissed = false;
 
@@ -1656,6 +1683,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
+                IsTextAnswerShown = false;
                 if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
                     _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players);
                 ChangeGamePhaseMethod(ActualRoundGamePhase);

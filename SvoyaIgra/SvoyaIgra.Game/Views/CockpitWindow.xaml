@@ -976,6 +976,15 @@
                                     CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
                         </StackPanel>
 
+                        <!-- Text -->
+                        <StackPanel Orientation="Horizontal" Margin="0 14 0 0"
+                                    Visibility="{Binding IsTextQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button Content="Show question" Style="{StaticResource PanelButton}"
+                                    Command="{Binding ShowTextQuestionCommand}"/>
+                            <Button Content="Show answer  (A)" Style="{StaticResource PanelButton}"
+                                    Command="{Binding ShowTextAnswerCommand}"/>
+                        </StackPanel>
+
                         <!-- Picture -->
                         <StackPanel Orientation="Horizontal" Margin="0 14 0 0"
                                     Visibility="{Binding IsPictureQuestion, Converter={StaticResource BoolToVisibilityConverter}}">

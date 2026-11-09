@@ -60,6 +60,9 @@ namespace SvoyaIgra.Game
                 case Key.E:
                     if (!e.IsRepeat && vm.IsAvailableForScoreChange) vm.ChangePlayerScoreCommand.Execute("-");
                     break;
+                case Key.A:
+                    if (!e.IsRepeat && vm.ShowTextAnswerCommand.CanExecute(null)) vm.ShowTextAnswerCommand.Execute(null);
+                    break;
                 case Key.C:
                     if (!e.IsRepeat) vm.CloseQuestionCommand.Execute(null);
                     break;

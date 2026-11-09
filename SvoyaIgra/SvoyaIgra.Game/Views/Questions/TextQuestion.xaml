@@ -10,8 +10,19 @@
     <Viewbox>
         <TextBlock VerticalAlignment="Center" 
                    HorizontalAlignment="Center" 
-                   Text="{Binding CurrentQuestion.QuestionText}" 
                    Foreground="{StaticResource QuestionsFontColor}"
-                   TextWrapping="Wrap" MaxWidth="400" Margin="20" FontSize="20" TextAlignment="Center"/>
+                   TextWrapping="Wrap" MaxWidth="400" Margin="20" FontSize="20" TextAlignment="Center">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Text" Value="{Binding CurrentQuestion.QuestionText}"/>
+                    <Style.Triggers>
+                        <!-- Show answer: the answer in place of the text, as an answer picture replaces the question picture. -->
+                        <DataTrigger Binding="{Binding IsTextAnswerShown}" Value="True">
+                            <Setter Property="Text" Value="{Binding CurrentQuestion.QuestionAnswer}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
     </Viewbox>
 </UserControl>
