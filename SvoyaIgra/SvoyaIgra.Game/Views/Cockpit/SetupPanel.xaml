@@ -192,12 +192,19 @@
                 </StackPanel>
             </Border>
 
-            <!-- 6. Timer: how long the players have once a question shows (bars on the play screen edges) -->
+            <!-- 6. Times: the topic and price before a question; the players' time from Ready (RCA), bars on the play screen edges -->
             <Border Style="{StaticResource Step}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="6. Timer" Style="{StaticResource StepTitle}"/>
-                    <TextBox Text="{Binding QuestionTimerSeconds, UpdateSourceTrigger=LostFocus}" Width="70" FontSize="18" Padding="6 4"/>
-                    <TextBlock Text="seconds per question (5–300); bars on the play screen edges" Style="{StaticResource StepStatus}"/>
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="6. Times" Style="{StaticResource StepTitle}"/>
+                        <TextBox Text="{Binding QuestionIntroSeconds, UpdateSourceTrigger=LostFocus}" Width="70" FontSize="18" Padding="6 4"/>
+                        <TextBlock Text="s topic and price before a question (0–10, 0 = none)" Style="{StaticResource StepStatus}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0 6 0 0">
+                        <TextBlock Text="" Style="{StaticResource StepTitle}"/>
+                        <TextBox Text="{Binding QuestionTimerSeconds, UpdateSourceTrigger=LostFocus}" Width="70" FontSize="18" Padding="6 4"/>
+                        <TextBlock Text="s to answer from Ready (RCA) (5–300); bars on the play screen edges" Style="{StaticResource StepStatus}"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

@@ -500,8 +500,8 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region Question timer
 
-        int _questionTimerSeconds = 30;
-        /// <summary>How long the players have once a question shows; set in the setup (5–300 s).</summary>
+        int _questionTimerSeconds = 20;
+        /// <summary>How long the players have from Ready (RCA); set in the setup (5–300 s).</summary>
         public int QuestionTimerSeconds
         {
             get => _questionTimerSeconds;
@@ -547,13 +547,15 @@ namespace SvoyaIgra.Game.ViewModels
 
         DispatcherTimer _questionTimer;
         readonly System.Diagnostics.Stopwatch _questionTimerClock = new();
-        int _runningTimerSeconds = 30;
+        int _runningTimerSeconds = 20;
+        /// <summary>The timer of the open question has started: it runs once per question, from the first Ready (RCA).</summary>
+        bool _questionTimerUsed;
 
-        /// <summary>Starts when the question itself shows: after its topic and price, or after a Cat / Auction intro. Not in the final.</summary>
+        /// <summary>Starts on the first Ready (RCA) of a round question; a later Ready keeps it running, after time is up nothing. Not in the final.</summary>
         private void StartQuestionTimer()
         {
-            StopQuestionTimer();
-            if (!IsQuestion || IsFinalQuestionOpen) return;
+            if (!IsQuestion || IsFinalQuestionOpen || _questionTimerUsed) return;
+            _questionTimerUsed = true;
             _runningTimerSeconds = QuestionTimerSeconds;
             QuestionTimeFraction = 1;
             _questionTimerClock.Restart();
@@ -961,7 +963,19 @@ namespace SvoyaIgra.Game.ViewModels
         #region Question intro
 
         /// <summary>How long the play screen shows the topic and price before a regular question.</summary>
-        public TimeSpan QuestionIntroDuration { get; set; } = TimeSpan.FromSeconds(3);
+        int _questionIntroSeconds = 3;
+        /// <summary>How long the play screen shows the topic and price before a regular question; set in the setup (0–10 s, 0 = none).</summary>
+        public int QuestionIntroSeconds
+        {
+            get => _questionIntroSeconds;
+            set
+            {
+                var clamped = Math.Clamp(value, 0, 10);
+                if (_questionIntroSeconds == clamped) return;
+                _questionIntroSeconds = clamped;
+                OnPropertyChanged(nameof(QuestionIntroSeconds));
+            }
+        }
 
         bool _isQuestionIntroShown;
         /// <summary>The play screen shows the opened question's topic and price instead of the question.</summary>
@@ -982,8 +996,8 @@ namespace SvoyaIgra.Game.ViewModels
         {
             _questionIntroTimer?.Stop();
             IsQuestionIntroShown = true;
-            _questionIntroTimer = new DispatcherTimer { Interval = QuestionIntroDuration };
-            _questionIntroTimer.Tick += (_, _) => { HideQuestionIntro(); StartQuestionTimer(); };
+            _questionIntroTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuestionIntroSeconds) };
+            _questionIntroTimer.Tick += (_, _) => HideQuestionIntro();
             _questionIntroTimer.Start();
         }
 
@@ -1283,6 +1297,7 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 ReadyToCollectAnswers = true;
                 Log("Ready (RCA)");
+                StartQuestionTimer();
             }
 
             if (WebSocketClient == null)
@@ -1922,13 +1937,15 @@ namespace SvoyaIgra.Game.ViewModels
                 CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
                 CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
                 IsTextAnswerShown = false;
+                StopQuestionTimer();
+                _questionTimerUsed = false;
 
                 _questionPanelDismissed = false;
 
                 GamePhase = (int)GamePhaseEnum.Question;
                 Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} opened");
                 // A Cat or an Auction has its own intro video; a regular question shows its topic and price first.
-                if (!CurrentQuestion.IsSpecial) ShowQuestionIntro();
+                if (!CurrentQuestion.IsSpecial && QuestionIntroSeconds > 0) ShowQuestionIntro();
                 if (CurrentQuestion.SpecialityType == SpecialityTypesEnum.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
                 else ScoreBoardText = CurrentQuestion.Price.ToString();
 
@@ -2066,7 +2083,6 @@ namespace SvoyaIgra.Game.ViewModels
                     CurrentQuestion.SpecialIntroWasNotPlayed = false;
                     OnPropertyChanged(nameof(CurrentQuestion));
                     OnPropertyChanged(nameof(CurrentRoundQuestions));
-                    StartQuestionTimer(); // the Cat / Auction question shows now
                 }
             }
             catch (Exception e)

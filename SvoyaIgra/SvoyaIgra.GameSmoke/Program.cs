@@ -152,7 +152,8 @@ public static class Program
         Check(pregameWidth <= screenWidth, $"a long name stays on the play screen ({pregameWidth:0} of {screenWidth:0} px)");
         vm.Players[0].Name = name0;
         Check(!vm.ShowSetupCommand.CanExecute(null), "no Setup overlay before the game (Setup is the screen)");
-        Check(vm.QuestionTimerSeconds == 30 && Texts("SetupPanel").Contains("6. Timer"), $"question timer: 30 s by default, set in the setup (got {vm.QuestionTimerSeconds})");
+        Check(vm.QuestionTimerSeconds == 20 && Texts("SetupPanel").Contains("6. Times"), $"question timer: 20 s by default, set in the setup (got {vm.QuestionTimerSeconds})");
+        Check(vm.QuestionIntroSeconds == 3 && Texts("SetupPanel").Any(t => t.Contains("topic and price")), $"topic and price: 3 s by default, set in the setup (got {vm.QuestionIntroSeconds})");
         Check(Views().Contains("SetupPanel"), "the cockpit shows the setup screen in PreGame");
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-setup.png"));
 
@@ -589,8 +590,7 @@ public static class Program
         Log($"  opening {name}");
         if (_questionsPlayed == 0)
         {
-            Check(vm.QuestionIntroDuration == TimeSpan.FromSeconds(3), $"the topic and price show for 3 s (got {vm.QuestionIntroDuration})");
-            vm.QuestionIntroDuration = TimeSpan.FromSeconds(2); // keeps the run short
+            vm.QuestionIntroSeconds = 2; // keeps the run short
             vm.QuestionTimerSeconds = 5; // the timer runs out in this question
         }
         vm.OpenQuestionCommand.Execute(q);
@@ -631,17 +631,7 @@ public static class Program
             _ => "TextQuestion",
         };
         Check(Views().Contains(expectedView), $"{name}: shows {expectedView}");
-        Check(vm.IsQuestionTimerRunning && Views().Contains("QuestionTimerBars"), $"{name}: the timer runs once the question shows");
-        var fraction = vm.QuestionTimeFraction;
-        await Step(1000);
-        Check(vm.QuestionTimeFraction < fraction, $"{name}: the timer bars shrink ({fraction:0.00} -> {vm.QuestionTimeFraction:0.00})");
-        if (_questionsPlayed == 0)
-        {
-            SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-timer.png"));
-            await WaitFor(() => !vm.IsQuestionTimerRunning, $"{name}: the timer runs out");
-            Check(!Views().Contains("QuestionTimerBars") && vm.GameLog.Any(e => e.Text.StartsWith("Time is up")), $"{name}: time up: bars gone, logged");
-            vm.QuestionTimerSeconds = 30;
-        }
+        Check(!vm.IsQuestionTimerRunning && !Views().Contains("QuestionTimerBars"), $"{name}: no timer before Ready (RCA)");
         var expectedBlock = q.QuestionType switch
         {
             QuestionTypeEnum.Picture => "Picture",
@@ -686,6 +676,27 @@ public static class Program
 
         vm.SetReadyForAnswersCommand.Execute(null);
         await Step(800);
+        Check(vm.IsQuestionTimerRunning && Views().Contains("QuestionTimerBars"), $"{name}: Ready (RCA) starts the timer");
+        var fraction = vm.QuestionTimeFraction;
+        await Step(1000);
+        Check(vm.QuestionTimeFraction < fraction, $"{name}: the timer bars shrink ({fraction:0.00} -> {vm.QuestionTimeFraction:0.00})");
+        if (_questionsPlayed == 0)
+        {
+            SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-timer.png"));
+            await WaitFor(() => !vm.IsQuestionTimerRunning, $"{name}: the timer runs out");
+            Check(!Views().Contains("QuestionTimerBars") && vm.GameLog.Any(e => e.Text.StartsWith("Time is up")), $"{name}: time up: bars gone, logged");
+            vm.SetReadyForAnswersCommand.Execute(null);
+            await Step(500);
+            Check(!vm.IsQuestionTimerRunning, $"{name}: Ready again after time is up does not restart the timer");
+            vm.QuestionTimerSeconds = 20;
+        }
+        else
+        {
+            var running = vm.QuestionTimeFraction;
+            vm.SetReadyForAnswersCommand.Execute(null);
+            await Step(300);
+            Check(vm.IsQuestionTimerRunning && vm.QuestionTimeFraction < running, $"{name}: Ready again keeps the running timer ({running:0.00} -> {vm.QuestionTimeFraction:0.00})");
+        }
         buzzer.Send("Blue");
         await Step(1200);
         buzzer.Send("Red");
