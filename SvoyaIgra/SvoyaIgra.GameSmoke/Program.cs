@@ -320,6 +320,7 @@ public static class Program
                 toOpen.Add(q0);
             }
             foreach (var q in toOpen) await PlayQuestion(vm, buzzer, q);
+            if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0) await RoundBoard(vm, toOpen[0]);
         }
 
         var allTypes = Enum.GetValues<QuestionTypeEnum>();
@@ -364,6 +365,24 @@ public static class Program
         vm.ToggleHistoryCommand.Execute(null);
         await Step(800);
         Check(!Views().Contains("ScoreHistory"), "History toggles back to the score bars");
+    }
+
+    /// <summary>The cockpit's round board: legend of the icons; a played question is grey and opens again.</summary>
+    private static async Task RoundBoard(GameViewModel vm, Question played)
+    {
+        Check(Views().Contains("RoundBoard"), "the cockpit shows the round board");
+        var texts = Texts("RoundBoard");
+        foreach (var word in new[] { "Picture", "Picture series", "Musical", "Video", "no icon = Text", "Cat in a bag", "Auction", "played" })
+            Check(texts.Contains(word), $"round board legend has '{word}'");
+        Check(!played.NotYetAsked, "a played question is marked played");
+        SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-round-board.png"));
+        vm.OpenQuestionCommand.Execute(played);
+        await Step(2500);
+        Check(vm.GamePhase == (int)GamePhaseEnum.Question && vm.CurrentQuestion == played, "a played question opens again from the board");
+        vm.CloseQuestionCommand.Execute(null);
+        await Step(1000);
+        _questionsPlayed++; // closed a second time: one more closed question in the results file
+        Check(vm.GamePhase == (int)GamePhaseEnum.FirstRound, "back on the board");
     }
 
     /// <summary>A score correction through the overlay (counted for the results file check).</summary>

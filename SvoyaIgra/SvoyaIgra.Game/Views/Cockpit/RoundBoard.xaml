@@ -1,0 +1,118 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.Cockpit.RoundBoard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers">
+    <!-- Cockpit round board (host only; the play screen keeps its own). Type icon in a white circle at the left,
+         Cat / Auction in an orange circle at the right, both with a dark ring; a played question is grey and opens again.
+         The legend replaces tooltips. -->
+    <UserControl.Resources>
+        <helpers:QuestionTypeIconConverter x:Key="typeIcon"/>
+        <helpers:SpecialityIconConverter x:Key="specialIcon"/>
+        <Style x:Key="Icon" TargetType="Border">
+            <Setter Property="Width" Value="21"/>
+            <Setter Property="Height" Value="21"/>
+            <Setter Property="CornerRadius" Value="11"/>
+            <Setter Property="BorderBrush" Value="#0F172A"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="3 2"/>
+        </Style>
+        <Style x:Key="IconText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Emoji"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="LegendText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="3 0 14 0"/>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel>
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0 8 0 0">
+            <Border Style="{StaticResource Icon}" Background="White"><TextBlock Text="🖼" Style="{StaticResource IconText}"/></Border>
+            <TextBlock Text="Picture" Style="{StaticResource LegendText}"/>
+            <Border Style="{StaticResource Icon}" Background="White"><TextBlock Text="🎞" Style="{StaticResource IconText}"/></Border>
+            <TextBlock Text="Picture series" Style="{StaticResource LegendText}"/>
+            <Border Style="{StaticResource Icon}" Background="White"><TextBlock Text="🎵" Style="{StaticResource IconText}"/></Border>
+            <TextBlock Text="Musical" Style="{StaticResource LegendText}"/>
+            <Border Style="{StaticResource Icon}" Background="White"><TextBlock Text="🎬" Style="{StaticResource IconText}"/></Border>
+            <TextBlock Text="Video" Style="{StaticResource LegendText}"/>
+            <TextBlock Text="no icon = Text" Style="{StaticResource LegendText}" Foreground="#888"/>
+            <Border Style="{StaticResource Icon}" Background="#F97316"><TextBlock Text="🐱" Style="{StaticResource IconText}"/></Border>
+            <TextBlock Text="Cat in a bag" Style="{StaticResource LegendText}"/>
+            <Border Style="{StaticResource Icon}" Background="#F97316"><TextBlock Text="🔨" Style="{StaticResource IconText}"/></Border>
+            <TextBlock Text="Auction" Style="{StaticResource LegendText}"/>
+            <Border Width="22" Height="14" Background="#9CA3AF" CornerRadius="3" VerticalAlignment="Center" Margin="3 0"/>
+            <TextBlock Text="played" Style="{StaticResource LegendText}"/>
+        </WrapPanel>
+        <Viewbox VerticalAlignment="Top" HorizontalAlignment="Left" StretchDirection="Both">
+            <ItemsControl ItemsSource="{Binding CurrentRoundQuestions}" Width="720">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0 2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="170"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Background="#1E3A8A" CornerRadius="4" Margin="0 0 2 0" Padding="8 0">
+                                <TextBlock Text="{Binding Name}" Foreground="White" FontWeight="SemiBold" FontSize="14"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </Border>
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding Questions}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Margin="2 0" Height="44" Cursor="Hand"
+                                                Command="{Binding DataContext.OpenQuestionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="Cell" Background="#1D4ED8" CornerRadius="4" BorderThickness="2" BorderBrush="Transparent">
+                                                        <Grid>
+                                                            <TextBlock x:Name="Price" Text="{Binding Price}" Foreground="#FDE047" FontWeight="Bold" FontSize="17"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0 6 0 0"/>
+                                                            <Border x:Name="TypeIcon" Style="{StaticResource Icon}" Background="White" HorizontalAlignment="Left">
+                                                                <TextBlock Text="{Binding QuestionType, Converter={StaticResource typeIcon}}" Style="{StaticResource IconText}"/>
+                                                            </Border>
+                                                            <Border x:Name="SpecialIcon" Style="{StaticResource Icon}" Background="#F97316" HorizontalAlignment="Right">
+                                                                <TextBlock Text="{Binding SpecialityType, Converter={StaticResource specialIcon}}" Style="{StaticResource IconText}"/>
+                                                            </Border>
+                                                        </Grid>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding QuestionType, Converter={StaticResource typeIcon}}" Value="{x:Null}">
+                                                            <Setter TargetName="TypeIcon" Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding SpecialityType, Converter={StaticResource specialIcon}}" Value="{x:Null}">
+                                                            <Setter TargetName="SpecialIcon" Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding NotYetAsked}" Value="False">
+                                                            <Setter TargetName="Cell" Property="Background" Value="#9CA3AF"/>
+                                                            <Setter TargetName="Price" Property="Foreground" Value="#E5E7EB"/>
+                                                            <Setter TargetName="TypeIcon" Property="Opacity" Value="0.6"/>
+                                                            <Setter TargetName="SpecialIcon" Property="Opacity" Value="0.6"/>
+                                                        </DataTrigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Cell" Property="BorderBrush" Value="#FDE047"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsEnabled" Value="False">
+                                                            <Setter TargetName="Cell" Property="Opacity" Value="0.5"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Viewbox>
+    </DockPanel>
+</UserControl>

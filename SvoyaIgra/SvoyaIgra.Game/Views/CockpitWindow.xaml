@@ -333,230 +333,26 @@
                 <ColumnDefinition Width="1*"/>
                 <ColumnDefinition Width="2*"/>
             </Grid.ColumnDefinitions>
-            <Viewbox Width="auto" VerticalAlignment="Top">
-                <DataGrid Grid.Column="0" 
-                          ItemsSource="{Binding CurrentRoundQuestions, UpdateSourceTrigger=PropertyChanged}"
-                          CanUserAddRows="False"
-                          HeadersVisibility="None"
-                          AutoGenerateColumns="False"
-                          Visibility="{Binding QuestionsArePrepared,Converter={StaticResource BoolToVisibilityConverter}}"
-                          >
-                    <DataGrid.Resources>
-                        <Style TargetType="DataGrid">
-                            <Setter Property="IsEnabled" Value="False"></Setter>
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FirstRound}}" Value="True">
-                                    <Setter Property="IsEnabled" Value="True"></Setter>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.SecondRound}}" Value="True">
-                                    <Setter Property="IsEnabled" Value="True"></Setter>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.ThirdRound}}" Value="True">
-                                    <Setter Property="IsEnabled" Value="True"></Setter>
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </DataGrid.Resources>
-                    <DataGrid.Columns>
-                        <DataGridTextColumn Binding="{Binding Name}"/>
-                        <DataGridTemplateColumn>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding Questions[0].Price}"                                            
-                                            Command="{Binding RelativeSource={RelativeSource Mode=FindAncestor,AncestorType=Window},Path=DataContext.OpenQuestionCommand}"
-                                            CommandParameter="{Binding Questions[0]}" 
-                                            Foreground="{Binding Questions[0].SpecialityType,Converter={StaticResource specialityColorConverter}}"
-                                            BorderBrush="{Binding Questions[0].QuestionType,Converter={StaticResource questionTypeBorderBrushConverter}}">
-                                        <Button.Resources>
-                                            <Style TargetType="Button">
-                                                <Setter Property="BorderThickness" Value="2"/>
-                                                <Setter Property="Background" Value="gray"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Questions[0].NotYetAsked}" Value="False">
-                                                        <Setter Property="Background" Value="Transparent"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Questions[0].QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Text}">
-                                                        <Setter Property="BorderThickness" Value="1"/>
-                                                    </DataTrigger>
-                                                    
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Resources>
-                                        <Button.ToolTip>
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Question Type: "/>
-                                                    <TextBlock Text="{Binding Questions[0].QuestionType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Speciality Type: "/>
-                                                    <TextBlock Text="{Binding Questions[0].SpecialityType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Button.ToolTip>
-                                    </Button>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding Questions[1].Price}"
-                                            Command="{Binding RelativeSource={RelativeSource Mode=FindAncestor,AncestorType=Window},Path=DataContext.OpenQuestionCommand}"
-                                            CommandParameter="{Binding Questions[1]}"
-                                            Foreground="{Binding Questions[1].SpecialityType,Converter={StaticResource specialityColorConverter}}"
-                                            BorderBrush="{Binding Questions[1].QuestionType,Converter={StaticResource questionTypeBorderBrushConverter}}">
-                                        <Button.Resources>
-                                            <Style TargetType="Button">
-                                                <Setter Property="Background" Value="gray"/>
-                                                <Setter Property="BorderThickness" Value="2"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Questions[1].NotYetAsked}" Value="False">
-                                                        <Setter Property="Background" Value="Transparent"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Questions[1].QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Text}">
-                                                        <Setter Property="BorderThickness" Value="1"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Resources>
-                                        <Button.ToolTip>
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Question Type: "/>
-                                                    <TextBlock Text="{Binding Questions[1].QuestionType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Speciality Type: "/>
-                                                    <TextBlock Text="{Binding Questions[1].SpecialityType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Button.ToolTip>
-                                    </Button>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding Questions[2].Price}"
-                                            Command="{Binding RelativeSource={RelativeSource Mode=FindAncestor,AncestorType=Window},Path=DataContext.OpenQuestionCommand}"
-                                            CommandParameter="{Binding Questions[2]}"
-                                            Foreground="{Binding Questions[2].SpecialityType,Converter={StaticResource specialityColorConverter}}"
-                                            BorderBrush="{Binding Questions[2].QuestionType,Converter={StaticResource questionTypeBorderBrushConverter}}"
-                                            >
-                                        <Button.Resources>
-                                            <Style TargetType="Button">
-                                                <Setter Property="BorderThickness" Value="2"/>
-                                                <Setter Property="Background" Value="gray"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Questions[2].NotYetAsked}" Value="False">
-                                                        <Setter Property="Background" Value="Transparent"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Questions[2].QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Text}">
-                                                        <Setter Property="BorderThickness" Value="1"/>
-                                                    </DataTrigger>
-
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Resources>
-                                        <Button.ToolTip>
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Question Type: "/>
-                                                    <TextBlock Text="{Binding Questions[2].QuestionType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Speciality Type: "/>
-                                                    <TextBlock Text="{Binding Questions[2].SpecialityType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Button.ToolTip>
-                                    </Button>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding Questions[3].Price}"
-                                            Command="{Binding RelativeSource={RelativeSource Mode=FindAncestor,AncestorType=Window},Path=DataContext.OpenQuestionCommand}"
-                                            CommandParameter="{Binding Questions[3]}"
-                                            Foreground="{Binding Questions[3].SpecialityType,Converter={StaticResource specialityColorConverter}}"
-                                            BorderBrush="{Binding Questions[3].QuestionType,Converter={StaticResource questionTypeBorderBrushConverter}}">
-                                        <Button.Resources>
-                                            <Style TargetType="Button">
-                                                <Setter Property="BorderThickness" Value="2"/>
-                                                <Setter Property="Background" Value="gray"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Questions[3].NotYetAsked}" Value="False">
-                                                        <Setter Property="Background" Value="Transparent"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Questions[3].QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Text}">
-                                                        <Setter Property="BorderThickness" Value="1"/>
-                                                    </DataTrigger>
-
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Resources>
-                                        <Button.ToolTip>
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Question Type: "/>
-                                                    <TextBlock Text="{Binding Questions[3].QuestionType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Speciality Type: "/>
-                                                    <TextBlock Text="{Binding Questions[3].SpecialityType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Button.ToolTip>
-                                    </Button>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTemplateColumn>
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Button Content="{Binding Questions[4].Price}"
-                                            Command="{Binding RelativeSource={RelativeSource Mode=FindAncestor,AncestorType=Window},Path=DataContext.OpenQuestionCommand}"
-                                            CommandParameter="{Binding Questions[4]}"
-                                            Foreground="{Binding Questions[4].SpecialityType,Converter={StaticResource specialityColorConverter}}"
-                                            BorderBrush="{Binding Questions[4].QuestionType,Converter={StaticResource questionTypeBorderBrushConverter}}"
-                                            >
-                                        <Button.Resources>
-                                            <Style TargetType="Button">
-                                                <Setter Property="BorderThickness" Value="2"/>
-                                                <Setter Property="Background" Value="gray"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding Questions[4].NotYetAsked}" Value="False">
-                                                        <Setter Property="Background" Value="Transparent"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Questions[4].QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Text}">
-                                                        <Setter Property="BorderThickness" Value="1"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Resources>
-                                        <Button.ToolTip>
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Question Type: "/>
-                                                    <TextBlock Text="{Binding Questions[4].QuestionType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Label Content="Speciality Type: "/>
-                                                    <TextBlock Text="{Binding Questions[4].SpecialityType}" VerticalAlignment="Center" FontWeight="Bold"/>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Button.ToolTip>
-                                    </Button>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
-            </Viewbox>
+            <!-- Round board: question type and special by icon, legend below; enabled on the round boards only. -->
+            <cockpit:RoundBoard Margin="4"
+                                Visibility="{Binding QuestionsArePrepared,Converter={StaticResource BoolToVisibilityConverter}}">
+                <cockpit:RoundBoard.Style>
+                    <Style TargetType="cockpit:RoundBoard">
+                        <Setter Property="IsEnabled" Value="False"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FirstRound}}" Value="True">
+                                <Setter Property="IsEnabled" Value="True"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.SecondRound}}" Value="True">
+                                <Setter Property="IsEnabled" Value="True"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.ThirdRound}}" Value="True">
+                                <Setter Property="IsEnabled" Value="True"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </cockpit:RoundBoard.Style>
+            </cockpit:RoundBoard>
             <Grid x:Name="CurrentQuestionControl" Grid.Column="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="auto"/>
