@@ -11,6 +11,7 @@ namespace SvoyaIgra.Game.Metadata
             Name = name;
             ColorCode = colorCode;
             _score = score;
+            _isPlaying = score > 0;
             _isLocked = isLocked;
             if (isLocked) _resultText = "recorded";
         }
@@ -23,11 +24,17 @@ namespace SvoyaIgra.Game.Metadata
         public int Score
         {
             get => _score;
-            set { if (_score == value) return; _score = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsPlaying)); }
+            set { if (_score == value) return; _score = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsBetValid)); }
         }
 
-        /// <summary>Only a player with points plays the final.</summary>
-        public bool IsPlaying => Score > 0;
+        bool _isPlaying;
+        /// <summary>Only a player with points plays the final: decided when the table is built (or a correction changes it
+        /// before the bet), so a player who bets everything and loses still shows the result, not "does not play".</summary>
+        public bool IsPlaying
+        {
+            get => _isPlaying;
+            set { if (_isPlaying == value) return; _isPlaying = value; OnPropertyChanged(); }
+        }
 
         int _bet;
         public int Bet

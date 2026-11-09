@@ -15,6 +15,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Extensions.DependencyInjection;
 using SvoyaIgra.Btn.WSTestServer;
@@ -230,6 +231,23 @@ public static class Program
                 vm.NextPhaseCommand.Execute(null);
                 await Step(1500);
                 Check(vm.GamePhase == (int)GamePhaseEnum.Results, "Next from the final goes to Results again");
+
+                // The "Final round" radio from anywhere (also after a reload): the final question, not whatever was current.
+                vm.CurrentQuestion = vm.CurrentRoundQuestions[0].Questions[0];
+                vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRound);
+                await Step(1500);
+                Check(vm.IsFinalQuestionOpen && vm.CurrentQuestion == vm.FinalQuestion, "the Final round radio opens the final question");
+                vm.NextPhaseCommand.Execute(null);
+                await Step(1500);
+                // Without a final question the radio lands on Results, not on an empty question.
+                vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRoundIntro);
+                await Step(800);
+                var realFinal = vm.FinalQuestion;
+                vm.FinalQuestion = new Question();
+                vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRound);
+                await Step(1000);
+                Check(vm.GamePhase == (int)GamePhaseEnum.Results && !Views().Contains("TextQuestion"), $"the Final round radio without a final question goes to Results (got {(GamePhaseEnum)vm.GamePhase})");
+                vm.FinalQuestion = realFinal;
             }
             if (phase == GamePhaseEnum.FinalRoundIntro)
             {
@@ -422,11 +440,17 @@ public static class Program
 
         var yellow = Row(PlayerIndexEnum.Yellow);
         var yellowBefore = vm.Players[(int)PlayerIndexEnum.Yellow].Score;
-        yellow.Bet = 100;
+        yellow.Bet = yellowBefore; // all in
         vm.FinalBetWrongCommand.Execute(yellow);
         await Step(300);
         _scoreChanges++;
-        Check(vm.Players[(int)PlayerIndexEnum.Yellow].Score == yellowBefore - 100 && yellow.IsLocked, "✗ takes the bet and locks the row");
+        Check(vm.Players[(int)PlayerIndexEnum.Yellow].Score == 0 && yellow.IsLocked, "✗ takes the bet and locks the row");
+        Check(yellow.IsPlaying && yellow.ResultText.EndsWith("→ 0"), $"all in and wrong: the row shows the result, not 'does not play' ('{yellow.ResultText}', playing {yellow.IsPlaying})");
+
+        // A correction during the final shows in the bets table at once.
+        Correct(vm, (int)PlayerIndexEnum.Red, 300);
+        await Step(300);
+        Check(red.Score == 300 && red.IsPlaying, $"a correction in the final updates the bets row (score {red.Score}, playing {red.IsPlaying})");
 
         var blue = Row(PlayerIndexEnum.Blue);
         if (blue.IsPlaying)
@@ -465,6 +489,12 @@ public static class Program
         vm.ApplyCorrectionCommand.Execute("+");
         await Step(300);
         Check(vm.Players[green].Score == before + prices[1], $"+ adds the amount to Green ({vm.Players[green].Score})");
+        // Focus stays on +: Enter or Space must not apply the correction again.
+        var plus = FindButton("ScoreCorrectionPanel", "+");
+        Check(plus != null, "the correction overlay has a + button");
+        if (plus != null) { PressKey(Key.Enter, plus); PressKey(Key.Space, plus); }
+        await Step(300);
+        Check(vm.Players[green].Score == before + prices[1], $"Enter / Space over the correction do not repeat it ({vm.Players[green].Score})");
         vm.ApplyCorrectionCommand.Execute("-");
         await Step(300);
         Check(vm.Players[green].Score == before, $"− takes it back ({vm.Players[green].Score})");
@@ -680,6 +710,34 @@ public static class Program
         await Step(1500);
         Check(vm.GamePhase != (int)GamePhaseEnum.Question, $"{name}: closes back to the round");
         Check(!vm.IsQuestionTimerRunning, $"{name}: closing stops the timer");
+    }
+
+    /// <summary>A visible button with the given text inside a view.</summary>
+    private static Button? FindButton(string view, string content)
+    {
+        Button? found = null;
+        foreach (Window w in Application.Current.Windows) Walk(w, false);
+        return found;
+
+        void Walk(DependencyObject d, bool inView)
+        {
+            if (found != null || d is FrameworkElement { IsVisible: false }) return;
+            inView |= d.GetType().Name == view;
+            if (inView && d is Button { Content: string c } b && c == content) { found = b; return; }
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i), inView);
+        }
+    }
+
+    /// <summary>A key press on an element (as if it had the focus): the window's preview first, then the key itself if not handled.</summary>
+    private static void PressKey(Key key, UIElement target)
+    {
+        var window = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow");
+        var source = PresentationSource.FromVisual(window)!;
+        var preview = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        target.RaiseEvent(preview);
+        if (preview.Handled) return;
+        target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+        target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyUpEvent });
     }
 
     private static readonly string[] TypeBlocks = ["Text", "Picture", "Picture series", "Music", "Video", "Final round music"];

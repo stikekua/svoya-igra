@@ -396,6 +396,12 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(Players));
             RecordScoreChange(CorrectionPlayerIndex, delta, null, " correction");
             OnPropertyChanged(nameof(CorrectionPreview));
+            // In the final: rows not scored yet follow the corrected score (who plays, the highest bet).
+            foreach (var row in FinalBets.Where(r => !r.IsLocked))
+            {
+                row.Score = Players[row.PlayerIndex].Score;
+                row.IsPlaying = row.Score > 0;
+            }
         }
 
         #endregion
@@ -1466,6 +1472,13 @@ namespace SvoyaIgra.Game.ViewModels
                         break;
 
                     case (int)GamePhaseEnum.FinalRound:
+                        // Also reached by its radio (e.g. after a reload): no empty final, and always the final question.
+                        if (!HasFinalQuestion)
+                        {
+                            GamePhase = (int)GamePhaseEnum.Results;
+                            break;
+                        }
+                        CurrentQuestion = FinalQuestion;
                         IsTextAnswerShown = false;
                         BuildFinalBets();
                         AutoCloseuestionOnPositiveAnswer = false;

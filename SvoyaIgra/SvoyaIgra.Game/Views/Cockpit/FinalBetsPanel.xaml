@@ -60,10 +60,15 @@
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Text" Value="{Binding ResultText}"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsPlaying}" Value="False">
+                                            <!-- A scored row shows its result even when the player has nothing left. -->
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsPlaying}" Value="False"/>
+                                                    <Condition Binding="{Binding IsLocked}" Value="False"/>
+                                                </MultiDataTrigger.Conditions>
                                                 <Setter Property="Text" Value="does not play"/>
                                                 <Setter Property="Foreground" Value="#888"/>
-                                            </DataTrigger>
+                                            </MultiDataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>

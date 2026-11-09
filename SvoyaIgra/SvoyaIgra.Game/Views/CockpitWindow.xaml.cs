@@ -40,9 +40,12 @@ namespace SvoyaIgra.Game
                 return;
             }
 
-            if (vm.IsScoreCorrectionShown && e.Key == Key.Escape)
+            if (vm.IsScoreCorrectionShown)
             {
-                vm.HideScoreCorrectionCommand.Execute(null);
+                if (e.Key == Key.Escape) vm.HideScoreCorrectionCommand.Execute(null);
+                // Focus stays on + or − after a click: Space (the Ready habit) or Enter must not record it again.
+                else if (e.Key is Key.Space or Key.Enter && e.OriginalSource is not TextBoxBase) { }
+                else return;
                 e.Handled = true;
                 return;
             }
