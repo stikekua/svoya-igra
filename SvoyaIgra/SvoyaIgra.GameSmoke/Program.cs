@@ -177,20 +177,71 @@ public static class Program
 
         foreach (var (phase, view, introVideo) in phases)
         {
-            if (phase == GamePhaseEnum.FinalRound && (setup.FinalQuestions?.Count ?? 0) == 0)
+            if (phase == GamePhaseEnum.FinalRound && !vm.HasFinalQuestion)
             {
                 Log("final round skipped: the database has no final questions for this language");
                 continue;
             }
+            if (phase == GamePhaseEnum.PreGame) continue;
             if (phase == GamePhaseEnum.GameIntro)
             {
                 vm.StartGameCommand.Execute(null);
                 Check(vm.GamePhase == (int)GamePhaseEnum.GameIntro && vm.IsGameStarted, "Start game goes to Game Intro");
             }
-            else vm.ChangeGamePhaseCommand.Execute(phase);
+            else
+            {
+                Check(vm.NextPhase == phase && vm.NextPhaseLabel.Contains(PhaseNames[phase]),
+                    $"Next leads to {phase} (got {vm.NextPhase}, '{vm.NextPhaseLabel}')");
+                vm.NextPhaseCommand.Execute(null);
+            }
             await Step(3000);
             Log($"phase {phase}: {Views()}");
             Check(Views().Contains(view), $"{phase} shows {view}");
+            Check(CheckedPhaseRadio() == PhaseNames[phase], $"{phase}: its phase radio is checked (got '{CheckedPhaseRadio()}')");
+            if (phase == GamePhaseEnum.GameIntro)
+                Check(vm.BackPhase == null && !vm.BackPhaseCommand.CanExecute(null), "no Back from Game Intro");
+            if (phase == GamePhaseEnum.FirstRoundIntro)
+            {
+                Check(vm.BackPhaseLabel.Contains(PhaseNames[GamePhaseEnum.TopicsPreview]), $"Back label names Topics preview (got '{vm.BackPhaseLabel}')");
+                vm.BackPhaseCommand.Execute(null);
+                await Step(800);
+                Check(vm.GamePhase == (int)GamePhaseEnum.TopicsPreview, "Back returns to Topics preview");
+                vm.NextPhaseCommand.Execute(null);
+                await Step(1500);
+                Check(vm.GamePhase == (int)GamePhaseEnum.FirstRoundIntro, "Next goes forward again");
+            }
+            if (phase == GamePhaseEnum.FinalRound)
+            {
+                Check(vm.IsFinalQuestionOpen && vm.NextPhase == GamePhaseEnum.Results && vm.BackPhase == GamePhaseEnum.FinalRoundIntro,
+                    $"in the final Next goes to Results and Back to its intro (got {vm.NextPhase} / {vm.BackPhase})");
+                _questionsPlayed++; // Next from the final records its close
+            }
+            if (phase == GamePhaseEnum.Results && vm.HasFinalQuestion)
+            {
+                // Back into the final and Next again: the final is still closed only once.
+                Check(vm.BackPhase == GamePhaseEnum.FinalRound, $"Back from Results leads to the final (got {vm.BackPhase})");
+                vm.BackPhaseCommand.Execute(null);
+                await Step(1500);
+                Check(vm.IsFinalQuestionOpen, "Back from Results opens the final again");
+                vm.NextPhaseCommand.Execute(null);
+                await Step(1500);
+                Check(vm.GamePhase == (int)GamePhaseEnum.Results, "Next from the final goes to Results again");
+            }
+            if (phase == GamePhaseEnum.FinalRoundIntro)
+            {
+                // Without a final question (taken away for a moment if the database has one).
+                var final = vm.FinalQuestion;
+                vm.FinalQuestion = new Question();
+                Check(vm.NextPhase == GamePhaseEnum.Results, $"without a final question Next skips to Results (got {vm.NextPhase})");
+                vm.NextPhaseCommand.Execute(null);
+                await Step(1500);
+                Check(vm.GamePhase == (int)GamePhaseEnum.Results && !Views().Contains("TextQuestion"), "no empty final question on the play screen");
+                vm.FinalQuestion = final;
+                vm.BackPhaseCommand.Execute(null); // with a final question back: into the final, Back once more
+                await Step(800);
+                if (vm.IsFinalQuestionOpen) { vm.BackPhaseCommand.Execute(null); await Step(800); }
+                Check(vm.GamePhase == (int)GamePhaseEnum.FinalRoundIntro, "Back returns to Final round Intro");
+            }
             if (introVideo != null) CheckMedia(vm.VideoMediaElement, introVideo, $"{phase} intro video");
             if (phase == GamePhaseEnum.TopicsPreview)
             {
@@ -365,6 +416,7 @@ public static class Program
         Check(!Views().Contains("TopicsPreview"), $"{name}: topics preview hidden");
         Check(!vm.CanStartButtonTest && !vm.StartButtonTestCommand.CanExecute(null), $"{name}: no button test during a question");
         Check(!vm.ShowSetupCommand.CanExecute(null), $"{name}: no Setup overlay during a question");
+        Check(!vm.NextPhaseCommand.CanExecute(null) && !vm.BackPhaseCommand.CanExecute(null), $"{name}: no Back / Next while a round question is open");
         Check(vm.SelectedPlayerIndex == -1 && vm.AnswerQueue.Count == 0, $"{name}: starts with nobody selected and an empty queue");
 
         if (q.IsSpecial)
@@ -421,6 +473,36 @@ public static class Program
         vm.CloseQuestionCommand.Execute(null);
         await Step(1500);
         Check(vm.GamePhase != (int)GamePhaseEnum.Question, $"{name}: closes back to the round");
+    }
+
+    private static readonly Dictionary<GamePhaseEnum, string> PhaseNames = new()
+    {
+        [GamePhaseEnum.GameIntro] = "Game Intro",
+        [GamePhaseEnum.TopicsPreview] = "Topics preview",
+        [GamePhaseEnum.FirstRoundIntro] = "1st round Intro",
+        [GamePhaseEnum.FirstRound] = "1st round",
+        [GamePhaseEnum.SecondRoundIntro] = "2nd round Intro",
+        [GamePhaseEnum.SecondRound] = "2nd round",
+        [GamePhaseEnum.ThirdRoundIntro] = "3rd round Intro",
+        [GamePhaseEnum.ThirdRound] = "3rd round",
+        [GamePhaseEnum.FinalRoundIntro] = "Final round Intro",
+        [GamePhaseEnum.FinalRound] = "Final round",
+        [GamePhaseEnum.Results] = "Results",
+    };
+
+    /// <summary>Content of the checked phase radio button in the cockpit, or null.</summary>
+    private static string? CheckedPhaseRadio()
+    {
+        var window = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow");
+        return Find(window);
+
+        static string? Find(DependencyObject d)
+        {
+            if (d is RadioButton { IsChecked: true, Content: string text } && PhaseNames.ContainsValue(text)) return text;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+                if (Find(VisualTreeHelper.GetChild(d, i)) is { } hit) return hit;
+            return null;
+        }
     }
 
     private static string Views()

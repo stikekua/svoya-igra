@@ -122,7 +122,13 @@
         <GroupBox Grid.Row="1"  x:Name="GamePhases"
                   Header="Game Phases" 
                   VerticalAlignment="Center" >
-            <StackPanel Orientation="Horizontal" IsEnabled="{Binding PlayScreenRunning}">
+            <DockPanel IsEnabled="{Binding PlayScreenRunning}">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10 0 0 0">
+                    <Button Content="{Binding BackPhaseLabel}" Command="{Binding BackPhaseCommand}" Padding="10 2"/>
+                    <Button Content="{Binding NextPhaseLabel}" Command="{Binding NextPhaseCommand}" Padding="10 2" Margin="6 0 0 0"
+                            Background="#2563EB" Foreground="White" FontWeight="SemiBold"/>
+                </StackPanel>
+            <StackPanel Orientation="Horizontal">
                 <StackPanel.Resources>
                     <Style TargetType="RadioButton">
                         <Setter Property="Margin" Value="13,0,0,0"/>
@@ -132,56 +138,68 @@
                              Content="PreGame" 
                              Command="{Binding ChangeGamePhaseCommand}"
                              CommandParameter="{x:Static enums:GamePhaseEnum.PreGame}"
-                             IsChecked="True"/>
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.PreGame}}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="Game Intro" 
                              Command="{Binding ChangeGamePhaseCommand}"
-                             CommandParameter="{x:Static enums:GamePhaseEnum.GameIntro}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.GameIntro}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.GameIntro}}"/>
                 <RadioButton GroupName="GamePhase"
                              Content="Topics preview"
                              Command="{Binding ChangeGamePhaseCommand}"
-                             CommandParameter="{x:Static enums:GamePhaseEnum.TopicsPreview}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.TopicsPreview}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.TopicsPreview}}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="1st round Intro" 
                              Command="{Binding ChangeGamePhaseCommand}" 
-                             CommandParameter="{x:Static enums:GamePhaseEnum.FirstRoundIntro}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.FirstRoundIntro}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FirstRoundIntro}}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="1st round" 
                              Command="{Binding ChangeGamePhaseCommand}" 
-                             CommandParameter="{x:Static enums:GamePhaseEnum.FirstRound}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.FirstRound}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FirstRound}}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="2nd round Intro" 
                              Command="{Binding ChangeGamePhaseCommand}"
-                             CommandParameter="{x:Static enums:GamePhaseEnum.SecondRoundIntro}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.SecondRoundIntro}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.SecondRoundIntro}}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="2nd round" 
                              Command="{Binding ChangeGamePhaseCommand}"
-                             CommandParameter="{x:Static enums:GamePhaseEnum.SecondRound}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.SecondRound}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.SecondRound}}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="3rd round Intro" 
                              Command="{Binding ChangeGamePhaseCommand}"
-                             CommandParameter="{x:Static enums:GamePhaseEnum.ThirdRoundIntro}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.ThirdRoundIntro}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.ThirdRoundIntro}}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="3rd round" 
                              Command="{Binding ChangeGamePhaseCommand}" 
-                             CommandParameter="{x:Static enums:GamePhaseEnum.ThirdRound}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.ThirdRound}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.ThirdRound}}"/>
                 <RadioButton GroupName="GamePhase" 
                              Content="Final round Intro" 
                              Command="{Binding ChangeGamePhaseCommand}"
-                             CommandParameter="{x:Static enums:GamePhaseEnum.FinalRoundIntro}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.FinalRoundIntro}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FinalRoundIntro}}"/>
                 <RadioButton GroupName="GamePhase" x:Name="FinalRoundRadioButton"
                              Content="Final round" 
                              Command="{Binding ChangeGamePhaseCommand}"
-                             CommandParameter="{x:Static enums:GamePhaseEnum.FinalRound}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.FinalRound}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FinalRound}}"/>
                 <RadioButton GroupName="GamePhase"
                              Content="Results"
                              Command="{Binding ChangeGamePhaseCommand}"
-                             CommandParameter="{x:Static enums:GamePhaseEnum.Results}"/>
+                             CommandParameter="{x:Static enums:GamePhaseEnum.Results}"
+                             IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Results}}"/>
                 <Button Content="{Binding HistoryButtonText}"
                         Command="{Binding ToggleHistoryCommand}"
                         Margin="20 2 0 0" HorizontalAlignment="Left" Padding="10 0"
                         Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Results}}"/>
             </StackPanel>
+            </DockPanel>
         </GroupBox>
         <Grid Grid.Row="2" x:Name="PlayerControl">
             <Grid.ColumnDefinitions>

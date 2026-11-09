@@ -254,6 +254,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsQuestion));
                     OnPropertyChanged(nameof(IsQuestionPanelShown));
                     OnPropertyChanged(nameof(CanStartButtonTest));
+                    NotifyPhaseNavigation();
                     if (value != (int)GamePhaseEnum.PreGame && !_isGameStarted)
                     {
                         _isGameStarted = true;
@@ -290,6 +291,97 @@ namespace SvoyaIgra.Game.ViewModels
                 }
             }
         }
+        #endregion
+
+        #region Phase navigation
+
+        /// <summary>Order of Back / Next. PreGame is not in it: after Start the setup is the Setup overlay.</summary>
+        public static IReadOnlyList<GamePhaseEnum> PhaseOrder { get; } =
+        [
+            GamePhaseEnum.GameIntro, GamePhaseEnum.TopicsPreview,
+            GamePhaseEnum.FirstRoundIntro, GamePhaseEnum.FirstRound,
+            GamePhaseEnum.SecondRoundIntro, GamePhaseEnum.SecondRound,
+            GamePhaseEnum.ThirdRoundIntro, GamePhaseEnum.ThirdRound,
+            GamePhaseEnum.FinalRoundIntro, GamePhaseEnum.FinalRound, GamePhaseEnum.Results,
+        ];
+
+        /// <summary>Phase names as on the cockpit's phase radio buttons.</summary>
+        public static string PhaseName(GamePhaseEnum phase) => phase switch
+        {
+            GamePhaseEnum.PreGame => "PreGame",
+            GamePhaseEnum.GameIntro => "Game Intro",
+            GamePhaseEnum.TopicsPreview => "Topics preview",
+            GamePhaseEnum.FirstRoundIntro => "1st round Intro",
+            GamePhaseEnum.FirstRound => "1st round",
+            GamePhaseEnum.SecondRoundIntro => "2nd round Intro",
+            GamePhaseEnum.SecondRound => "2nd round",
+            GamePhaseEnum.ThirdRoundIntro => "3rd round Intro",
+            GamePhaseEnum.ThirdRound => "3rd round",
+            GamePhaseEnum.FinalRoundIntro => "Final round Intro",
+            GamePhaseEnum.FinalRound => "Final round",
+            GamePhaseEnum.Results => "Results",
+            _ => phase.ToString(),
+        };
+
+        public bool HasFinalQuestion => !string.IsNullOrWhiteSpace(FinalQuestion?.QuestionText);
+
+        /// <summary>The final is the Question phase with the final question (FinalRound switches to Question at once).</summary>
+        public bool IsFinalQuestionOpen => IsQuestion && _resultsRound == GameResultsFile.FinalRound;
+
+        /// <summary>The phase whose radio button is checked: a round question keeps its round checked, the final its own.</summary>
+        public int CheckedPhase =>
+            IsFinalQuestionOpen ? (int)GamePhaseEnum.FinalRound
+            : IsQuestion ? ActualRoundGamePhase
+            : GamePhase;
+
+        public GamePhaseEnum? NextPhase => StepPhase(+1);
+        public GamePhaseEnum? BackPhase => StepPhase(-1);
+        public string NextPhaseLabel => NextPhase is { } p ? $"Next: {PhaseName(p)} ▶" : "Next ▶";
+        public string BackPhaseLabel => BackPhase is { } p ? $"◀ Back: {PhaseName(p)}" : "◀ Back";
+
+        public RelayCommand NextPhaseCommand { get; set; }
+        public RelayCommand BackPhaseCommand { get; set; }
+
+        private GamePhaseEnum? StepPhase(int direction)
+        {
+            if (IsFinalQuestionOpen) return direction > 0 ? GamePhaseEnum.Results : GamePhaseEnum.FinalRoundIntro;
+            if (IsQuestion) return null; // close the round question first
+            var order = (IList<GamePhaseEnum>)PhaseOrder;
+            var i = order.IndexOf((GamePhaseEnum)GamePhase);
+            if (i < 0) return null;
+            for (i += direction; i >= 0 && i < order.Count; i += direction)
+            {
+                if (order[i] == GamePhaseEnum.FinalRound && !HasFinalQuestion) continue; // no empty final on the play screen
+                return order[i];
+            }
+            return null;
+        }
+
+        private void NotifyPhaseNavigation()
+        {
+            OnPropertyChanged(nameof(IsFinalQuestionOpen));
+            OnPropertyChanged(nameof(CheckedPhase));
+            OnPropertyChanged(nameof(NextPhase));
+            OnPropertyChanged(nameof(BackPhase));
+            OnPropertyChanged(nameof(NextPhaseLabel));
+            OnPropertyChanged(nameof(BackPhaseLabel));
+        }
+
+        private void NextPhaseMethod(object obj)
+        {
+            if (NextPhase is not { } next) return;
+            // The final has no Close question: Next records its close, once per game file.
+            if (IsFinalQuestionOpen && _results.Current?.Events.Any(e =>
+                    e.Kind == ResultsEventKind.QuestionClosed && e.Round == GameResultsFile.FinalRound) != true)
+                _results.RecordQuestionClosed(GameResultsFile.FinalRound, ResultsQuestionOf(CurrentQuestion), Players);
+            ChangeGamePhaseMethod(next);
+        }
+
+        private void BackPhaseMethod(object obj)
+        {
+            if (BackPhase is { } back) ChangeGamePhaseMethod(back);
+        }
+
         #endregion
 
         #region Questions
@@ -363,6 +455,8 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     _finalQuestion = value;
                     OnPropertyChanged(nameof(FinalQuestion));
+                    OnPropertyChanged(nameof(HasFinalQuestion));
+                    NotifyPhaseNavigation();
                 }
             }
         }
@@ -811,6 +905,8 @@ namespace SvoyaIgra.Game.ViewModels
             OpenQuestionsSetupWindowCommand = new RelayCommand(OpenQuestionsSetupWindowMethod);
 
             ChangeGamePhaseCommand = new RelayCommand(ChangeGamePhaseMethod);
+            NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
+            BackPhaseCommand = new RelayCommand(BackPhaseMethod, _ => BackPhase != null);
             CloseSpecialIntroCommand = new RelayCommand(CloseSpecialIntroMethod);
             
             OpenQuestionCommand = new RelayCommand(OpenQuestionMethod);
