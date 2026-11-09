@@ -15,6 +15,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Extensions.DependencyInjection;
@@ -642,6 +643,26 @@ public static class Program
         };
         var blocks = CockpitHeaders().Intersect(TypeBlocks).ToList();
         Check(blocks.SequenceEqual([expectedBlock]), $"{name}: only the {expectedBlock} block shows (got {string.Join(", ", blocks)})");
+        var clipped = ClippedInCockpit();
+        Check(clipped.Count == 0, $"{name}: every button and text fits in the cockpit (cut: {string.Join(", ", clipped)})");
+        if (_questionsPlayed == 0)
+        {
+            Check(!Texts("CockpitWindow").Any(t => t.Contains("NotSpecial")), $"{name}: a regular question does not say NotSpecial");
+            vm.DismissQuestionPanelCommand.Execute(null); // the screenshots show the middle column, not the panel over it
+            // A smaller screen: the cockpit at 1280 x 800 must still fit.
+            var cockpit = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow");
+            var (width, height) = (cockpit.Width, cockpit.Height);
+            (cockpit.Width, cockpit.Height) = (1280, 800);
+            await Step(800);
+            clipped = ClippedInCockpit();
+            Check(clipped.Count == 0, $"{name}: at 1280 x 800 every button and text fits (cut: {string.Join(", ", clipped)})");
+            SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-cockpit-question-1280.png"));
+            (cockpit.Width, cockpit.Height) = (width, height);
+            await Step(800);
+            SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-cockpit-question.png"));
+            vm.ShowQuestionPanelCommand.Execute(null);
+            await Step(300);
+        }
 
         if (q.QuestionType == QuestionTypeEnum.Text)
         {
@@ -768,6 +789,46 @@ public static class Program
         }
     }
 
+    /// <summary>Visible buttons and texts of the cockpit that do not fit: cut by the middle column's right edge,
+    /// or phase radios cut by the row's edge or hidden under the Back / Next buttons.</summary>
+    private static List<string> ClippedInCockpit()
+    {
+        var window = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow");
+        var clipped = new List<string>();
+
+        var middle = (ScrollViewer)window.FindName("MiddleColumn");
+        foreach (var e in Visible(middle).Where(e => e is ButtonBase or TextBlock or Label))
+            if (BoundsIn(e, middle).Right > middle.ViewportWidth + 1) clipped.Add(Describe(e));
+
+        var phases = (FrameworkElement)window.FindName("GamePhases");
+        var row = Visible(phases).ToList();
+        var buttons = row.OfType<Button>().Select(b => BoundsIn(b, phases)).ToList();
+        foreach (var radio in row.OfType<RadioButton>())
+        {
+            var r = BoundsIn(radio, phases);
+            if (r.Right > phases.ActualWidth + 1 || r.Bottom > phases.ActualHeight + 1 || buttons.Any(b => b.IntersectsWith(r)))
+                clipped.Add(Describe(radio));
+        }
+        return clipped;
+
+        static Rect BoundsIn(FrameworkElement e, Visual ancestor) => e.TransformToAncestor(ancestor).TransformBounds(new Rect(e.RenderSize));
+
+        static string Describe(FrameworkElement e) => e switch
+        {
+            ContentControl { Content: string s } => $"'{s}'",
+            TextBlock t => $"'{t.Text}'",
+            _ => e.GetType().Name,
+        };
+
+        static IEnumerable<FrameworkElement> Visible(DependencyObject d)
+        {
+            if (d is FrameworkElement { IsVisible: false } or ScrollBar) yield break; // a scroll bar sits outside the viewport by design
+            if (d is FrameworkElement fe) yield return fe;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+                foreach (var c in Visible(VisualTreeHelper.GetChild(d, i))) yield return c;
+        }
+    }
+
     /// <summary>Whether a visible text box in the cockpit is bound to the given view model property.</summary>
     private static bool CockpitTextBoxBoundTo(string path)
     {
@@ -789,6 +850,8 @@ public static class Program
         var views = Views();
         var headers = CockpitHeaders();
         Check(views.Contains("GameLogPanel"), $"{phase}: the game log is visible");
+        var clipped = ClippedInCockpit();
+        Check(clipped.Count == 0, $"{phase}: every button and text fits in the cockpit (cut: {string.Join(", ", clipped)})");
         Check(!CockpitTextBoxBoundTo("ButtonsMessageText"), $"{phase}: no raw button message in the cockpit");
         if (phase is GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound)
         {
