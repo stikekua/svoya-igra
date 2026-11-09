@@ -152,3 +152,18 @@
 - [ ] **Step 3: Implement.** Status row: Playscreen, Buttons, then Score correction, Button test, Setup, Close app. Phase row from Task 1. Three columns (left 1fr, middle 1.25fr, right ~240): left players (selection mode, player toggles as today) + `RoundBoard`; middle `QueueLamps` (four 40 px lamps in player colours, current framed and glowing, grey "—" when empty; Ready (RCA) / Next / Reset under them), current question info, Standard control, the type block (new Text block with Show question / Show answer); right `GameLogPanel`. The "Button message" TextBox leaves the cockpit (raw messages stay in the Setup buttons log). Phase visibility via `IsRoundBoardPhase`, `IsDisplayOnlyPhase`, `IsFinalQuestionOpen`. The Speciality GroupBoxes become Visible only for their type (Collapsed otherwise), the final music block only with `IsFinalQuestionOpen`. Update `CLAUDE.md` cockpit bullets: Back / Next, Score correction, game log, final bets, text answer (A).
 - [ ] **Step 4: Run GameSmoke** → `PASSED`. Then by hand with `Btn.WSTestServer` + `Btn.ButtonClient`: a round with presses (lamps), a correction, the final bets.
 - [ ] **Step 5: Commit** `Cockpit: layout by phase, queue lamps, blocks by question type`.
+
+### Task 8: Question timer bars (added on the host's request)
+
+**Files:**
+- Create: `SvoyaIgra/SvoyaIgra.Game/Views/Questions/QuestionTimerBars.xaml` (+ `.xaml.cs`)
+- Modify: `GameViewModel.cs`, `Views/PlayScreenWindow.xaml`, `Views/Cockpit/SetupPanel.xaml`, `Views/CockpitWindow.xaml` (question panel header), `SvoyaIgra.GameSmoke/Program.cs`, `CLAUDE.md`
+
+**Interfaces:**
+- Produces: `int QuestionTimerSeconds` (default 30, clamped 5–300), `bool IsQuestionTimerRunning`, `double QuestionTimeFraction` (1 → 0), `int QuestionTimeLeft` (whole seconds, rounded up), `string QuestionTimerColor` (`#22C55E` > 50 %, `#F59E0B` > 20 %, else `#EF4444`).
+
+- [ ] **Step 1: Smoke checks.** PreGame: `QuestionTimerSeconds == 30`, `Texts("SetupPanel")` has "6. Timer". First question: set 2 s; once the question shows, `IsQuestionTimerRunning`, `QuestionTimerBars` visible, the fraction falls; then it stops by itself and the log has "Time is up"; set back to 30. Every round question: running once shown, stopped after close. The final: not running. Screenshot `svoyaigra-smoke-timer.png`.
+- [ ] **Step 2: Build / run** → FAIL.
+- [ ] **Step 3: Implement.** Start in the intro timer's tick (after `HideQuestionIntro`) and in `CloseSpecialIntroMethod` (round question only); stop in `CloseQuestionMethod` and when the phase leaves Question. `DispatcherTimer` at 100 ms with a `Stopwatch`. Bars: four rectangles at the play screen edges, `ScaleTransform` from the centre bound to the fraction.
+- [ ] **Step 4: Run GameSmoke** → `PASSED`.
+- [ ] **Step 5: Commit** `Play screen: question timer bars`.

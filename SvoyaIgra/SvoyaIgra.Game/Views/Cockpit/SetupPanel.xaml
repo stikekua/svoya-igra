@@ -192,7 +192,16 @@
                 </StackPanel>
             </Border>
 
-            <!-- 6. Start game: needs questions; not in the Setup overlay -->
+            <!-- 6. Timer: how long the players have once a question shows (bars on the play screen edges) -->
+            <Border Style="{StaticResource Step}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="6. Timer" Style="{StaticResource StepTitle}"/>
+                    <TextBox Text="{Binding QuestionTimerSeconds, UpdateSourceTrigger=LostFocus}" Width="70" FontSize="18" Padding="6 4"/>
+                    <TextBlock Text="seconds per question (5–300); bars on the play screen edges" Style="{StaticResource StepStatus}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 7. Start game: needs questions; not in the Setup overlay -->
             <Border>
                 <Border.Style>
                     <Style TargetType="Border" BasedOn="{StaticResource Step}">
@@ -204,7 +213,7 @@
                     </Style>
                 </Border.Style>
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="6. Start" Style="{StaticResource StepTitle}"/>
+                    <TextBlock Text="7. Start" Style="{StaticResource StepTitle}"/>
                     <Button Content="Start game" Command="{Binding StartGameCommand}"
                             FontSize="20" FontWeight="Bold" Padding="24 10" Background="#FF9FE0A0"/>
                     <TextBlock Text="Load questions first (step 1)">

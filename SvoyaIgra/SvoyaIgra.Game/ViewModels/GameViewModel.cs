@@ -264,7 +264,7 @@ namespace SvoyaIgra.Game.ViewModels
                         OnPropertyChanged(nameof(IsGameStarted));
                     }
                     if (IsQuestion) IsSetupOverlayShown = false;
-                    else HideQuestionIntro();
+                    else { HideQuestionIntro(); StopQuestionTimer(); }
 
                     GamePhaseUpdate();
                 }
@@ -488,6 +488,88 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(ShowMusicBlock));
             OnPropertyChanged(nameof(ShowVideoBlock));
             OnPropertyChanged(nameof(IsTextQuestionOpen));
+        }
+
+        #endregion
+
+        #region Question timer
+
+        int _questionTimerSeconds = 30;
+        /// <summary>How long the players have once a question shows; set in the setup (5–300 s).</summary>
+        public int QuestionTimerSeconds
+        {
+            get => _questionTimerSeconds;
+            set
+            {
+                var clamped = Math.Clamp(value, 5, 300);
+                if (_questionTimerSeconds == clamped) return;
+                _questionTimerSeconds = clamped;
+                OnPropertyChanged(nameof(QuestionTimerSeconds));
+            }
+        }
+
+        bool _isQuestionTimerRunning;
+        public bool IsQuestionTimerRunning
+        {
+            get => _isQuestionTimerRunning;
+            private set
+            {
+                if (_isQuestionTimerRunning == value) return;
+                _isQuestionTimerRunning = value;
+                OnPropertyChanged(nameof(IsQuestionTimerRunning));
+            }
+        }
+
+        double _questionTimeFraction = 1;
+        /// <summary>Time left as a share of the whole: 1 when the question shows, 0 when time is up.</summary>
+        public double QuestionTimeFraction
+        {
+            get => _questionTimeFraction;
+            private set
+            {
+                _questionTimeFraction = value;
+                OnPropertyChanged(nameof(QuestionTimeFraction));
+                OnPropertyChanged(nameof(QuestionTimeLeft));
+                OnPropertyChanged(nameof(QuestionTimerColor));
+            }
+        }
+
+        public int QuestionTimeLeft => (int)Math.Ceiling(QuestionTimeFraction * _runningTimerSeconds);
+
+        public string QuestionTimerColor =>
+            QuestionTimeFraction > 0.5 ? "#22C55E" : QuestionTimeFraction > 0.2 ? "#F59E0B" : "#EF4444";
+
+        DispatcherTimer _questionTimer;
+        readonly System.Diagnostics.Stopwatch _questionTimerClock = new();
+        int _runningTimerSeconds = 30;
+
+        /// <summary>Starts when the question itself shows: after its topic and price, or after a Cat / Auction intro. Not in the final.</summary>
+        private void StartQuestionTimer()
+        {
+            StopQuestionTimer();
+            if (!IsQuestion || IsFinalQuestionOpen) return;
+            _runningTimerSeconds = QuestionTimerSeconds;
+            QuestionTimeFraction = 1;
+            _questionTimerClock.Restart();
+            _questionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            _questionTimer.Tick += (_, _) =>
+            {
+                var left = 1 - _questionTimerClock.Elapsed.TotalSeconds / _runningTimerSeconds;
+                if (left > 0) { QuestionTimeFraction = left; return; }
+                StopQuestionTimer();
+                QuestionTimeFraction = 0;
+                Log($"Time is up: {CurrentQuestion?.TopicName} {CurrentQuestion?.Price}");
+            };
+            _questionTimer.Start();
+            IsQuestionTimerRunning = true;
+        }
+
+        private void StopQuestionTimer()
+        {
+            _questionTimer?.Stop();
+            _questionTimer = null;
+            _questionTimerClock.Stop();
+            IsQuestionTimerRunning = false;
         }
 
         #endregion
@@ -895,7 +977,7 @@ namespace SvoyaIgra.Game.ViewModels
             _questionIntroTimer?.Stop();
             IsQuestionIntroShown = true;
             _questionIntroTimer = new DispatcherTimer { Interval = QuestionIntroDuration };
-            _questionIntroTimer.Tick += (_, _) => HideQuestionIntro();
+            _questionIntroTimer.Tick += (_, _) => { HideQuestionIntro(); StartQuestionTimer(); };
             _questionIntroTimer.Start();
         }
 
@@ -1903,6 +1985,7 @@ namespace SvoyaIgra.Game.ViewModels
             try
             {
                 IsTextAnswerShown = false;
+                StopQuestionTimer();
                 if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
                 {
                     _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players);
@@ -1970,6 +2053,7 @@ namespace SvoyaIgra.Game.ViewModels
                     CurrentQuestion.SpecialIntroWasNotPlayed = false;
                     OnPropertyChanged(nameof(CurrentQuestion));
                     OnPropertyChanged(nameof(CurrentRoundQuestions));
+                    StartQuestionTimer(); // the Cat / Auction question shows now
                 }
             }
             catch (Exception e)

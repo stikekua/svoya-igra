@@ -35,6 +35,8 @@
             <gf:Results                     Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Results}}"/>
             <gf:TopicsPreview               Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.TopicsPreview}}"/>
         </DockPanel>
+        <!-- Question timer: bars on the four edges, shrinking to the middle -->
+        <questions:QuestionTimerBars Visibility="{Binding IsQuestionTimerRunning, Converter={StaticResource visibilityConverter}}"/>
         <!-- Button test over whatever phase is on screen -->
         <gf:ButtonTestScreen Visibility="{Binding IsButtonTestRunning, Converter={StaticResource visibilityConverter}}"/>
     </Grid>
