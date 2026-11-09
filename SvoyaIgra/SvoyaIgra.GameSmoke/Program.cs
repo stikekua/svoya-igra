@@ -242,6 +242,16 @@ public static class Program
                 await Step(800);
                 if (vm.IsFinalQuestionOpen) { vm.BackPhaseCommand.Execute(null); await Step(800); }
                 Check(vm.GamePhase == (int)GamePhaseEnum.FinalRoundIntro, "Back returns to Final round Intro");
+
+                // The bets need a final question (in memory if the database has none) and players with points.
+                if (!vm.HasFinalQuestion)
+                {
+                    vm.FinalQuestion = new Question("Smoke", "Final text", "Final answer", 0); // during its intro it becomes the current question
+                }
+                Check(vm.NextPhase == GamePhaseEnum.FinalRound, $"with a final question Next goes to the final (got {vm.NextPhase})");
+                Correct(vm, (int)PlayerIndexEnum.Green, 1000);
+                Correct(vm, (int)PlayerIndexEnum.Yellow, 500);
+                if (vm.Players[(int)PlayerIndexEnum.Red].Score > 0) Correct(vm, (int)PlayerIndexEnum.Red, -vm.Players[(int)PlayerIndexEnum.Red].Score);
             }
             if (introVideo != null) CheckMedia(vm.VideoMediaElement, introVideo, $"{phase} intro video");
             if (phase == GamePhaseEnum.TopicsPreview)
@@ -263,6 +273,7 @@ public static class Program
                     .GetProperty("FinalMusicPlayer", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(vm);
                 Check(player != null && File.Exists(player.SoundLocation), "final music file found");
                 vm.StopMediaInQustionCommand.Execute("Play");
+                await FinalBets(vm);
             }
 
             if (phase is not (GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound)) continue;
@@ -353,6 +364,64 @@ public static class Program
         vm.ToggleHistoryCommand.Execute(null);
         await Step(800);
         Check(!Views().Contains("ScoreHistory"), "History toggles back to the score bars");
+    }
+
+    /// <summary>A score correction through the overlay (counted for the results file check).</summary>
+    private static void Correct(GameViewModel vm, int player, int delta)
+    {
+        vm.ShowScoreCorrectionCommand.Execute(null);
+        vm.SelectCorrectionPlayerCommand.Execute(player);
+        vm.SetCorrectionAmountCommand.Execute(Math.Abs(delta));
+        vm.ApplyCorrectionCommand.Execute(delta < 0 ? "-" : "+");
+        vm.HideScoreCorrectionCommand.Execute(null);
+        _scoreChanges++; _corrections++;
+    }
+
+    /// <summary>The final's bets table: ✓ adds the bet, ✗ takes it, rows lock, and stay locked when the final opens again.</summary>
+    private static async Task FinalBets(GameViewModel vm)
+    {
+        FinalBetRow Row(PlayerIndexEnum p) => vm.FinalBets.Single(r => r.PlayerIndex == (int)p);
+        Check(vm.FinalBets.Count == 4, $"a bets row per player (got {vm.FinalBets.Count})");
+        var red = Row(PlayerIndexEnum.Red);
+        Check(!red.IsPlaying && !vm.FinalBetCorrectCommand.CanExecute(red), $"a player with {red.Score} does not play the final");
+
+        var green = Row(PlayerIndexEnum.Green);
+        var greenBefore = vm.Players[(int)PlayerIndexEnum.Green].Score;
+        green.Bet = greenBefore + 1;
+        Check(!vm.FinalBetCorrectCommand.CanExecute(green), "a bet above the score is refused");
+        green.Bet = greenBefore / 2;
+        vm.FinalBetCorrectCommand.Execute(green);
+        await Step(300);
+        _scoreChanges++;
+        Check(vm.Players[(int)PlayerIndexEnum.Green].Score == greenBefore + greenBefore / 2 && green.IsLocked
+              && green.ResultText.Contains((greenBefore + greenBefore / 2).ToString()),
+            $"✓ adds the bet and locks the row ('{green.ResultText}')");
+        Check(!vm.FinalBetWrongCommand.CanExecute(green), "a locked row takes no second click");
+
+        var yellow = Row(PlayerIndexEnum.Yellow);
+        var yellowBefore = vm.Players[(int)PlayerIndexEnum.Yellow].Score;
+        yellow.Bet = 100;
+        vm.FinalBetWrongCommand.Execute(yellow);
+        await Step(300);
+        _scoreChanges++;
+        Check(vm.Players[(int)PlayerIndexEnum.Yellow].Score == yellowBefore - 100 && yellow.IsLocked, "✗ takes the bet and locks the row");
+
+        var blue = Row(PlayerIndexEnum.Blue);
+        if (blue.IsPlaying)
+        {
+            blue.Bet = 0;
+            vm.FinalBetCorrectCommand.Execute(blue);
+            Check(blue.IsLocked, "a bet of 0 locks the row (nothing recorded)");
+        }
+
+        // Open the final again: the rows come back locked from the results file.
+        vm.BackPhaseCommand.Execute(null);
+        await Step(800);
+        vm.NextPhaseCommand.Execute(null);
+        await Step(1500);
+        Check(vm.IsFinalQuestionOpen, "the final opens again");
+        Check(Row(PlayerIndexEnum.Green).IsLocked && Row(PlayerIndexEnum.Yellow).IsLocked && (!blue.IsPlaying || Row(PlayerIndexEnum.Blue).IsLocked),
+            "applied bets stay locked when the final opens again");
     }
 
     /// <summary>Score correction on the round board: quick amounts are the board's prices, + and − change the score.</summary>

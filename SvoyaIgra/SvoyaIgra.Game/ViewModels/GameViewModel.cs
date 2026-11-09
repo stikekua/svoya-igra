@@ -399,6 +399,59 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
+        #region Final bets
+
+        /// <summary>The final's bets table, rebuilt each time the final opens.</summary>
+        public ObservableCollection<FinalBetRow> FinalBets { get; } = new();
+
+        /// <summary>Players whose bet of 0 was applied: nothing recorded, but the row stays locked.</summary>
+        readonly HashSet<int> _finalZeroBets = new();
+
+        public RelayCommand FinalBetCorrectCommand { get; set; }
+        public RelayCommand FinalBetWrongCommand { get; set; }
+
+        private static bool CanApplyFinalBet(object obj) => obj is FinalBetRow { IsPlaying: true, IsLocked: false, IsBetValid: true };
+
+        /// <summary>Rows locked from the results file (a final Score with the question), so a reload keeps them locked.</summary>
+        private void BuildFinalBets()
+        {
+            if (_results.Current?.SessionId != _finalBetsSession)
+            {
+                _finalZeroBets.Clear();
+                _finalBetsSession = _results.Current?.SessionId;
+            }
+            FinalBets.Clear();
+            for (var i = 0; i < Players.Count; i++)
+            {
+                var index = i;
+                var recorded = _results.Current?.Events.Any(e => e.Kind == ResultsEventKind.Score
+                    && e.Round == GameResultsFile.FinalRound && e.Question != null && e.Player == index) == true;
+                FinalBets.Add(new FinalBetRow(i, Players[i].Name, Players[i].ColorCode, Players[i].Score, recorded || _finalZeroBets.Contains(i)));
+            }
+        }
+
+        Guid? _finalBetsSession;
+
+        private void ApplyFinalBet(object obj, int sign)
+        {
+            if (!CanApplyFinalBet(obj)) return;
+            var row = (FinalBetRow)obj;
+            var delta = sign * row.Bet;
+            if (delta == 0) _finalZeroBets.Add(row.PlayerIndex);
+            else
+            {
+                Players[row.PlayerIndex].Score += delta;
+                OnPropertyChanged(nameof(Players));
+                RecordScoreChange(row.PlayerIndex, delta, ResultsQuestionOf(FinalQuestion), " final");
+            }
+            var after = Players[row.PlayerIndex].Score;
+            row.IsLocked = true;
+            row.ResultText = $"{(delta < 0 ? "−" : "+")}{row.Bet} → {after}";
+            row.Score = after;
+        }
+
+        #endregion
+
         #region Text answer
 
         bool _isTextAnswerShown;
@@ -586,6 +639,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     _finalQuestion = value;
                     OnPropertyChanged(nameof(FinalQuestion));
+                    if (GamePhase == (int)GamePhaseEnum.FinalRoundIntro) CurrentQuestion = value; // loaded during its intro
                     OnPropertyChanged(nameof(HasFinalQuestion));
                     NotifyPhaseNavigation();
                 }
@@ -1037,6 +1091,8 @@ namespace SvoyaIgra.Game.ViewModels
 
             ChangeGamePhaseCommand = new RelayCommand(ChangeGamePhaseMethod);
             NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
+            FinalBetCorrectCommand = new RelayCommand(r => ApplyFinalBet(r, +1), CanApplyFinalBet);
+            FinalBetWrongCommand = new RelayCommand(r => ApplyFinalBet(r, -1), CanApplyFinalBet);
             ShowScoreCorrectionCommand = new RelayCommand(ShowScoreCorrectionMethod, _ => CanShowScoreCorrection);
             HideScoreCorrectionCommand = new RelayCommand(_ => IsScoreCorrectionShown = false);
             SelectCorrectionPlayerCommand = new RelayCommand(p => CorrectionPlayerIndex = Convert.ToInt32(p));
@@ -1287,6 +1343,7 @@ namespace SvoyaIgra.Game.ViewModels
 
                     case (int)GamePhaseEnum.FinalRound:
                         IsTextAnswerShown = false;
+                        BuildFinalBets();
                         AutoCloseuestionOnPositiveAnswer = false;
                         AutoNextPLayerOnNegativeAnswer = false;
                         PlayerSelectionMode = PlayerSelectionModeEnum.Manual;                   
