@@ -256,6 +256,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsQuestionPanelShown));
                     OnPropertyChanged(nameof(CanStartButtonTest));
                     NotifyPhaseNavigation();
+                    if (value != (int)GamePhaseEnum.Question) Log($"Phase: {PhaseName((GamePhaseEnum)value)}");
                     if (value != (int)GamePhaseEnum.PreGame && !_isGameStarted)
                     {
                         _isGameStarted = true;
@@ -292,6 +293,29 @@ namespace SvoyaIgra.Game.ViewModels
                 }
             }
         }
+        #endregion
+
+        #region Game log
+
+        const int GameLogLimit = 500;
+
+        /// <summary>Everything that happened in the game, newest first; in memory for this run of the app only.</summary>
+        public ObservableCollection<GameLogEntry> GameLog { get; } = new();
+
+        string _lastLoggedQueue = "";
+
+        private void Log(string text, int? player = null)
+        {
+            var entry = player is { } p && p >= 0 && p < Players.Count
+                ? new GameLogEntry(DateTime.Now, text, Players[p].Name, Players[p].ColorCode)
+                : new GameLogEntry(DateTime.Now, text);
+            _dispatcher.Invoke(() =>
+            {
+                GameLog.Insert(0, entry);
+                while (GameLog.Count > GameLogLimit) GameLog.RemoveAt(GameLog.Count - 1);
+            });
+        }
+
         #endregion
 
         #region Text answer
@@ -396,7 +420,10 @@ namespace SvoyaIgra.Game.ViewModels
             // The final has no Close question: Next records its close, once per game file.
             if (IsFinalQuestionOpen && _results.Current?.Events.Any(e =>
                     e.Kind == ResultsEventKind.QuestionClosed && e.Round == GameResultsFile.FinalRound) != true)
+            {
                 _results.RecordQuestionClosed(GameResultsFile.FinalRound, ResultsQuestionOf(CurrentQuestion), Players);
+                Log($"Final: {CurrentQuestion.TopicName} closed");
+            }
             ChangeGamePhaseMethod(next);
         }
 
@@ -980,7 +1007,11 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void SetReadyForAnswersMethod(object obj)
         {
-            if (GamePhase==(int)GamePhaseEnum.Question) ReadyToCollectAnswers = true;
+            if (GamePhase==(int)GamePhaseEnum.Question)
+            {
+                ReadyToCollectAnswers = true;
+                Log("Ready (RCA)");
+            }
 
             if (WebSocketClient == null)
             {
@@ -1010,6 +1041,7 @@ namespace SvoyaIgra.Game.ViewModels
                     if (WebSocketClient.Send(WsMessages.ResetCommand))
                     {
                         AddToLogList($"C: {WsMessages.ResetCommand}");
+                        Log("Reset");
                     }
                 }
             }
@@ -1081,6 +1113,7 @@ namespace SvoyaIgra.Game.ViewModels
                 if (WebSocketClient.Connect())
                 {
                     AddToLogList("Connected to buttons server");
+                    Log("Buttons connected");
                     //_log.Info("WebSocketClient Connect");
 
                     ButtonsConnectionStatus = BtnsConnectionStatus.Connected;
@@ -1613,6 +1646,7 @@ namespace SvoyaIgra.Game.ViewModels
                 _questionPanelDismissed = false;
 
                 GamePhase = (int)GamePhaseEnum.Question;
+                Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} opened");
                 // A Cat or an Auction has its own intro video; a regular question shows its topic and price first.
                 if (!CurrentQuestion.IsSpecial) ShowQuestionIntro();
                 if (CurrentQuestion.SpecialityType == SpecialityTypesEnum.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
@@ -1685,7 +1719,10 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 IsTextAnswerShown = false;
                 if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
+                {
                     _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players);
+                    Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} closed");
+                }
                 ChangeGamePhaseMethod(ActualRoundGamePhase);
             }
             catch (Exception e)
@@ -1800,6 +1837,7 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 AddToLogList($"Closed");
                 ButtonsConnectionStatus = BtnsConnectionStatus.Disconnected;
+                Log("Buttons disconnected");
             }
             catch (Exception e)
             {
@@ -1812,6 +1850,7 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 AddToLogList($"Error {message}");
                 ButtonsConnectionStatus = BtnsConnectionStatus.Error;
+                Log($"Buttons error: {message}");
             }
             catch (Exception e)
             {
@@ -1888,6 +1927,7 @@ namespace SvoyaIgra.Game.ViewModels
             if (delta == 0) return;
             var question = GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null ? ResultsQuestionOf(CurrentQuestion) : null;
             _results.RecordScore(_resultsRound, player, delta, Players[player].Score, question, Players);
+            Log($"{(delta > 0 ? "+" : "−")}{Math.Abs(delta)} ({Players[player].Score})", player);
         }
 
         private static ResultsQuestion ResultsQuestionOf(Question q) => new()
@@ -1908,6 +1948,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (!CanStartButtonTest) return;
             IsButtonTestRunning = true;
+            Log("Button test started");
             ResetButtonTestMethod(null);
         }
 
@@ -1926,6 +1967,7 @@ namespace SvoyaIgra.Game.ViewModels
             if (!IsButtonTestRunning) return;
             if (IsButtonsConnected) ResetButtonsStateMethod(null);
             IsButtonTestRunning = false;
+            Log("Button test ended");
             AnswerQueue = [];
             SelectPlayerMethod(-1);
             foreach (var player in Players) player.isInQueue = false;
@@ -1940,6 +1982,12 @@ namespace SvoyaIgra.Game.ViewModels
                 AnswerQueue = pressed
                     .Select((p, i) => new AnswerQueueEntry(i + 1, Players[(int)p].Name, Players[(int)p].ColorCode, i + 1 == selected))
                     .ToList();
+                var names = string.Join(", ", AnswerQueue.Select(e => e.Name));
+                if (names != _lastLoggedQueue)
+                {
+                    _lastLoggedQueue = names;
+                    if (names.Length > 0) Log($"Queue: {names}");
+                }
             }
             catch (Exception e)
             {

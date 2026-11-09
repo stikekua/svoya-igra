@@ -313,6 +313,21 @@ public static class Program
         var allTypes = Enum.GetValues<QuestionTypeEnum>();
         Log($"question types played: {string.Join(", ", opened)}; not in this game: {string.Join(", ", allTypes.Except(opened))}");
 
+        // The game log: every kind of event, newest first.
+        var log = vm.GameLog.ToList();
+        var blueName = vm.Players[(int)PlayerIndexEnum.Blue].Name;
+        var redName = vm.Players[(int)PlayerIndexEnum.Red].Name;
+        Log($"game log: {log.Count} entries, newest: {(log.Count > 0 ? log[0].Text : "-")}");
+        bool Has(Func<GameLogEntry, bool> what) => log.Any(what);
+        Check(Has(e => e.Text == "Phase: 1st round"), "log: phase change");
+        Check(Has(e => e.Text.EndsWith(" opened")) && Has(e => e.Text.EndsWith(" closed")), "log: question opened and closed");
+        Check(Has(e => e.PlayerName == blueName && (e.Text.StartsWith('+') || e.Text.StartsWith('−'))), "log: Blue's score change with Blue's name");
+        Check(Has(e => e.Text == "Ready (RCA)") && Has(e => e.Text == "Reset"), "log: Ready and Reset");
+        Check(Has(e => e.Text == $"Queue: {blueName}, {redName}"), "log: the queue by names in press order");
+        Check(Has(e => e.Text == "Buttons connected"), "log: buttons connected");
+        Check(Has(e => e.Text == "Button test started") && Has(e => e.Text == "Button test ended"), "log: button test");
+        Check(log.Zip(log.Skip(1)).All(p => p.First.At >= p.Second.At), "log: newest first");
+
         // Still in Results: the results file of this game, then the History screen.
         var resultsFile = Directory.Exists(ResultsFolder) ? Directory.GetFiles(ResultsFolder, $"*_{setup.GameId}.json").SingleOrDefault() : null;
         Check(resultsFile != null, "results file written for the game");
