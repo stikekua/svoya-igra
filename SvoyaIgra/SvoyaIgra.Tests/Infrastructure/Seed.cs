@@ -24,6 +24,10 @@ public sealed class Seed(TestDatabase db)
         return await TopicAsync(name, lang, TopicDifficulty.Round, levels);
     }
 
+    /// <summary>A round topic with no questions at all.</summary>
+    public Task<int> EmptyRoundTopicAsync(string name, string lang = "ru") =>
+        TopicAsync(name, lang, TopicDifficulty.Round, []);
+
     /// <summary>A final topic, with one LevelFinal question or none.</summary>
     public Task<int> FinalTopicAsync(string name, string lang = "ru", bool withFinalQuestion = true) =>
         TopicAsync(name, lang, TopicDifficulty.Final,

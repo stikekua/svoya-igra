@@ -217,6 +217,11 @@ public class TopicActions : ITopicActions
         var gameId = Ui.ReadGuid("Enter GameId");
         Ui.Write();
         var topic = await _gameService.GetCatQuestionAsync(gameId);
+        if (topic == null)
+        {
+            Ui.Write("No Cat in a bag: the game does not exist, has no round yet, or no free topic with a question is left.");
+            return;
+        }
         Ui.Write(FormatTopic("Name", "Difficulty", "Lang"));
         Ui.Write(FormatTopic(topic.Name, topic.Difficulty.ToString(), topic.Lang));
         Ui.Write("Questions of the topic:");

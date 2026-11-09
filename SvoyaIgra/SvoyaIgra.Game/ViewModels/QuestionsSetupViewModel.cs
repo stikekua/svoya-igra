@@ -605,6 +605,11 @@ namespace SvoyaIgra.Game.ViewModels
             try
             {
                 var catTopicFromDB = await _gameService.GetCatQuestionAsync(GameId);
+                if (catTopicFromDB == null)
+                {
+                    MessageBox.Show("No topic is left for a Cat in a bag: every round topic of this language with a question is already in the game.");
+                    return;
+                }
                 var questionItself = catTopicFromDB.Questions.ToList()[0];
                 var q = questionItself.Type;
 

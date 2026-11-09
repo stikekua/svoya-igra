@@ -171,20 +171,23 @@ public class GameService : IGameService
 
         if (topicConfig?.RoundTopicIds == null) return null; //topics not generated
 
+        //only a round topic outside this game's round that has a question, as the final does
         var roundTopicIds = topicConfig.RoundTopicIds.ToList();
-        var topic = (await db.Set<Topic>()
-            .Where(t => !roundTopicIds.Contains(t.Id) && t.Difficulty == TopicDifficulty.Round && t.Lang == lang)
+        var topicEntity = await db.Set<Topic>()
+            .Where(t => !roundTopicIds.Contains(t.Id) && t.Difficulty == TopicDifficulty.Round && t.Lang == lang &&
+                        db.Set<Question>().Any(q => q.TopicId == t.Id))
             .OrderBy(x => Guid.NewGuid())
-            .FirstAsync()).ToDto();
+            .FirstOrDefaultAsync();
+        if (topicEntity == null) return null; //no free topic with a question
 
-        var questions = new List<QuestionDto>();
-        questions.Add((await db.Set<Question>()
-            .Where(q => q.TopicId == topic.Id)
+        var question = await db.Set<Question>()
+            .Where(q => q.TopicId == topicEntity.Id)
             .OrderBy(x => Guid.NewGuid())
-            .FirstAsync()).ToDto()
-        );
+            .FirstOrDefaultAsync();
+        if (question == null) return null; //the question was deleted meanwhile
 
-        topic.Questions = questions;
+        var topic = topicEntity.ToDto();
+        topic.Questions = new List<QuestionDto> { question.ToDto() };
 
         return topic;
     }

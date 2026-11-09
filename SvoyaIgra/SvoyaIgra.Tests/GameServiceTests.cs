@@ -103,6 +103,34 @@ public abstract class GameServiceTests<TDb>(TDb db) : DalTestBase<TDb>(db) where
     }
 
     [Fact]
+    public async Task Cat_in_a_bag_never_picks_a_topic_without_questions()
+    {
+        await Seed.RoundTopicsAsync(18);
+        await Seed.EmptyRoundTopicAsync("Empty");
+        var withQuestion = await Seed.RoundTopicAsync("One question", "ru", 3);
+        var gameId = await Dal.Games.CreateGameAsync("ru");
+        await Dal.Games.GetTopicsAsync(gameId); // the round takes the 18 complete topics
+
+        for (var i = 0; i < 10; i++)
+        {
+            var cat = await Dal.Games.GetCatQuestionAsync(gameId);
+            Assert.Equal(withQuestion, cat?.Id);
+            Assert.Single(cat!.Questions!);
+        }
+    }
+
+    [Fact]
+    public async Task Cat_in_a_bag_without_a_free_topic_is_null_instead_of_failing()
+    {
+        await Seed.RoundTopicsAsync(18);
+        await Seed.EmptyRoundTopicAsync("Empty");
+        var gameId = await Dal.Games.CreateGameAsync("ru");
+        await Dal.Games.GetTopicsAsync(gameId); // all topics with questions are in the round
+
+        Assert.Null(await Dal.Games.GetCatQuestionAsync(gameId));
+    }
+
+    [Fact]
     public async Task Last_game_is_the_most_recently_created_one()
     {
         await Dal.Games.CreateGameAsync("ru");
