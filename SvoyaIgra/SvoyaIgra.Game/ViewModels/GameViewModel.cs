@@ -256,6 +256,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsQuestionPanelShown));
                     OnPropertyChanged(nameof(CanStartButtonTest));
                     NotifyPhaseNavigation();
+                    NotifyLayout();
                     if (value != (int)GamePhaseEnum.Question) Log($"Phase: {PhaseName((GamePhaseEnum)value)}");
                     if (value != (int)GamePhaseEnum.PreGame && !_isGameStarted)
                     {
@@ -452,6 +453,45 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
+        #region Cockpit layout by phase
+
+        /// <summary>A round board or a question opened from it (not the final): board, lamps, Standard control.</summary>
+        public bool IsRoundBoardPhase =>
+            GamePhase is (int)GamePhaseEnum.FirstRound or (int)GamePhaseEnum.SecondRound or (int)GamePhaseEnum.ThirdRound
+            || (IsQuestion && !IsFinalQuestionOpen);
+
+        /// <summary>Intros, topics preview and results: the cockpit only shows them.</summary>
+        public bool IsDisplayOnlyPhase =>
+            IsIntroOnScreen || GamePhase is (int)GamePhaseEnum.TopicsPreview or (int)GamePhaseEnum.Results;
+
+        public bool ShowPictureBlock => IsQuestion && IsPictureQuestion;
+        public bool ShowPictureSeriesBlock => IsQuestion && IsPictureSeriesQuestion;
+        public bool ShowMusicBlock => IsQuestion && IsMusicQuestion;
+        public bool ShowVideoBlock => IsQuestion && IsVideoQuestion;
+
+        /// <summary>A lamp of the queue: a player in press order, or an empty place.</summary>
+        public sealed record QueueSlot(string Label, string ColorCode, bool IsCurrent, bool IsEmpty);
+
+        /// <summary>The four lamps: the queue in press order, then empty places.</summary>
+        public IReadOnlyList<QueueSlot> QueueSlots =>
+            Enumerable.Range(0, 4).Select(i => i < AnswerQueue.Count
+                    ? new QueueSlot($"{AnswerQueue[i].Position}. {AnswerQueue[i].Name}", AnswerQueue[i].ColorCode, AnswerQueue[i].IsCurrent, false)
+                    : new QueueSlot("—", "#D4D4D8", false, true))
+                .ToList();
+
+        private void NotifyLayout()
+        {
+            OnPropertyChanged(nameof(IsRoundBoardPhase));
+            OnPropertyChanged(nameof(IsDisplayOnlyPhase));
+            OnPropertyChanged(nameof(ShowPictureBlock));
+            OnPropertyChanged(nameof(ShowPictureSeriesBlock));
+            OnPropertyChanged(nameof(ShowMusicBlock));
+            OnPropertyChanged(nameof(ShowVideoBlock));
+            OnPropertyChanged(nameof(IsTextQuestionOpen));
+        }
+
+        #endregion
+
         #region Text answer
 
         bool _isTextAnswerShown;
@@ -617,6 +657,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsMusicQuestion));
                     OnPropertyChanged(nameof(IsVideoQuestion));
                     OnPropertyChanged(nameof(IsMediaQuestion));
+                    NotifyLayout();
                 }
             }
         }
@@ -820,6 +861,7 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 _answerQueue = value;
                 OnPropertyChanged(nameof(AnswerQueue));
+                OnPropertyChanged(nameof(QueueSlots));
             }
         }
 

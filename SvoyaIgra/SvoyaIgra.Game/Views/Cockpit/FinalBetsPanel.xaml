@@ -61,7 +61,7 @@
                                         <Setter Property="Text" Value="{Binding ResultText}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsPlaying}" Value="False">
-                                                <Setter Property="Text" Value="does not play (score 0 or less)"/>
+                                                <Setter Property="Text" Value="does not play"/>
                                                 <Setter Property="Foreground" Value="#888"/>
                                             </DataTrigger>
                                         </Style.Triggers>

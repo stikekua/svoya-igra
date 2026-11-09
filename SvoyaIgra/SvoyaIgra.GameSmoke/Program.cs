@@ -199,6 +199,7 @@ public static class Program
             Log($"phase {phase}: {Views()}");
             Check(Views().Contains(view), $"{phase} shows {view}");
             Check(CheckedPhaseRadio() == PhaseNames[phase], $"{phase}: its phase radio is checked (got '{CheckedPhaseRadio()}')");
+            CheckCockpitLayout(vm, phase);
             if (phase == GamePhaseEnum.GameIntro)
                 Check(vm.BackPhase == null && !vm.BackPhaseCommand.CanExecute(null), "no Back from Game Intro");
             if (phase == GamePhaseEnum.FirstRoundIntro)
@@ -597,6 +598,16 @@ public static class Program
             _ => "TextQuestion",
         };
         Check(Views().Contains(expectedView), $"{name}: shows {expectedView}");
+        var expectedBlock = q.QuestionType switch
+        {
+            QuestionTypeEnum.Picture => "Picture",
+            QuestionTypeEnum.PictureSeries => "Picture series",
+            QuestionTypeEnum.Musical => "Music",
+            QuestionTypeEnum.Video => "Video",
+            _ => "Text",
+        };
+        var blocks = CockpitHeaders().Intersect(TypeBlocks).ToList();
+        Check(blocks.SequenceEqual([expectedBlock]), $"{name}: only the {expectedBlock} block shows (got {string.Join(", ", blocks)})");
 
         if (q.QuestionType == QuestionTypeEnum.Text)
         {
@@ -637,6 +648,9 @@ public static class Program
         await Step(1200);
         Check(vm.SelectedPlayerIndex == (int)PlayerIndexEnum.Blue, $"{name}: first buzzer (Blue) is selected, got {vm.SelectedPlayer.Name}");
         if (_questionsPlayed == 0) await ScoreCorrectionInQuestion(vm, name);
+        var lamps = Texts("QueueLamps");
+        Check(lamps.Contains($"1. {vm.Players[(int)PlayerIndexEnum.Blue].Name}") && lamps.Contains($"2. {vm.Players[(int)PlayerIndexEnum.Red].Name}") && lamps.Contains("—"),
+            $"{name}: the lamps show the queue in press order (got {string.Join(" | ", lamps)})");
 
         // Blue answers wrong on every other question, right on the rest (the score board holds the price).
         if (vm.ScoreBoardText == "0") vm.ScoreBoardText = "100"; // a Cat made up by the smoke has no price
@@ -651,6 +665,65 @@ public static class Program
         vm.CloseQuestionCommand.Execute(null);
         await Step(1500);
         Check(vm.GamePhase != (int)GamePhaseEnum.Question, $"{name}: closes back to the round");
+    }
+
+    private static readonly string[] TypeBlocks = ["Text", "Picture", "Picture series", "Music", "Video", "Final round music"];
+
+    /// <summary>Headers of the visible group boxes in the cockpit.</summary>
+    private static List<string> CockpitHeaders()
+    {
+        var headers = new List<string>();
+        Walk(Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow"));
+        return headers;
+
+        void Walk(DependencyObject d)
+        {
+            if (d is FrameworkElement { IsVisible: false }) return;
+            if (d is GroupBox { Header: string h }) headers.Add(h);
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i));
+        }
+    }
+
+    /// <summary>Whether a visible text box in the cockpit is bound to the given view model property.</summary>
+    private static bool CockpitTextBoxBoundTo(string path)
+    {
+        return Walk(Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow"));
+
+        bool Walk(DependencyObject d)
+        {
+            if (d is FrameworkElement { IsVisible: false }) return false;
+            if (d is TextBox box && System.Windows.Data.BindingOperations.GetBinding(box, TextBox.TextProperty)?.Path.Path == path) return true;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+                if (Walk(VisualTreeHelper.GetChild(d, i))) return true;
+            return false;
+        }
+    }
+
+    /// <summary>What the cockpit shows in each phase: the board and lamps on a round, only the log on display phases.</summary>
+    private static void CheckCockpitLayout(GameViewModel vm, GamePhaseEnum phase)
+    {
+        var views = Views();
+        var headers = CockpitHeaders();
+        Check(views.Contains("GameLogPanel"), $"{phase}: the game log is visible");
+        Check(!CockpitTextBoxBoundTo("ButtonsMessageText"), $"{phase}: no raw button message in the cockpit");
+        if (phase is GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound)
+        {
+            Check(views.Contains("RoundBoard") && views.Contains("QueueLamps"), $"{phase}: board and queue lamps");
+            Check(!headers.Intersect(TypeBlocks).Any(), $"{phase}: no question blocks on the board (got {string.Join(", ", headers.Intersect(TypeBlocks))})");
+        }
+        else if (phase == GamePhaseEnum.FinalRound)
+        {
+            Check(views.Contains("FinalBetsPanel") && headers.Contains("Final round music") && !headers.Contains("Standard control"),
+                $"final: bets, final music, no Standard control (got {string.Join(", ", headers)})");
+            Check(!views.Contains("RoundBoard") && !views.Contains("QueueLamps"), "final: no board, no lamps");
+            SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-cockpit-final.png"));
+        }
+        else
+        {
+            Check(!views.Contains("RoundBoard") && !views.Contains("QueueLamps") && !views.Contains("FinalBetsPanel"),
+                $"{phase}: display only, no board, lamps or bets");
+        }
+        if (phase == GamePhaseEnum.FirstRound) SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-cockpit-board.png"));
     }
 
     private static readonly Dictionary<GamePhaseEnum, string> PhaseNames = new()

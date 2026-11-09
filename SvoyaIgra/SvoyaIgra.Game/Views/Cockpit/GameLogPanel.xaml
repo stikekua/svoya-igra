@@ -11,11 +11,26 @@
                 <ItemsControl ItemsSource="{Binding GameLog}" Margin="8 4">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock FontSize="13" TextWrapping="Wrap" Margin="0 1">
-                                <Run Text="{Binding At, StringFormat=HH:mm, Mode=OneWay}" Foreground="#888"/>
-                                <Run Text="{Binding PlayerName, Mode=OneWay}" Foreground="{Binding ColorCode, Mode=OneWay}" FontWeight="Bold"/>
-                                <Run Text="{Binding Text, Mode=OneWay}"/>
-                            </TextBlock>
+                            <DockPanel Margin="0 1">
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding At, StringFormat=HH:mm}" Foreground="#888" FontSize="13" Margin="0 0 6 0"/>
+                                <!-- A score line: the player's colour as a dot (yellow text would not read), the name in bold. -->
+                                <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding ColorCode}" Stroke="#333" StrokeThickness="1"
+                                         Margin="0 0 4 0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PlayerName}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock FontSize="13" TextWrapping="Wrap">
+                                    <Run Text="{Binding PlayerName, Mode=OneWay}" FontWeight="Bold"/>
+                                    <Run Text="{Binding Text, Mode=OneWay}"/>
+                                </TextBlock>
+                            </DockPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

@@ -202,259 +202,234 @@
             </StackPanel>
             </DockPanel>
         </GroupBox>
-        <Grid Grid.Row="2" x:Name="PlayerControl">
+        <!-- The game: players and board, then queue, question and controls, then the game log. What shows depends on the phase. -->
+        <Grid Grid.Row="2" Grid.RowSpan="2" x:Name="GameBody" Margin="6 4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="2*"/>
+                <ColumnDefinition Width="1.25*"/>
+                <ColumnDefinition Width="260"/>
             </Grid.ColumnDefinitions>
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="auto"/>
-                    <RowDefinition Height="auto"/>
-                    <RowDefinition Height="auto"/>
-                    <RowDefinition/>
-                </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" >
-                    <Label Content="Player selection mode: " FontSize="16"/>
-                    <ComboBox VerticalAlignment="Center" 
-                              HorizontalAlignment="Center"
-                              MinWidth="100" FontSize="16"
-                              ItemsSource="{Binding Source={StaticResource PlayerSelectionModeEnum}}"
-                              SelectedValue="{Binding PlayerSelectionMode,Mode=TwoWay}"/>
-                </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0 30">
-                    <StackPanel.Resources>
-                        <Style TargetType="StackPanel">
+
+            <!-- Left: players with scores (Manual: click selects who answers), the round board -->
+            <DockPanel Grid.Column="0" Margin="0 0 8 0">
+                <GroupBox DockPanel.Dock="Top" Header="Players">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="4 2">
+                            <TextBlock Text="Selection:" VerticalAlignment="Center" Margin="0 0 6 0"/>
+                            <ComboBox MinWidth="90"
+                                      ItemsSource="{Binding Source={StaticResource PlayerSelectionModeEnum}}"
+                                      SelectedValue="{Binding PlayerSelectionMode,Mode=TwoWay}"/>
+                        </StackPanel>
+                        <UniformGrid Rows="1" Margin="0 4">
+                            <UniformGrid.Style>
+                                <Style TargetType="UniformGrid">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlayerSelectionMode, UpdateSourceTrigger=PropertyChanged}" Value="{x:Static enums:PlayerSelectionModeEnum.Manual}">
+                                            <Setter Property="IsEnabled" Value="True"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </UniformGrid.Style>
+                            <ToggleButton Margin="5" Background="{Binding Players[0].ColorCode}" 
+                                  IsChecked="{Binding Players[0].isSelected, Mode=OneWay}"
+                                  Command="{Binding SelectPlayerCommand}"
+                                  CommandParameter="0">
+                                <Border Background="#99000000" CornerRadius="3" Padding="6 2">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Players[0].Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Players[0].Score}" Foreground="White"/>
+                                    </StackPanel>
+                                </Border>
+                            </ToggleButton>
+
+                            <ToggleButton Margin="5" Background="{Binding Players[1].ColorCode}" 
+                                  IsChecked="{Binding Players[1].isSelected, Mode=OneWay}" 
+                                  Command="{Binding SelectPlayerCommand}"
+                                  CommandParameter="1">
+                                <Border Background="#99000000" CornerRadius="3" Padding="6 2">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Players[1].Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Players[1].Score}" Foreground="White"/>
+                                    </StackPanel>
+                                </Border>
+                            </ToggleButton>
+
+                            <ToggleButton Margin="5" Background="{Binding Players[2].ColorCode}" 
+                                  IsChecked="{Binding Players[2].isSelected, Mode=OneWay}" 
+                                  Command="{Binding SelectPlayerCommand}"
+                                  CommandParameter="2">
+                                <Border Background="#99000000" CornerRadius="3" Padding="6 2">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Players[2].Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Players[2].Score}" Foreground="White"/>
+                                    </StackPanel>
+                                </Border>
+                            </ToggleButton>
+
+                            <ToggleButton Margin="5" Background="{Binding Players[3].ColorCode}" 
+                                  IsChecked="{Binding Players[3].isSelected, Mode=OneWay}" 
+                                  Command="{Binding SelectPlayerCommand}"
+                                  CommandParameter="3">
+                                <Border Background="#99000000" CornerRadius="3" Padding="6 2">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Players[3].Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Players[3].Score}" Foreground="White"/>
+                                    </StackPanel>
+                                </Border>
+                            </ToggleButton>
+                        </UniformGrid>
+                    </StackPanel>
+                </GroupBox>
+                <!-- Round board: question type and special by icon, legend below; enabled on the round boards only. -->
+                <cockpit:RoundBoard Margin="0 6 0 0"
+                                    Visibility="{Binding IsRoundBoardPhase,Converter={StaticResource BoolToVisibilityConverter}}">
+                    <cockpit:RoundBoard.Style>
+                        <Style TargetType="cockpit:RoundBoard">
                             <Setter Property="IsEnabled" Value="False"/>
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding PlayerSelectionMode, UpdateSourceTrigger=PropertyChanged}" Value="{x:Static enums:PlayerSelectionModeEnum.Manual}">
+                                <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FirstRound}}" Value="True">
+                                    <Setter Property="IsEnabled" Value="True"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.SecondRound}}" Value="True">
+                                    <Setter Property="IsEnabled" Value="True"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.ThirdRound}}" Value="True">
                                     <Setter Property="IsEnabled" Value="True"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
-                        <Style TargetType="ToggleButton">
-                            <Setter Property="MinWidth" Value="50"/>
-                            <Setter Property="MaxWidth" Value="200"/>
+                    </cockpit:RoundBoard.Style>
+                </cockpit:RoundBoard>
+            </DockPanel>
+
+            <!-- Middle: queue lamps, the open question, its controls -->
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <StackPanel.Resources>
+                        <Style TargetType="Button">
+                            <Setter Property="Margin" Value="0 0 6 0"/>
+                            <Setter Property="Padding" Value="10 4"/>
+                            <Setter Property="MinWidth" Value="70"/>
                         </Style>
                     </StackPanel.Resources>
-                    <ToggleButton Margin="5" Background="{Binding Players[0].ColorCode}" 
-                          IsChecked="{Binding Players[0].isSelected, Mode=OneWay}"
-                          Command="{Binding SelectPlayerCommand}"
-                          CommandParameter="0">
+                    <GroupBox Header="Queue" Visibility="{Binding IsRoundBoardPhase, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel>
-                            <TextBlock Text="{Binding Players[0].Name}"/>
-                            <TextBlock Text="{Binding Players[0].Score}"/>
-                        </StackPanel>
-                    </ToggleButton>
-
-                    <ToggleButton Margin="5" Background="{Binding Players[1].ColorCode}" 
-                          IsChecked="{Binding Players[1].isSelected, Mode=OneWay}" 
-                          Command="{Binding SelectPlayerCommand}"
-                          CommandParameter="1">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Players[1].Name}"/>
-                            <TextBlock Text="{Binding Players[1].Score}"/>
-                        </StackPanel>
-                    </ToggleButton>
-
-                    <ToggleButton Margin="5" Background="{Binding Players[2].ColorCode}" 
-                          IsChecked="{Binding Players[2].isSelected, Mode=OneWay}" 
-                          Command="{Binding SelectPlayerCommand}"
-                          CommandParameter="2">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Players[2].Name}"/>
-                            <TextBlock Text="{Binding Players[2].Score}"/>
-                        </StackPanel>
-                    </ToggleButton>
-
-                    <ToggleButton Margin="5" Background="{Binding Players[3].ColorCode}" 
-                          IsChecked="{Binding Players[3].isSelected, Mode=OneWay}" 
-                          Command="{Binding SelectPlayerCommand}"
-                          CommandParameter="3">
-                        <StackPanel>
-                            <TextBlock Text="{Binding Players[3].Name}"/>
-                            <TextBlock Text="{Binding Players[3].Score}"/>
-                        </StackPanel>
-                    </ToggleButton>
-                </StackPanel>
-            </Grid>
-            <GroupBox Grid.Column="1" Header="Buttons">
-                    <StackPanel Orientation="Vertical" VerticalAlignment="Top">
-                        <StackPanel.Resources>
-                            <Style TargetType="Button">
-                                <Setter Property="Margin" Value="5"/>
-                                <Setter Property="Padding" Value="5"/>
-                                <Setter Property="MinWidth" Value="100"/>
-                                <Setter Property="IsEnabled" Value="True"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding PlayerSelectionMode}" Value="{x:Static enums:PlayerSelectionModeEnum.Manual}">
-                                        <Setter Property="IsEnabled" Value="False"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Resources>
-                        
-                        <StackPanel Orientation="Horizontal">
-                            <Label Content="Button message: "/>
-                            <TextBox Text="{Binding ButtonsMessageText, UpdateSourceTrigger=LostFocus}"
-                                     MinWidth="200" VerticalAlignment="Center"/>
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal">
-                            <Label Content="Selected Player: "/>
-                            <Border BorderThickness="1" BorderBrush="Black" Width="18" VerticalAlignment="Center">
-                                <TextBlock Background="{Binding SelectedPlayer.ColorCode}"/>
-                            </Border>
-                            <TextBlock Text="{Binding SelectedPlayer.Name}"
-                                       Margin="5 0 0 0" VerticalAlignment="Center"/>
-
-                            <!--<TextBlock Text="{Binding SelectedPlayerIndex, StringFormat={}[{0}]}"
-                                       Margin="5 0 0 0" VerticalAlignment="Center"/>-->
-                        </StackPanel>
-
-                        <GroupBox Header="Control">
-                            <Grid Height="70">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition/>
-                                    <ColumnDefinition/>
-                                    <ColumnDefinition/>
-                                </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" Content="Ready to collect answers" Command="{Binding SetReadyForAnswersCommand}"/>
-                                <Button Grid.Column="1" Content="Next" Command="{Binding RequestNextPlayerCommand}"/>
-                                <Button Grid.Column="2" Content="Reset" Command="{Binding ResetButtonsStateCommand}"/>
-                            </Grid>
-                        </GroupBox>
-
-                    </StackPanel>
-                </GroupBox>
-        </Grid>
-        <Grid Grid.Row="3" Name="QuestionsControl">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1*"/>
-                <ColumnDefinition Width="2*"/>
-            </Grid.ColumnDefinitions>
-            <!-- Round board: question type and special by icon, legend below; enabled on the round boards only. -->
-            <cockpit:RoundBoard Margin="4"
-                                Visibility="{Binding QuestionsArePrepared,Converter={StaticResource BoolToVisibilityConverter}}">
-                <cockpit:RoundBoard.Style>
-                    <Style TargetType="cockpit:RoundBoard">
-                        <Setter Property="IsEnabled" Value="False"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FirstRound}}" Value="True">
-                                <Setter Property="IsEnabled" Value="True"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.SecondRound}}" Value="True">
-                                <Setter Property="IsEnabled" Value="True"/>
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.ThirdRound}}" Value="True">
-                                <Setter Property="IsEnabled" Value="True"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </cockpit:RoundBoard.Style>
-            </cockpit:RoundBoard>
-            <Grid x:Name="CurrentQuestionControl" Grid.Column="1">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="auto"/>
-                    <RowDefinition Height="auto"/>
-                </Grid.RowDefinitions>
-                <GroupBox Grid.Row="0" 
-                          Header="Current question"
-                          MinHeight="100">
-                    <Grid x:Name="CurrentQuestionInfo" >
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="40"></RowDefinition>
-                            <RowDefinition Height="2*"></RowDefinition>
-                            <RowDefinition Height="1*"></RowDefinition>
-                        </Grid.RowDefinitions>
-                        <StackPanel Orientation="Horizontal"  Margin="0">
-                            <StackPanel.Resources>
-                                <Style TargetType="TextBlock">
-                                    <!--<Setter Property="Visibility" Value="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Question}}"/>-->
-                                    <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="TextWrapping" Value="Wrap"/>
-                                    <Setter Property="MinWidth" Value="150"/>
-                                </Style>
-                                <Style TargetType="StackPanel">
-                                    <Setter Property="Margin" Value="10,0,0,0"/>
-                                    <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="MinWidth" Value="100"/>
-                                </Style>
-                                <Style TargetType="Label">
-                                    <Setter Property="Margin" Value="10,0,0,0"/>
-                                    <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="FontWeight" Value="Bold"/>
-                                </Style>
-
-                            </StackPanel.Resources>
-
-                            <StackPanel Orientation="Horizontal"  Margin="0">
-                                <Label Content="Topic: " Margin="0"/>
-                                <TextBlock Text="{Binding CurrentQuestion.TopicName}"/>
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal">
-                                <Label Content="Price: " />
-                                <TextBlock Text="{Binding CurrentQuestion.Price}"/>
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal">
-                                <Label Content="Type: "/>
-                                <TextBlock Text="{Binding CurrentQuestion.QuestionType}"/>
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal">
-                                <Label Content="Speciality Type: "/>
-                                <TextBlock Text="{Binding CurrentQuestion.SpecialityType}"/>
-                            </StackPanel>
-                            
-                            <StackPanel Orientation="Horizontal">
+                            <cockpit:QueueLamps Margin="0 4"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0 4">
                                 <StackPanel.Resources>
-                                    <Style TargetType="StackPanel">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Margin" Value="4 0"/>
+                                        <Setter Property="Padding" Value="12 6"/>
+                                        <Setter Property="IsEnabled" Value="True"/>
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Cat}">
-                                                <Setter Property="Visibility" Value="Visible"/>
+                                            <DataTrigger Binding="{Binding PlayerSelectionMode}" Value="{x:Static enums:PlayerSelectionModeEnum.Manual}">
+                                                <Setter Property="IsEnabled" Value="False"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </StackPanel.Resources>
-                                <Label Content="SpecialityCatPrice: "  />
-                                <TextBlock Text="{Binding CurrentQuestion.SpecialityCatPrice}"/>
+                                <Button Content="Ready (RCA)" Command="{Binding SetReadyForAnswersCommand}"/>
+                                <Button Content="Next" Command="{Binding RequestNextPlayerCommand}"/>
+                                <Button Content="Reset" Command="{Binding ResetButtonsStateCommand}"/>
                             </StackPanel>
                         </StackPanel>
+                    </GroupBox>
+                    <StackPanel Visibility="{Binding IsQuestion, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0 6 0 0">
+                        <GroupBox 
+                                  Header="Current question"
+                                  MinHeight="100">
+                            <Grid x:Name="CurrentQuestionInfo" >
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="40"></RowDefinition>
+                                    <RowDefinition Height="2*"></RowDefinition>
+                                    <RowDefinition Height="1*"></RowDefinition>
+                                </Grid.RowDefinitions>
+                                <StackPanel Orientation="Horizontal"  Margin="0">
+                                    <StackPanel.Resources>
+                                        <Style TargetType="TextBlock">
+                                            <!--<Setter Property="Visibility" Value="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Question}}"/>-->
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                            <Setter Property="MinWidth" Value="150"/>
+                                        </Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Margin" Value="10,0,0,0"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="MinWidth" Value="100"/>
+                                        </Style>
+                                        <Style TargetType="Label">
+                                            <Setter Property="Margin" Value="10,0,0,0"/>
+                                            <Setter Property="VerticalAlignment" Value="Center"/>
+                                            <Setter Property="FontWeight" Value="Bold"/>
+                                        </Style>
 
-                        <Grid Grid.Row="1" Name="CurrentQuestionText">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"></RowDefinition>
-                                <RowDefinition Height="*"></RowDefinition>
-                                <RowDefinition Height="Auto"></RowDefinition>
-                                <RowDefinition Height="*"></RowDefinition>
-                            </Grid.RowDefinitions>
-                            <Grid.Resources>
-                                <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="Black"/>
-                                    <Setter Property="BorderThickness" Value="1"/>
-                                    <Setter Property="CornerRadius" Value="2"/>
-                                    <Setter Property="Padding" Value="3"/>
-                                </Style>
-                            </Grid.Resources>
-                            <Label Grid.Row="0" Content="Text: " FontWeight="Bold" />
-                            <Border Grid.Row="1"  >
-                                <TextBlock Text="{Binding CurrentQuestion.QuestionText}" MinHeight="50" TextWrapping="WrapWithOverflow"/>
-                            </Border>
-                            <Label Grid.Row="2" Content="Answer: " FontWeight="Bold" />
-                            <Border Grid.Row="3">
-                                <TextBlock Text="{Binding CurrentQuestion.QuestionAnswer}" MinHeight="20" TextWrapping="WrapWithOverflow"/>
-                            </Border>
-                        </Grid>
-                    </Grid>
-                </GroupBox>                
-                <Grid x:Name="QuestionsActiveControl" Grid.Row="1">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="auto"/>
-                        <RowDefinition Height="auto"/>
-                    </Grid.RowDefinitions>                    
+                                    </StackPanel.Resources>
+
+                                    <StackPanel Orientation="Horizontal"  Margin="0">
+                                        <Label Content="Topic: " Margin="0"/>
+                                        <TextBlock Text="{Binding CurrentQuestion.TopicName}"/>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Label Content="Price: " />
+                                        <TextBlock Text="{Binding CurrentQuestion.Price}"/>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Label Content="Type: "/>
+                                        <TextBlock Text="{Binding CurrentQuestion.QuestionType}"/>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Label Content="Speciality Type: "/>
+                                        <TextBlock Text="{Binding CurrentQuestion.SpecialityType}"/>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <StackPanel.Resources>
+                                            <Style TargetType="StackPanel">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Cat}">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Resources>
+                                        <Label Content="SpecialityCatPrice: "  />
+                                        <TextBlock Text="{Binding CurrentQuestion.SpecialityCatPrice}"/>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <Grid Grid.Row="1" Name="CurrentQuestionText">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"></RowDefinition>
+                                        <RowDefinition Height="*"></RowDefinition>
+                                        <RowDefinition Height="Auto"></RowDefinition>
+                                        <RowDefinition Height="*"></RowDefinition>
+                                    </Grid.RowDefinitions>
+                                    <Grid.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="BorderBrush" Value="Black"/>
+                                            <Setter Property="BorderThickness" Value="1"/>
+                                            <Setter Property="CornerRadius" Value="2"/>
+                                            <Setter Property="Padding" Value="3"/>
+                                        </Style>
+                                    </Grid.Resources>
+                                    <Label Grid.Row="0" Content="Text: " FontWeight="Bold" />
+                                    <Border Grid.Row="1"  >
+                                        <TextBlock Text="{Binding CurrentQuestion.QuestionText}" MinHeight="50" TextWrapping="WrapWithOverflow"/>
+                                    </Border>
+                                    <Label Grid.Row="2" Content="Answer: " FontWeight="Bold" />
+                                    <Border Grid.Row="3">
+                                        <TextBlock Text="{Binding CurrentQuestion.QuestionAnswer}" MinHeight="20" TextWrapping="WrapWithOverflow"/>
+                                    </Border>
+                                </Grid>
+                            </Grid>
+                        </GroupBox>                
+                    </StackPanel>
+                    <StackPanel Margin="0 6 0 0" Visibility="{Binding IsRoundBoardPhase, Converter={StaticResource BoolToVisibilityConverter}}">
                         <GroupBox Header="Standard control" Grid.Row="0">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -504,7 +479,7 @@
                                             MinWidth="150" MinHeight="50"
                                             Margin="10" Padding="10"
                                             IsEnabled="{Binding GamePhase, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Question}}"/>
-                                    
+
                                         <Button Content="CloseIntro" Grid.Column="1"
                                                 Command="{Binding CloseSpecialIntroCommand}"
                                                 Margin="10" Padding="10"
@@ -532,92 +507,63 @@
                                 </Grid>
                             </Grid>
                         </GroupBox>
-                        <GroupBox Header="Speciality stuff control" Grid.Row="1">
+                    </StackPanel>
+                    <GroupBox Header="Text" Margin="0 6 0 0" Visibility="{Binding IsTextQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Margin="4">
+                            <Button Content="Show question" Command="{Binding ShowTextQuestionCommand}"/>
+                            <Button Content="Show answer" Command="{Binding ShowTextAnswerCommand}"/>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Picture" Margin="0 6 0 0" Visibility="{Binding ShowPictureBlock, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Margin="4">
+                            <Button Content="Show Question" Command="{Binding ShowPictureInQustionCommand}"
+                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
+                            <Button Content="Show Answer" Command="{Binding ShowPictureInQustionCommand}"
+                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"
+                            Margin="5,0,0,0"/>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Picture series" Margin="0 6 0 0" Visibility="{Binding ShowPictureSeriesBlock, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Margin="4">
+                            <Button Content="Next Picture"
+                            Command="{Binding NextInPictureSeriesCommand}"/>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Music" Margin="0 6 0 0" Visibility="{Binding ShowMusicBlock, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Margin="4">
+                            <Button Content="Play Question" Command="{Binding PlayMediaInQustionCommand}"
+                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
+                            <Button Content="Stop" Command="{Binding StopMediaInQustionCommand}" />
+                            <Button Content="Play Answer" Command="{Binding PlayMediaInQustionCommand}"
+                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Video" Margin="0 6 0 0" Visibility="{Binding ShowVideoBlock, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Margin="4">
+                            <Button Content="Play Question" Command="{Binding PlayMediaInQustionCommand}"
+                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
+                            <Button Content="Stop" Command="{Binding StopMediaInQustionCommand}"/>
+                            <Button Content="Play Answer" Command="{Binding PlayMediaInQustionCommand}"
+                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
+                        </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Final round music" Margin="0 6 0 0" Visibility="{Binding IsFinalQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" Margin="4">
+                            <Button Content="Play"
+                            Command="{Binding PlayFinalMusicCommand}"/>
+                            <Button Content="Stop"
+                            Command="{Binding StopMediaInQustionCommand}"
+                            CommandParameter="Play"/>
+                        </StackPanel>
+                    </GroupBox>
+                    <cockpit:FinalBetsPanel Margin="0 6 0 0"
+                                            Visibility="{Binding IsFinalQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                </StackPanel>
+            </ScrollViewer>
 
-                            <GroupBox.Resources>
-                                <Style TargetType="Button">
-                                    <Setter Property="Margin" Value="5,0,0,0"/>
-                                    <Setter Property="Padding" Value="10"/>
-                                    <Setter Property="MinWidth" Value="70"/>
-                                </Style>
-
-                            </GroupBox.Resources>
-
-                            <StackPanel Orientation="Horizontal">
-                                <GroupBox Header="Picture" IsEnabled="{Binding IsPictureQuestion}">
-                                <GroupBox.Resources>
-                                    <Style TargetType="GroupBox">
-                                        <Style.Triggers>
-                                            <Trigger Property="IsEnabled" Value="True">
-                                                <Setter Property="Opacity" Value="1"/>
-                                            </Trigger>
-                                            <Trigger Property="IsEnabled" Value="False">
-                                                <Setter Property="Opacity" Value="0.4"/>
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </GroupBox.Resources>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <Button Content="Show Question" Command="{Binding ShowPictureInQustionCommand}"
-                                                 CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
-                                    <Button Content="Show Answer" Command="{Binding ShowPictureInQustionCommand}"
-                                                 CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"
-                                            Margin="5,0,0,0"/>
-
-                                </StackPanel> 
-                            </GroupBox>
-                            <GroupBox Header="Picture Series" IsEnabled="{Binding IsPictureSeriesQuestion}">
-                                <GroupBox.Resources>
-                                    <Style TargetType="GroupBox">
-                                        <Style.Triggers>
-                                            <Trigger Property="IsEnabled" Value="True">
-                                                <Setter Property="Opacity" Value="1"/>
-                                            </Trigger>
-                                            <Trigger Property="IsEnabled" Value="False">
-                                                <Setter Property="Opacity" Value="0.4"/>
-                                            </Trigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </GroupBox.Resources>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <Button Content="Next Picture" 
-                                            Command="{Binding NextInPictureSeriesCommand}"/>
-                                </StackPanel> 
-                            </GroupBox>
-                            <GroupBox Header="Music" IsEnabled="{Binding IsMusicQuestion}">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <Button Content="Play Question" Command="{Binding PlayMediaInQustionCommand}"
-                                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
-                                    <Button Content="Stop" Command="{Binding StopMediaInQustionCommand}" />
-                                    <Button Content="Play Answer" Command="{Binding PlayMediaInQustionCommand}"
-                                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
-                                </StackPanel>
-                            </GroupBox>
-                            <GroupBox Header="Video" IsEnabled="{Binding IsVideoQuestion}">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <Button Content="Play Question" Command="{Binding PlayMediaInQustionCommand}"
-                                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
-                                    <Button Content="Stop" Command="{Binding StopMediaInQustionCommand}"/>
-                                    <Button Content="Play Answer" Command="{Binding PlayMediaInQustionCommand}"
-                                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
-                                </StackPanel>
-                            </GroupBox>
-                            <GroupBox Header="Final round music" IsEnabled="{Binding ElementName=FinalRoundRadioButton, Path=IsChecked}">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <Button Content="Play" 
-                                            Command="{Binding PlayFinalMusicCommand}"/>
-                                    <Button Content="Stop" 
-                                            Command="{Binding StopMediaInQustionCommand}" 
-                                            CommandParameter="Play"/>
-                                </StackPanel>
-
-                            </GroupBox>
-
-                        </StackPanel>     
-                            
-                        </GroupBox>
-                </Grid>
-            </Grid>
+            <!-- Right: everything that happened -->
+            <cockpit:GameLogPanel Grid.Column="2" Margin="8 0 0 0"
+                                  Visibility="{Binding IsGameStarted, Converter={StaticResource BoolToVisibilityConverter}}"/>
         </Grid>
 
         <!-- PreGame: the setup screen covers the game controls -->
