@@ -342,8 +342,24 @@ public static class Program
     {
         var name = $"{q.QuestionType}{(q.IsSpecial ? $"/{q.SpecialityType}" : "")} '{q.TopicName}' {q.Price}";
         Log($"  opening {name}");
+        if (_questionsPlayed == 0)
+        {
+            Check(vm.QuestionIntroDuration == TimeSpan.FromSeconds(3), $"the topic and price show for 3 s (got {vm.QuestionIntroDuration})");
+            vm.QuestionIntroDuration = TimeSpan.FromSeconds(2); // keeps the run short
+        }
         vm.OpenQuestionCommand.Execute(q);
-        await Step(3000);
+        await Step(500);
+        if (!q.IsSpecial)
+        {
+            var intro = Texts("QuestionIntro");
+            Check(vm.IsQuestionIntroShown && intro.Contains(q.TopicName) && intro.Contains(q.Price.ToString()),
+                $"{name}: the play screen shows the topic and price first (got {string.Join(", ", intro)})");
+            Check(!Views().Contains("TextQuestion") && !Views().Contains("PictureQuestion"), $"{name}: the question waits behind the topic and price");
+            if (_questionsPlayed == 0) SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-intro.png"));
+            await WaitFor(() => !vm.IsQuestionIntroShown && !Views().Contains("QuestionIntro"), $"{name}: the topic and price give way to the question");
+        }
+        else Check(!vm.IsQuestionIntroShown, $"{name}: a special question keeps its own intro, no topic and price");
+        await Step(1500);
         Log($"  opened: {Views()}");
         Check(vm.GamePhase == (int)GamePhaseEnum.Question, $"{name}: question phase");
         Check(!Views().Contains("TopicsPreview"), $"{name}: topics preview hidden");

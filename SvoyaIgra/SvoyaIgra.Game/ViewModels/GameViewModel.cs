@@ -260,6 +260,7 @@ namespace SvoyaIgra.Game.ViewModels
                         OnPropertyChanged(nameof(IsGameStarted));
                     }
                     if (IsQuestion) IsSetupOverlayShown = false;
+                    else HideQuestionIntro();
 
                     GamePhaseUpdate();
                 }
@@ -545,6 +546,44 @@ namespace SvoyaIgra.Game.ViewModels
 
         public RelayCommand DismissQuestionPanelCommand { get; set; }
         public RelayCommand ShowQuestionPanelCommand { get; set; }
+
+        #endregion
+
+        #region Question intro
+
+        /// <summary>How long the play screen shows the topic and price before a regular question.</summary>
+        public TimeSpan QuestionIntroDuration { get; set; } = TimeSpan.FromSeconds(3);
+
+        bool _isQuestionIntroShown;
+        /// <summary>The play screen shows the opened question's topic and price instead of the question.</summary>
+        public bool IsQuestionIntroShown
+        {
+            get { return _isQuestionIntroShown; }
+            private set
+            {
+                if (_isQuestionIntroShown == value) return;
+                _isQuestionIntroShown = value;
+                OnPropertyChanged(nameof(IsQuestionIntroShown));
+            }
+        }
+
+        DispatcherTimer _questionIntroTimer;
+
+        private void ShowQuestionIntro()
+        {
+            _questionIntroTimer?.Stop();
+            IsQuestionIntroShown = true;
+            _questionIntroTimer = new DispatcherTimer { Interval = QuestionIntroDuration };
+            _questionIntroTimer.Tick += (_, _) => HideQuestionIntro();
+            _questionIntroTimer.Start();
+        }
+
+        private void HideQuestionIntro()
+        {
+            _questionIntroTimer?.Stop();
+            _questionIntroTimer = null;
+            IsQuestionIntroShown = false;
+        }
 
         #endregion
 
@@ -1451,6 +1490,8 @@ namespace SvoyaIgra.Game.ViewModels
                 _questionPanelDismissed = false;
 
                 GamePhase = (int)GamePhaseEnum.Question;
+                // A Cat or an Auction has its own intro video; a regular question shows its topic and price first.
+                if (!CurrentQuestion.IsSpecial) ShowQuestionIntro();
                 if (CurrentQuestion.SpecialityType == SpecialityTypesEnum.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
                 else ScoreBoardText = CurrentQuestion.Price.ToString();
 
