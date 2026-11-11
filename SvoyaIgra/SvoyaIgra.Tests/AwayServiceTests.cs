@@ -173,6 +173,23 @@ public abstract class AwayServiceTests<TDb>(TDb db) : DalTestBase<TDb>(db) where
         Assert.Empty(await Dal.Setup.GetNotesAsync(id));
     }
 
+    [Fact]
+    public async Task A_question_deleted_from_the_bank_while_away_does_not_block_the_import()
+    {
+        var id = await SessionWithBoardAsync();
+        var export = await Dal.Away.GoAwayAsync(id);
+        var deleted = export.Game.Cells.First(c => c.Round == 3).QuestionId!.Value;
+        await using (var ctx = Db.CreateContext())
+        {
+            ctx.Remove(await ctx.Set<Question>().SingleAsync(q => q.Id == deleted));
+            await ctx.SaveChangesAsync();
+        }
+
+        var summary = await Dal.Away.ImportAsync(Manifest(export), Journal(export));
+
+        Assert.True(summary.Started);
+    }
+
     // ---- helpers ----
 
     private static ResultsManifest Manifest(AwayExportDto export) =>

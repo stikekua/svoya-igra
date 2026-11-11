@@ -29,6 +29,9 @@ public static class ResultsPackageFile
     public static void Write(string path, ResultsManifest manifest, AwayJournal journal, string? resultsPath, string? logPath)
     {
         var temp = path + ".tmp";
+        File.Delete(temp); // a write that failed before
+        try
+        {
         using (var archive = ZipFile.Open(temp, ZipArchiveMode.Create))
         {
             Add(archive, ManifestEntry, JsonSerializer.SerializeToUtf8Bytes(manifest, GameResultsStore.JsonOptions));
@@ -39,6 +42,12 @@ public static class ResultsPackageFile
                 Add(archive, LogEntry, ReadShared(logPath));
         }
         File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
     }
 
     public static ResultsPackage Read(string path)
@@ -68,9 +77,11 @@ public static class ResultsPackageFile
     }
 
     /// <summary>
-    /// Puts the package's results file and log into the results folder. If that folder already has a results file of
-    /// the session, the one with more events keeps its normal name and the other is kept beside it with ".home" or
-    /// ".away" before ".json"; nothing is deleted. Returns the path of the file that won (null without results).
+    /// Puts the package's results file and log into the results folder. A results file of the session that is an
+    /// earlier snapshot of the same away game (its events are the start of the package's) is replaced. Any other one:
+    /// the file with more events keeps its normal name and the other is kept beside it with ".home" or ".away" (and a
+    /// number if that name is taken) before ".json"; nothing is overwritten. Returns the path of the file that won
+    /// (null without results).
     /// </summary>
     public static string? PlaceResults(ResultsPackage package, string resultsFolder)
     {
@@ -82,26 +93,45 @@ public static class ResultsPackageFile
         var existing = existingPath == null ? null : GameResultsStore.Load(existingPath);
 
         string winner;
-        if (existing != null && existing.Events.Count > away.Events.Count)
+        if (existing != null && IsEarlierSnapshot(existing, away))
         {
-            var awayPath = Path.Combine(resultsFolder, GameResultsStore.FileName(away)[..^".json".Length] + ".away.json");
+            winner = GameResultsStore.Save(resultsFolder, away);
+            if (!string.Equals(Path.GetFullPath(existingPath!), Path.GetFullPath(winner), StringComparison.OrdinalIgnoreCase))
+                File.Delete(existingPath!);
+        }
+        else if (existing != null && existing.Events.Count >= away.Events.Count)
+        {
+            var awayPath = FreeName(Path.Combine(resultsFolder, GameResultsStore.FileName(away)[..^".json".Length] + ".away"), ".json");
             File.WriteAllText(awayPath, JsonSerializer.Serialize(away, GameResultsStore.JsonOptions));
             winner = existingPath!;
         }
         else
         {
             if (existingPath != null)
-                File.Move(existingPath, existingPath[..^".json".Length] + ".home.json", overwrite: true);
+                File.Move(existingPath, FreeName(existingPath[..^".json".Length] + ".home", ".json"));
             winner = GameResultsStore.Save(resultsFolder, away);
         }
         if (package.Log != null)
         {
             var logPath = Path.Combine(resultsFolder, GameResultsStore.LogFileName(away));
-            if (File.Exists(logPath) && File.ReadAllText(logPath) != package.Log)
-                logPath = logPath[..^".log.txt".Length] + ".away.log.txt";
+            if (File.Exists(logPath) && !package.Log.StartsWith(File.ReadAllText(logPath)))
+                logPath = FreeName(logPath[..^".log.txt".Length] + ".away", ".log.txt");
             File.WriteAllText(logPath, package.Log);
         }
         return winner;
+    }
+
+    /// <summary>The older file is the same game written up to an earlier moment: its events start the newer file's.</summary>
+    private static bool IsEarlierSnapshot(GameResultsFile older, GameResultsFile newer) =>
+        older.SessionId == newer.SessionId && older.Events.Count <= newer.Events.Count &&
+        older.Events.Zip(newer.Events).All(p => p.First.Seq == p.Second.Seq && p.First.At == p.Second.At && p.First.Kind == p.Second.Kind);
+
+    /// <summary>&lt;stem&gt;&lt;extension&gt;, or &lt;stem&gt;.1&lt;extension&gt;, .2 … whichever does not exist yet.</summary>
+    private static string FreeName(string stem, string extension)
+    {
+        var path = stem + extension;
+        for (var i = 1; File.Exists(path); i++) path = $"{stem}.{i}{extension}";
+        return path;
     }
 
     private static void Add(ZipArchive archive, string name, byte[] bytes)

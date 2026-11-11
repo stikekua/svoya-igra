@@ -93,6 +93,18 @@ public sealed class GamePackageTests : IDisposable
     }
 
     [Fact]
+    public void A_left_over_temp_file_does_not_block_a_new_package()
+    {
+        var path = Path.Combine(_folder, "game.sgpack");
+        File.WriteAllText(path + ".tmp", "a write that failed half way");
+
+        WriteSample();
+
+        Assert.Equal(_packageId, GamePackageFile.Open(path).Manifest.PackageId);
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
     public void Two_cells_with_one_multimedia_id_store_it_once()
     {
         var game = SampleGame() with { Cells = [Cell(1, 1, 1, media: MediaId), Cell(1, 1, 2, media: MediaId)] };

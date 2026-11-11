@@ -94,6 +94,18 @@ public sealed class AwayJournalTests : IDisposable
     }
 
     [Fact]
+    public void A_left_over_temp_file_does_not_block_a_new_results_package()
+    {
+        var path = Path.Combine(_folder, "again.sgresult");
+        File.WriteAllText(path + ".tmp", "a write that failed half way");
+
+        ResultsPackageFile.Write(path, Manifest(), FullJournal(), null, null);
+
+        Assert.Equal(_sessionId, ResultsPackageFile.Read(path).Manifest.SessionId);
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
     public void A_newer_results_package_is_refused()
     {
         var path = Path.Combine(_folder, "new.sgresult");
@@ -148,6 +160,48 @@ public sealed class AwayJournalTests : IDisposable
         var kept = Directory.GetFiles(home, "*.home.json").Single();
         Assert.Equal(homeResults.Events.Count, GameResultsStore.Load(kept).Events.Count);
         Assert.Equal(Results(4).Events.Count, GameResultsStore.FindSession(home, _sessionId)!.Events.Count);
+    }
+
+    [Fact]
+    public void PlaceResults_twice_keeps_one_file()
+    {
+        var home = Path.Combine(_folder, "home");
+
+        ResultsPackageFile.PlaceResults(Package(2), home);
+        var placed = ResultsPackageFile.PlaceResults(Package(2), home);
+
+        Assert.Equal([Path.GetFileName(placed)], Directory.GetFiles(home, "*.json").Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void PlaceResults_of_a_later_snapshot_replaces_the_earlier_one_in_place()
+    {
+        var home = Path.Combine(_folder, "home");
+        var early = Results(1);
+        early.Events.RemoveAt(early.Events.Count - 1); // the correction comes later: the early file is a prefix
+        ResultsPackageFile.PlaceResults(Package(1) with { Results = early }, home);
+
+        var placed = ResultsPackageFile.PlaceResults(Package(1), home);
+
+        Assert.Equal([Path.GetFileName(placed)], Directory.GetFiles(home, "*.json").Select(Path.GetFileName));
+        Assert.Equal(Results(1).Events.Count, GameResultsStore.Load(placed!).Events.Count);
+    }
+
+    [Fact]
+    public void PlaceResults_never_overwrites_a_kept_copy()
+    {
+        var home = Path.Combine(_folder, "home");
+        var homeResults = Results(1);
+        homeResults.StartedAt = T.AddHours(-1);
+        var homePath = GameResultsStore.Save(home, homeResults);
+        var earlierCopy = homePath[..^".json".Length] + ".home.json";
+        File.WriteAllText(earlierCopy, File.ReadAllText(homePath).Replace("\"format\": 2", "\"format\": 1"));
+        var before = File.ReadAllText(earlierCopy);
+
+        ResultsPackageFile.PlaceResults(Package(4), home);
+
+        Assert.Equal(before, File.ReadAllText(earlierCopy));
+        Assert.Equal(2, Directory.GetFiles(home, "*.home*.json").Length);
     }
 
     [Fact]

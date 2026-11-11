@@ -122,11 +122,16 @@ public class AwayService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory)
     private async Task<PackageGame> PackageGameAsync(SessionSummaryDto session)
     {
         var board = await _setup.GetBoardAsync(session.Id);
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        // The cell's own question Id: the bank question may be deleted while the game is away.
+        var stored = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.SessionId == session.Id)
+            .ToDictionaryAsync(c => (c.Round, c.TopicOrder, c.Level), c => c.QuestionId);
         return new PackageGame(
             session.Host?.Name,
             session.Teams.Select(t => new PackageTeam(t.Index, t.Name, t.Members.Select(m => m.Name).ToList())).ToList(),
             board.Select(c => new PackageCell(
-                c.Key.Round, c.Key.TopicOrder, c.Key.Level, c.TopicId, c.TopicName, c.SourceTopicName, c.Question?.Id,
+                c.Key.Round, c.Key.TopicOrder, c.Key.Level, c.TopicId, c.TopicName, c.SourceTopicName,
+                stored.GetValueOrDefault((c.Key.Round, c.Key.TopicOrder, c.Key.Level)),
                 c.Question?.Text, c.Question?.Answer, c.TextOverride, c.AnswerOverride, (int)(c.Question?.Type ?? default),
                 c.Question?.MultimediaId ?? EmptyMultimedia, (int)c.Special, c.CatPrice, c.IsChosen, c.PlayedAt)).ToList());
     }

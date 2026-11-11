@@ -21,6 +21,9 @@ public static class GamePackageFile
         var temp = path + ".tmp";
         var files = new List<PackageFileEntry>();
         PackageManifest manifest;
+        File.Delete(temp); // a write that failed before
+        try
+        {
         using (var archive = ZipFile.Open(temp, ZipArchiveMode.Create))
         {
             files.Add(AddBytes(archive, GameEntry, JsonSerializer.SerializeToUtf8Bytes(game, GameResultsStore.JsonOptions)));
@@ -35,6 +38,12 @@ public static class GamePackageFile
             AddBytes(archive, ManifestEntry, JsonSerializer.SerializeToUtf8Bytes(manifest, GameResultsStore.JsonOptions));
         }
         File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temp);
+            throw;
+        }
         return manifest;
     }
 
