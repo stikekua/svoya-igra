@@ -99,6 +99,10 @@ namespace SvoyaIgra.Game.ViewModels
             set { _patchAnswer = value; OnPropertyChanged(nameof(PatchAnswer)); }
         }
 
+        /// <summary>Asks the host a yes / no question (a MessageBox; GameSmoke answers it itself).</summary>
+        public Func<string, bool> Confirm { get; set; } = question =>
+            System.Windows.MessageBox.Show(question, "Question setup", System.Windows.MessageBoxButton.YesNo) == System.Windows.MessageBoxResult.Yes;
+
         public RelayCommand FillRandomCommand { get; private set; }
         public RelayCommand SelectNodeCommand { get; private set; }
         public RelayCommand ReplaceQuestionCommand { get; private set; }
@@ -116,7 +120,11 @@ namespace SvoyaIgra.Game.ViewModels
         {
             FillRandomCommand = new RelayCommand(async p => await SafeAsync(async () =>
             {
-                await _setup.FillRandomAsync(SelectedSession.Id, onlyEmpty: Convert.ToBoolean(p));
+                var onlyEmpty = Convert.ToBoolean(p);
+                if (!onlyEmpty && Tree.Any(r => r.Topics.Count > 0) &&
+                    !Confirm("Replace the whole board with a random one? Its Cats, Auctions, text patches and the chosen final go too."))
+                    return;
+                await _setup.FillRandomAsync(SelectedSession.Id, onlyEmpty);
                 await AfterChangeAsync();
             }), _ => SelectedSession != null && !IsReadOnly);
             SelectNodeCommand = new RelayCommand(async p => await SelectNodeAsync(p));
@@ -313,12 +321,27 @@ namespace SvoyaIgra.Game.ViewModels
             foreach (var n in await _setup.GetNotesAsync(SelectedSession.Id)) SessionNotes.Add(n);
         }
 
-        /// <summary>A change while this session is the running game: the game takes the new cells and logs the change.</summary>
+        /// <summary>
+        /// A change while this session is loaded into the game. Before Start the game takes the whole board again
+        /// (topics, specials, prices); during the game unplayed cells and the final not yet open take the new questions,
+        /// and the change goes to the game log.
+        /// </summary>
         private async Task ApplyToRunningGameAsync()
         {
             var game = ViewModelLocator.GameViewModel;
             if (SelectedSession == null || game.SessionId != SelectedSession.Id) return;
+            if (!game.IsGameStarted)
+            {
+                await LoadIntoGameAsync(checkFirst: false);
+                return;
+            }
             var board = await _setup.GetBoardAsync(SelectedSession.Id);
+            if (!game.IsFinalQuestionOpen)
+            {
+                var finalCells = board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).ToList();
+                FinalQuestions = finalCells.Select(QuestionOf).ToList();
+                if (FinalQuestions.Count > 0) FinalQuestionSetup = FinalQuestions[Math.Max(0, finalCells.FindIndex(c => c.IsChosen))];
+            }
             var notes = await _setup.GetNotesAsync(SelectedSession.Id);
             var fresh = notes.Where(n => n.Kind == NoteKind.Auto && n.Seq > _lastNoteSeen).Select(n => n.Text).ToList();
             _lastNoteSeen = notes.Count == 0 ? 0 : notes.Max(n => n.Seq);

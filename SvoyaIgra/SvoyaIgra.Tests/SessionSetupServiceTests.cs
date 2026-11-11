@@ -644,6 +644,20 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         Assert.DoesNotContain(afterRemove, p => p.IsError);
     }
 
+    [Fact]
+    public async Task Check_reports_topic_rows_the_fill_could_not_place()
+    {
+        // 17 valid topics: one row of the board stays without a topic.
+        var id = await SessionWithBoardAsync(roundTopics: 17);
+
+        var errors = (await Dal.Setup.CheckAsync(id)).Where(p => p.IsError).ToList();
+
+        var missing = Assert.Single(errors);
+        Assert.Equal(new CellKey(3, 5, 1), missing.Cell);
+        Assert.Contains("no topic", missing.Text);
+        Assert.Equal(85, (await Dal.Setup.GetBoardAsync(id)).Count(c => c.Key.Round <= 3));
+    }
+
     // ---- helpers ----
 
     protected async Task<DateTime?> StartedAtAsync(Guid id)

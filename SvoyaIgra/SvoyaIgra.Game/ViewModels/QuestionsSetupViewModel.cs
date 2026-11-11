@@ -419,6 +419,10 @@ namespace SvoyaIgra.Game.ViewModels
                 }
 
                 AllRoundsQuestions = rounds;
+                // Made-up questions are no session: nothing of this game goes to the last loaded one.
+                SelectedSession = null;
+                ViewModelLocator.GameViewModel.SessionId = Guid.Empty;
+                ViewModelLocator.GameViewModel.BeginResults(Guid.NewGuid());
                 FinalQuestionSetup = new Question("some final question text", "some final question answer", 0, (QuestionTypeEnum)1, true, "Just Final question");
                 RefreshQuestionMethod(null);
             }

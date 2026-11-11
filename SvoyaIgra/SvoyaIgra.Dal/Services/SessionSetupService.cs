@@ -618,6 +618,9 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                     Warning(c.Key, $"{Label(c)}: the question was played on {c.PlayedBefore[0].StartedAt.ToLocalTime():d} ({string.Join(", ", c.PlayedBefore[0].People)}).");
             }
         }
+        // A row the fill could not place (too few free topics in the bank) leaves the round short of a topic.
+        foreach (var (round, order) in RoundRows().Where(r => !cells.Any(c => c.Round == r.Round && c.TopicOrder == r.TopicOrder)))
+            Error(new CellKey(round, order, 1), $"Round {round}, topic {order + 1}: no topic. Fill empty cells, or the bank has too few free topics.");
         try { CheckSpecialLimits(cells); }
         catch (SetupRuleException e) { Error(null, e.Message); }
 

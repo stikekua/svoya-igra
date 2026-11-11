@@ -133,6 +133,10 @@ public static class Program
         await setup.LoadIntoGameAsync();
         await WaitFor(() => vm.AllRoundsQuestions.Sum(r => r.Count) > 0, "round questions loaded");
         await CheckLoadedBoard(vm, dal, sessionId, playingAuthor);
+        await setup.SelectNodeAsync(setup.Tree[2].Topics[0].Cells[0]);
+        await setup.SetSpecialAsync(CellSpecial.Auction);
+        Check(vm.AllRoundsQuestions[2][0].Questions[0].SpecialityType == SpecialityTypesEnum.Auction,
+            $"a change after Load into game, before Start, reaches the game (got {vm.AllRoundsQuestions[2][0].Questions[0].SpecialityType}; {setup.SetupMessage})");
         await Task.Delay(1500);
         Log($"game {setup.GameId}: rounds [{string.Join(",", vm.AllRoundsQuestions.Select(r => r.Count))}], final questions {setup.FinalQuestions?.Count ?? 0}");
         await WaitFor(() => setup.MediaStatus.Length > 0 && !setup.MediaStatus.EndsWith("fetching..."), "media prefetched");
@@ -408,6 +412,9 @@ public static class Program
                 "results file format 2: every closed question has its board cell");
         }
         await ContinueAfterCrash(vm, setup, dal, sessionId);
+        setup.GetTestQuestionsCommand.Execute(null);
+        await Step(800);
+        Check(vm.SessionId == Guid.Empty, "test questions are not the session's game: no start, names or played cells go to it");
     }
 
     /// <summary>
@@ -437,6 +444,8 @@ public static class Program
         await setup.AddMemberAsync(setup.Teams[0], setup.People.Single(p => p.Id == player.Id));
         await setup.RenameTeamAsync(setup.Teams[0], "Smoke Red");
         Check(setup.Teams[0].Members.Any(m => m.Id == player.Id), "the player is in Red");
+        await setup.AddMemberAsync(setup.Teams[1], setup.People.Single(p => p.Id == player.Id)); // already in Red
+        Check(setup.SetupMessage.Contains("one team") && setup.Teams[1].Members.Count == 0, $"a refused team change says why, no crash (got '{setup.SetupMessage}')");
         Check(setup.ExcludedSummary.Contains("excluded"), $"the people step tells how many topics are excluded (got '{setup.ExcludedSummary}')");
 
         var id = setup.GameId;
@@ -461,6 +470,14 @@ public static class Program
     {
         setup.SetupStep = QuestionsSetupViewModel.BoardStep;
         await setup.RefreshBoardAsync();
+        var boardBefore = (await dal.GetBoardAsync(id)).Select(c => c.Question?.Id).ToList();
+        string? asked = null;
+        setup.Confirm = q => { asked = q; return false; };
+        setup.FillRandomCommand.Execute(false);
+        await Step(1500);
+        Check(asked != null && (await dal.GetBoardAsync(id)).Select(c => c.Question?.Id).SequenceEqual(boardBefore),
+            "Fill at random asks first; No keeps the board");
+        setup.Confirm = _ => true;
         Check(setup.Tree.Count == 3 && setup.Tree.All(r => r.Topics.Count == 6 && r.Topics.All(t => t.Cells.Count == 5)), "the board tree has 3 rounds of 6 topics of 5 cells");
         Check(setup.Tree[0].Counts == "🐱 1/2 · 🔨 1/2" && setup.Tree[1].Counts == "🐱 0/2 · 🔨 1/2", $"round counts of Cats and Auctions (got '{setup.Tree[0].Counts}', '{setup.Tree[1].Counts}')");
 

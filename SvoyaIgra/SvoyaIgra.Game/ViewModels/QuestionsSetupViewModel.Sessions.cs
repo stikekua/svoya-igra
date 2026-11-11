@@ -81,7 +81,7 @@ namespace SvoyaIgra.Game.ViewModels
                 _host = value;
                 OnPropertyChanged(nameof(Host));
                 if (_loadingSession || SelectedSession == null) return;
-                _ = SafeAsync(() => SetHostAsync(value));
+                _ = SetHostAsync(value);
             }
         }
 
@@ -220,32 +220,33 @@ namespace SvoyaIgra.Game.ViewModels
             await LoadIntoGameAsync(checkFirst: false);
         }
 
-        public async Task SetHostAsync(PersonDto person)
+        // Called from async-void commands: a refusal or a database error goes to SetupMessage, never out of here.
+        public Task SetHostAsync(PersonDto person) => SafeAsync(async () =>
         {
             await _setup.SetHostAsync(SelectedSession.Id, person?.Id);
             _host = person;
             OnPropertyChanged(nameof(Host));
             await ReloadSessionAsync();
-        }
+        });
 
-        public async Task AddMemberAsync(TeamSetup team, PersonDto person)
+        public Task AddMemberAsync(TeamSetup team, PersonDto person) => SafeAsync(async () =>
         {
             await _setup.SetTeamMembersAsync(SelectedSession.Id, team.Index, team.Members.Select(m => m.Id).Append(person.Id).ToList());
             await ReloadSessionAsync();
-        }
+        });
 
-        public async Task RemoveMemberAsync(TeamSetup team, PersonDto person)
+        public Task RemoveMemberAsync(TeamSetup team, PersonDto person) => SafeAsync(async () =>
         {
             await _setup.SetTeamMembersAsync(SelectedSession.Id, team.Index, team.Members.Where(m => m.Id != person.Id).Select(m => m.Id).ToList());
             await ReloadSessionAsync();
-        }
+        });
 
-        public async Task RenameTeamAsync(TeamSetup team, string name)
+        public Task RenameTeamAsync(TeamSetup team, string name) => SafeAsync(async () =>
         {
             await _setup.RenameTeamAsync(SelectedSession.Id, team.Index, name);
             team.Name = name;
             await ReloadSessionAsync();
-        }
+        });
 
         private async Task CreatePersonAsync()
         {
