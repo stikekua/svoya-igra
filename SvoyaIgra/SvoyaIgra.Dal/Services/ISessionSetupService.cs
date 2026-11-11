@@ -30,4 +30,31 @@ public interface ISessionSetupService
 
     /// <summary>A team's name is cosmetic: it can change at any time, also during the game.</summary>
     Task RenameTeamAsync(Guid sessionId, int index, string name);
+
+    /// <summary>Every cell, ordered by round, topic order and level.</summary>
+    Task<IReadOnlyList<BoardCellDto>> GetBoardAsync(Guid sessionId);
+
+    /// <summary>
+    /// Fills the board at random: 18 round topics with every level, teams + 1 final topics, one question per cell,
+    /// skipping topics of playing authors. <paramref name="onlyEmpty"/> keeps what is there and fills the gaps.
+    /// </summary>
+    Task FillRandomAsync(Guid sessionId, bool onlyEmpty);
+
+    /// <summary>Questions of the cell's topic and level (the current one included).</summary>
+    Task<OptionsDto<QuestionOptionDto>> GetQuestionOptionsAsync(Guid sessionId, CellKey cell);
+
+    /// <summary>Puts another question of the same topic and level into the cell; clears a text patch.</summary>
+    Task ReplaceQuestionAsync(Guid sessionId, CellKey cell, int questionId);
+
+    /// <summary>Topics that can replace a topic of the board: valid, not on the board, not a Cat's topic, not excluded.</summary>
+    Task<OptionsDto<TopicOptionDto>> GetTopicOptionsAsync(Guid sessionId, int round, int topicOrder);
+
+    /// <summary>Puts another topic into a board row, with a random question per level; its specials go.</summary>
+    Task ReplaceTopicAsync(Guid sessionId, int round, int topicOrder, int topicId);
+
+    /// <summary>Number of questions per level in the bank.</summary>
+    Task<IReadOnlyDictionary<int, int>> GetTopicLevelCountsAsync(int topicId);
+
+    /// <summary>Swaps two round topics (rounds 1-3) with their cells; a Cat's price resets to its new nominal.</summary>
+    Task MoveTopicAsync(Guid sessionId, int round, int topicOrder, int toRound, int toTopicOrder);
 }

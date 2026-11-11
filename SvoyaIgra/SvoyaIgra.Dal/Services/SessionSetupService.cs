@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Helpers;
+using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.Dal.Services;
 
@@ -94,6 +95,326 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                    ?? throw new InvalidOperationException($"Team {index} of session {sessionId} does not exist.");
         team.Name = name.Trim();
         await db.SaveChangesAsync();
+    }
+
+    // ---- board ----
+
+    public const int RoundsCount = 3;
+    public const int TopicsPerRound = 6;
+    public const int LevelsCount = 5;
+
+    /// <summary>The price a round cell has on the board: level x 100 x round.</summary>
+    public static int Nominal(int round, int level) => level * 100 * round;
+
+    public async Task<IReadOnlyList<BoardCellDto>> GetBoardAsync(Guid sessionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var cells = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.SessionId == sessionId).ToListAsync();
+        var questionIds = cells.Where(c => c.QuestionId != null).Select(c => c.QuestionId!.Value).Distinct().ToList();
+        var questions = await db.Set<Question>().AsNoTracking().Where(q => questionIds.Contains(q.Id)).ToDictionaryAsync(q => q.Id);
+        var topicIds = cells.Select(c => c.TopicId).Concat(questions.Values.Select(q => q.TopicId)).Distinct().ToList();
+        var topics = await db.Set<Topic>().AsNoTracking().Where(t => topicIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name);
+        var authorIds = questions.Values.Select(q => q.AuthorId).Distinct().ToList();
+        var authors = await db.Set<Author>().AsNoTracking().Where(a => authorIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name);
+        var excluded = (await ExcludedTopics(db, sessionId).Where(t => topicIds.Contains(t)).ToListAsync()).ToHashSet();
+        var playedBefore = await PlayedBeforeAsync(db, sessionId, questionIds, []);
+
+        return cells.OrderBy(c => c.Round).ThenBy(c => c.TopicOrder).ThenBy(c => c.Level).Select(c =>
+        {
+            var q = c.QuestionId is { } qid && questions.TryGetValue(qid, out var found) ? found : null;
+            var special = (CellSpecial)c.Special;
+            return new BoardCellDto(
+                new CellKey(c.Round, c.TopicOrder, c.Level), c.TopicId, topics.GetValueOrDefault(c.TopicId, "?"),
+                q?.ToDto(), q == null ? null : authors.GetValueOrDefault(q.AuthorId),
+                special == CellSpecial.Cat && q != null ? topics.GetValueOrDefault(q.TopicId) : null,
+                special, c.CatPrice, c.TextOverride, c.AnswerOverride, c.IsChosen, c.PlayedAt,
+                excluded.Contains(c.TopicId) || (q != null && excluded.Contains(q.TopicId)),
+                q == null ? [] : playedBefore.Questions.GetValueOrDefault(q.Id, []));
+        }).ToList();
+    }
+
+    public async Task FillRandomAsync(Guid sessionId, bool onlyEmpty)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        EnsureNotStarted(session);
+        var lang = LangOf(session);
+        if (!onlyEmpty)
+        {
+            await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId).ExecuteDeleteAsync();
+        }
+        var cells = await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId).ToListAsync();
+        var finalTopics = await db.Set<GameSessionTeam>().CountAsync(t => t.SessionId == sessionId) + 1;
+
+        // Rows (round, topic order) without a topic get a free topic of the right kind.
+        var used = await BoardTopicIds(db, sessionId).ToListAsync();
+        var missingRound = RoundRows().Where(r => !cells.Any(c => c.Round == r.Round && c.TopicOrder == r.TopicOrder)).ToList();
+        var missingFinal = Enumerable.Range(0, finalTopics)
+            .Where(o => !cells.Any(c => c.Round == CellKey.FinalRound && c.TopicOrder == o)).ToList();
+        var roundPool = await FreeTopics(db, sessionId, lang, final: false, used)
+            .OrderBy(x => Guid.NewGuid()).Take(missingRound.Count).Select(t => t.Id).ToListAsync();
+        var finalPool = await FreeTopics(db, sessionId, lang, final: true, used)
+            .OrderBy(x => Guid.NewGuid()).Take(missingFinal.Count).Select(t => t.Id).ToListAsync();
+        foreach (var (row, topicId) in missingRound.Zip(roundPool))
+            for (var level = 1; level <= LevelsCount; level++)
+                cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = row.Round, TopicOrder = row.TopicOrder, Level = level, TopicId = topicId }));
+        foreach (var (order, topicId) in missingFinal.Zip(finalPool))
+            cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = CellKey.FinalRound, TopicOrder = order, Level = CellKey.FinalLevel, TopicId = topicId }));
+        // A row whose topic was there but lost cells (e.g. a deleted level) gets them back.
+        foreach (var row in cells.Where(c => c.Round <= RoundsCount).GroupBy(c => (c.Round, c.TopicOrder)).ToList())
+            for (var level = 1; level <= LevelsCount; level++)
+                if (row.All(c => c.Level != level))
+                    cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = row.Key.Round, TopicOrder = row.Key.TopicOrder, Level = level, TopicId = row.First().TopicId }));
+
+        await FillQuestionsAsync(db, cells.Where(c => c.QuestionId == null && c.Special != (int)CellSpecial.Cat).ToList());
+        var final = cells.Where(c => c.Round == CellKey.FinalRound).ToList();
+        if (final.Count > 0 && !final.Any(c => c.IsChosen)) final.OrderBy(c => c.TopicOrder).First().IsChosen = true;
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<OptionsDto<QuestionOptionDto>> GetQuestionOptionsAsync(Guid sessionId, CellKey key)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var cell = await CellAsync(db, sessionId, key);
+        var topicId = await QuestionTopicOfCell(db, cell);
+        var questions = await db.Set<Question>().AsNoTracking()
+            .Where(q => q.TopicId == topicId && (cell.Special == (int)CellSpecial.Cat || (int)q.Difficulty == key.Level))
+            .OrderBy(q => q.Id).ToListAsync();
+        var excluded = await ExcludedTopics(db, sessionId).AnyAsync(t => t == topicId);
+        if (excluded) return new OptionsDto<QuestionOptionDto>([], questions.Count);
+
+        var authorIds = questions.Select(q => q.AuthorId).Distinct().ToList();
+        var authors = await db.Set<Author>().AsNoTracking().Where(a => authorIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name);
+        var playedBefore = await PlayedBeforeAsync(db, sessionId, questions.Select(q => q.Id).ToList(), []);
+        return new OptionsDto<QuestionOptionDto>(questions.Select(q => new QuestionOptionDto(
+            q.ToDto(), authors.GetValueOrDefault(q.AuthorId, "?"), playedBefore.Questions.GetValueOrDefault(q.Id, []))).ToList(), 0);
+    }
+
+    public async Task ReplaceQuestionAsync(Guid sessionId, CellKey key, int questionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        var cell = await CellAsync(db, sessionId, key);
+        if (cell.PlayedAt != null) throw new SetupLockedException("This question was played: it cannot be replaced.");
+        var topicId = await QuestionTopicOfCell(db, cell);
+        var question = await db.Set<Question>().AsNoTracking().FirstOrDefaultAsync(q => q.Id == questionId)
+                       ?? throw new SetupRuleException("This question no longer exists.");
+        if (question.TopicId != topicId || (cell.Special != (int)CellSpecial.Cat && (int)question.Difficulty != key.Level))
+            throw new SetupRuleException("The question must be of the same topic and level.");
+        if (await ExcludedTopics(db, sessionId).AnyAsync(t => t == topicId))
+            throw new SetupRuleException("A person who plays today has a question in this topic.");
+
+        var old = cell.QuestionId;
+        cell.QuestionId = questionId;
+        cell.TextOverride = null;
+        cell.AnswerOverride = null;
+        if (session.StartedAt != null)
+            await AddAutoNoteAsync(db, sessionId, key, questionId, $"{await CellLabelAsync(db, cell)}: question {old} → {questionId}");
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<OptionsDto<TopicOptionDto>> GetTopicOptionsAsync(Guid sessionId, int round, int topicOrder)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        var final = round == CellKey.FinalRound;
+        var used = await BoardTopicIds(db, sessionId).ToListAsync();
+        var candidates = Candidates(db, LangOf(session), final).Where(t => !used.Contains(t.Id));
+        var excluded = ExcludedTopics(db, sessionId);
+        var hidden = await candidates.CountAsync(t => excluded.Contains(t.Id));
+        var topics = await candidates.Where(t => !excluded.Contains(t.Id)).OrderBy(t => t.Name)
+            .Select(t => new { t.Id, t.Name }).ToListAsync();
+        var playedBefore = await PlayedBeforeAsync(db, sessionId, [], topics.Select(t => t.Id).ToList());
+        return new OptionsDto<TopicOptionDto>(topics.Select(t =>
+            new TopicOptionDto(t.Id, t.Name, playedBefore.Topics.GetValueOrDefault(t.Id, []))).ToList(), hidden);
+    }
+
+    public async Task ReplaceTopicAsync(Guid sessionId, int round, int topicOrder, int topicId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        EnsureNotStarted(session);
+        var final = round == CellKey.FinalRound;
+        var used = await BoardTopicIds(db, sessionId).ToListAsync();
+        if (!await FreeTopics(db, sessionId, LangOf(session), final, used).AnyAsync(t => t.Id == topicId))
+            throw new SetupRuleException("This topic cannot be used here: it is on the board, incomplete, of another language, or its author plays today.");
+
+        var row = await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == round && c.TopicOrder == topicOrder).ToListAsync();
+        var wasChosen = row.Any(c => c.IsChosen);
+        db.RemoveRange(row);
+        await db.SaveChangesAsync();
+        var levels = final ? [CellKey.FinalLevel] : Enumerable.Range(1, LevelsCount).ToArray();
+        var cells = levels.Select(l => Add(db, new GameSessionCell
+        {
+            SessionId = sessionId, Round = round, TopicOrder = topicOrder, Level = l, TopicId = topicId, IsChosen = final && wasChosen,
+        })).ToList();
+        await FillQuestionsAsync(db, cells);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<IReadOnlyDictionary<int, int>> GetTopicLevelCountsAsync(int topicId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        return await db.Set<Question>().Where(q => q.TopicId == topicId).GroupBy(q => q.Difficulty)
+            .Select(g => new { Level = (int)g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Level, x => x.Count);
+    }
+
+    public async Task MoveTopicAsync(Guid sessionId, int round, int topicOrder, int toRound, int toTopicOrder)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        EnsureNotStarted(await SessionAsync(db, sessionId));
+        if (round is < 1 or > RoundsCount || toRound is < 1 or > RoundsCount)
+            throw new SetupRuleException("Only topics of rounds 1-3 can be moved.");
+        if (round == toRound && topicOrder == toTopicOrder) return;
+
+        var cells = await db.Set<GameSessionCell>().AsNoTracking()
+            .Where(c => c.SessionId == sessionId && ((c.Round == round && c.TopicOrder == topicOrder) || (c.Round == toRound && c.TopicOrder == toTopicOrder)))
+            .ToListAsync();
+        var moved = cells.Select(c =>
+        {
+            var from = c.Round == round && c.TopicOrder == topicOrder;
+            var copy = Copy(c);
+            (copy.Round, copy.TopicOrder) = from ? (toRound, toTopicOrder) : (round, topicOrder);
+            if (copy.Special == (int)CellSpecial.Cat && copy.Round != c.Round) copy.CatPrice = Nominal(copy.Round, copy.Level);
+            return copy;
+        }).ToList();
+        CheckSpecialLimits(await db.Set<GameSessionCell>().AsNoTracking()
+            .Where(c => c.SessionId == sessionId && (c.Round == round || c.Round == toRound)).ToListAsync(), cells, moved);
+
+        // Keys change: remove and add again, in one save.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.Set<GameSessionCell>()
+            .Where(c => c.SessionId == sessionId && ((c.Round == round && c.TopicOrder == topicOrder) || (c.Round == toRound && c.TopicOrder == toTopicOrder)))
+            .ExecuteDeleteAsync();
+        db.AddRange(moved);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+    }
+
+    /// <summary>Hook for the Cat and Auction limits on a move (Task 5 fills it in).</summary>
+    private static void CheckSpecialLimits(List<GameSessionCell> roundCells, List<GameSessionCell> before, List<GameSessionCell> after)
+    {
+    }
+
+    private static IEnumerable<(int Round, int TopicOrder)> RoundRows() =>
+        from r in Enumerable.Range(1, RoundsCount) from o in Enumerable.Range(0, TopicsPerRound) select (r, o);
+
+    private static GameSessionCell Add(SvoyaIgraDbContext db, GameSessionCell cell)
+    {
+        db.Add(cell);
+        return cell;
+    }
+
+    private static GameSessionCell Copy(GameSessionCell c) => new()
+    {
+        SessionId = c.SessionId, Round = c.Round, TopicOrder = c.TopicOrder, Level = c.Level, TopicId = c.TopicId,
+        QuestionId = c.QuestionId, Special = c.Special, CatPrice = c.CatPrice, TextOverride = c.TextOverride,
+        AnswerOverride = c.AnswerOverride, IsChosen = c.IsChosen, PlayedAt = c.PlayedAt,
+    };
+
+    private static void EnsureNotStarted(GameSession session)
+    {
+        if (session.StartedAt != null) throw new SetupLockedException("The game has started: the board cannot change.");
+    }
+
+    private static async Task<GameSessionCell> CellAsync(SvoyaIgraDbContext db, Guid sessionId, CellKey key) =>
+        await db.Set<GameSessionCell>().FirstOrDefaultAsync(c =>
+            c.SessionId == sessionId && c.Round == key.Round && c.TopicOrder == key.TopicOrder && c.Level == key.Level)
+        ?? throw new InvalidOperationException($"Cell {key} of session {sessionId} does not exist.");
+
+    /// <summary>The topic a cell's question comes from: its own, or for a Cat the topic of the Cat's question.</summary>
+    private static async Task<int> QuestionTopicOfCell(SvoyaIgraDbContext db, GameSessionCell cell)
+    {
+        if (cell.Special != (int)CellSpecial.Cat || cell.QuestionId == null) return cell.TopicId;
+        return await db.Set<Question>().Where(q => q.Id == cell.QuestionId).Select(q => (int?)q.TopicId).FirstOrDefaultAsync() ?? cell.TopicId;
+    }
+
+    /// <summary>Topics with a question by a person in a team of the session. The host does not exclude.</summary>
+    private static IQueryable<int> ExcludedTopics(SvoyaIgraDbContext db, Guid sessionId)
+    {
+        var playing = db.Set<GameSessionTeamMember>().Where(m => m.SessionId == sessionId).Select(m => m.PersonId);
+        var authors = db.Set<Person>().Where(p => playing.Contains(p.Id) && p.AuthorId != null).Select(p => p.AuthorId!.Value);
+        return db.Set<Question>().Where(q => authors.Contains(q.AuthorId)).Select(q => q.TopicId).Distinct();
+    }
+
+    /// <summary>Topics on the board, including the topics the Cats take their questions from.</summary>
+    private static IQueryable<int> BoardTopicIds(SvoyaIgraDbContext db, Guid sessionId)
+    {
+        var cells = db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId);
+        var catTopics = db.Set<Question>()
+            .Where(q => cells.Any(c => c.Special == (int)CellSpecial.Cat && c.QuestionId == q.Id)).Select(q => q.TopicId);
+        return cells.Select(c => c.TopicId).Union(catTopics);
+    }
+
+    /// <summary>Round topics with every level, or final topics with a final question, of the language.</summary>
+    private static IQueryable<Topic> Candidates(SvoyaIgraDbContext db, string lang, bool final) => final
+        ? db.Set<Topic>().Where(t => t.Difficulty == TopicDifficulty.Final && t.Lang == lang &&
+                                     db.Set<Question>().Any(q => q.TopicId == t.Id && q.Difficulty == QuestionDifficulty.LevelFinal))
+        : GameService.ValidRoundTopics(db, lang);
+
+    private static IQueryable<Topic> FreeTopics(SvoyaIgraDbContext db, Guid sessionId, string lang, bool final, List<int> used)
+    {
+        var excluded = ExcludedTopics(db, sessionId);
+        return Candidates(db, lang, final).Where(t => !used.Contains(t.Id) && !excluded.Contains(t.Id));
+    }
+
+    /// <summary>A random question of each cell's topic and level.</summary>
+    private static async Task FillQuestionsAsync(SvoyaIgraDbContext db, List<GameSessionCell> cells)
+    {
+        var topicIds = cells.Select(c => c.TopicId).Distinct().ToList();
+        var questions = await db.Set<Question>().AsNoTracking().Where(q => topicIds.Contains(q.TopicId))
+            .Select(q => new { q.Id, q.TopicId, Level = (int)q.Difficulty }).ToListAsync();
+        foreach (var cell in cells)
+        {
+            var choice = questions.Where(q => q.TopicId == cell.TopicId && q.Level == cell.Level).ToList();
+            cell.QuestionId = choice.Count == 0 ? null : choice[Random.Shared.Next(choice.Count)].Id;
+        }
+    }
+
+    private sealed record PlayedBefore(
+        Dictionary<int, IReadOnlyList<PlayedBeforeDto>> Questions, Dictionary<int, IReadOnlyList<PlayedBeforeDto>> Topics);
+
+    /// <summary>Other started sessions whose board had these questions or topics.</summary>
+    private static async Task<PlayedBefore> PlayedBeforeAsync(SvoyaIgraDbContext db, Guid sessionId, List<int> questionIds, List<int> topicIds)
+    {
+        var started = db.Set<GameSession>().Where(s => s.Id != sessionId && s.StartedAt != null);
+        var hits = await db.Set<GameSessionCell>().AsNoTracking()
+            .Where(c => started.Any(s => s.Id == c.SessionId) &&
+                        ((c.QuestionId != null && questionIds.Contains(c.QuestionId.Value)) || topicIds.Contains(c.TopicId)))
+            .Select(c => new { c.SessionId, c.QuestionId, c.TopicId }).ToListAsync();
+        var sessionIds = hits.Select(h => h.SessionId).Distinct().ToList();
+        var startedAt = await db.Set<GameSession>().Where(s => sessionIds.Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => s.StartedAt!.Value);
+        var members = await db.Set<GameSessionTeamMember>().Where(m => sessionIds.Contains(m.SessionId))
+            .Join(db.Set<Person>(), m => m.PersonId, p => p.Id, (m, p) => new { m.SessionId, p.Name }).ToListAsync();
+        var infos = sessionIds.ToDictionary(id => id, id => new PlayedBeforeDto(id, startedAt[id],
+            members.Where(m => m.SessionId == id).Select(m => m.Name).Order().ToList()));
+
+        IReadOnlyList<PlayedBeforeDto> Of(IEnumerable<Guid> ids) =>
+            ids.Distinct().Select(id => infos[id]).OrderByDescending(i => i.StartedAt).ToList();
+        return new PlayedBefore(
+            hits.Where(h => h.QuestionId != null && questionIds.Contains(h.QuestionId.Value)).GroupBy(h => h.QuestionId!.Value)
+                .ToDictionary(g => g.Key, g => Of(g.Select(h => h.SessionId))),
+            hits.Where(h => topicIds.Contains(h.TopicId)).GroupBy(h => h.TopicId)
+                .ToDictionary(g => g.Key, g => Of(g.Select(h => h.SessionId))));
+    }
+
+    /// <summary>"Round 1 · Films · 200" for notes and the game log.</summary>
+    private static async Task<string> CellLabelAsync(SvoyaIgraDbContext db, GameSessionCell cell)
+    {
+        var topic = await db.Set<Topic>().Where(t => t.Id == cell.TopicId).Select(t => t.Name).FirstOrDefaultAsync() ?? "?";
+        return cell.Round == CellKey.FinalRound ? $"Final · {topic}" : $"Round {cell.Round} · {topic} · {Nominal(cell.Round, cell.Level)}";
+    }
+
+    /// <summary>A note written by the setup itself (replace, text patch).</summary>
+    private static async Task AddAutoNoteAsync(SvoyaIgraDbContext db, Guid sessionId, CellKey? key, int? questionId, string text)
+    {
+        var seq = (await db.Set<GameSessionNote>().Where(n => n.SessionId == sessionId).MaxAsync(n => (int?)n.Seq) ?? 0) + 1;
+        db.Add(new GameSessionNote
+        {
+            SessionId = sessionId, Seq = seq, At = DateTime.UtcNow, Kind = 1, Text = text,
+            Round = key?.Round, TopicOrder = key?.TopicOrder, Level = key?.Level, QuestionId = questionId,
+        });
     }
 
     // ---- helpers ----

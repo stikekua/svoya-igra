@@ -10,7 +10,7 @@ namespace SvoyaIgra.Dal.Services;
 
 public class GameService : IGameService
 {
-    private static readonly QuestionDifficulty[] RoundLevels =
+    internal static readonly QuestionDifficulty[] RoundLevels =
     {
         QuestionDifficulty.Level1,
         QuestionDifficulty.Level2,
@@ -193,7 +193,7 @@ public class GameService : IGameService
     }
 
     /// <summary>Round topics of the language that have at least one question of every level 1-5.</summary>
-    private static IQueryable<Topic> ValidRoundTopics(SvoyaIgraDbContext db, string lang)
+    internal static IQueryable<Topic> ValidRoundTopics(SvoyaIgraDbContext db, string lang)
     {
         var completeTopicIds = db.Set<Question>()
             .Where(q => RoundLevels.Contains(q.Difficulty))
