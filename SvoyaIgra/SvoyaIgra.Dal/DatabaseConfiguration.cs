@@ -29,6 +29,7 @@ public static class DatabaseConfiguration
         services.AddSingleton<IQuestionService, QuestionService>();
         services.AddSingleton<IGameService, GameService>();
         services.AddSingleton<IGameResultsService, GameResultsService>();
+        services.AddSingleton<ISessionSetupService, SessionSetupService>();
 
         return services;
     }

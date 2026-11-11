@@ -33,6 +33,37 @@ public sealed class Seed(TestDatabase db)
         TopicAsync(name, lang, TopicDifficulty.Final,
             withFinalQuestion ? [(int)QuestionDifficulty.LevelFinal] : []);
 
+    /// <summary>A round topic with all five levels, every question by the given author.</summary>
+    public Task<int> RoundTopicByAsync(string name, int authorId, string lang = "ru") =>
+        TopicAsync(name, lang, TopicDifficulty.Round, [1, 2, 3, 4, 5], authorId);
+
+    /// <summary>A final topic whose final question is by the given author.</summary>
+    public Task<int> FinalTopicByAsync(string name, int authorId, string lang = "ru") =>
+        TopicAsync(name, lang, TopicDifficulty.Final, [(int)QuestionDifficulty.LevelFinal], authorId);
+
+    /// <summary>One more question in an existing topic, e.g. by another author.</summary>
+    public async Task<int> QuestionAsync(int topicId, int level, int authorId, string text)
+    {
+        await using var ctx = db.CreateContext();
+        var question = new Question
+        {
+            TopicId = topicId, AuthorId = authorId, Type = QuestionType.Text, Difficulty = (QuestionDifficulty)level,
+            Text = text, Answer = $"{text} answer", MultimediaId = Guid.Empty.ToString(),
+        };
+        ctx.Add(question);
+        await ctx.SaveChangesAsync();
+        return question.Id;
+    }
+
+    public async Task<int> PersonAsync(string name, int? authorId = null)
+    {
+        await using var ctx = db.CreateContext();
+        var person = new Person { Name = name, AuthorId = authorId };
+        ctx.Add(person);
+        await ctx.SaveChangesAsync();
+        return person.Id;
+    }
+
     public async Task<List<int>> RoundTopicsAsync(int count, string lang = "ru", string prefix = "Round")
     {
         var ids = new List<int>();
@@ -40,9 +71,9 @@ public sealed class Seed(TestDatabase db)
         return ids;
     }
 
-    private async Task<int> TopicAsync(string name, string lang, TopicDifficulty difficulty, int[] levels)
+    private async Task<int> TopicAsync(string name, string lang, TopicDifficulty difficulty, int[] levels, int? authorId = null)
     {
-        _authorId ??= await AuthorAsync();
+        authorId ??= _authorId ??= await AuthorAsync();
         await using var ctx = db.CreateContext();
         var topic = new Topic { Name = name, Lang = lang, Difficulty = difficulty };
         ctx.Add(topic);
@@ -52,7 +83,7 @@ public sealed class Seed(TestDatabase db)
             ctx.Add(new Question
             {
                 TopicId = topic.Id,
-                AuthorId = _authorId.Value,
+                AuthorId = authorId.Value,
                 Type = QuestionType.Text,
                 Difficulty = (QuestionDifficulty)level,
                 Text = $"{name} question {level}",
