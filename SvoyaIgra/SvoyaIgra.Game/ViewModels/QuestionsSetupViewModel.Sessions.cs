@@ -122,6 +122,7 @@ namespace SvoyaIgra.Game.ViewModels
         public RelayCommand ContinueSessionCommand { get; private set; }
         public RelayCommand CreatePersonCommand { get; private set; }
         public RelayCommand LoadIntoGameCommand { get; private set; }
+        public RelayCommand RefreshChecksCommand { get; private set; }
 
         private bool _loadingSession;
         private bool _hasErrors = true;
@@ -139,6 +140,7 @@ namespace SvoyaIgra.Game.ViewModels
                 p => (p as SessionSummaryDto ?? SelectedSession) is { Status: SessionStatus.Playing });
             CreatePersonCommand = new RelayCommand(async _ => await SafeAsync(CreatePersonAsync), _ => !string.IsNullOrWhiteSpace(NewPersonName));
             LoadIntoGameCommand = new RelayCommand(async _ => await SafeAsync(LoadIntoGameAsync), _ => SelectedSession != null && !_hasErrors);
+            RefreshChecksCommand = new RelayCommand(async _ => await SafeAsync(RefreshChecksAsync), _ => SelectedSession != null);
             InitBoardSteps();
         }
 
@@ -147,7 +149,6 @@ namespace SvoyaIgra.Game.ViewModels
             OpenSessionCommand?.RaiseCanExecuteChanged();
             ContinueSessionCommand?.RaiseCanExecuteChanged();
             LoadIntoGameCommand?.RaiseCanExecuteChanged();
-            GetRealQuestionsFromDbCommand?.RaiseCanExecuteChanged();
             foreach (var t in Teams) { t.AddMemberCommand.RaiseCanExecuteChanged(); t.RemoveMemberCommand.RaiseCanExecuteChanged(); }
         }
 
@@ -207,6 +208,8 @@ namespace SvoyaIgra.Game.ViewModels
             SelectedNode = null;
             await RefreshBoardAsync();
             await RefreshChecksAsync();
+            await RefreshNotesAsync();
+            _lastNoteSeen = SessionNotes.Count == 0 ? 0 : SessionNotes.Max(n => n.Seq);
             if (session.Status == SessionStatus.Prepared && SetupStep == GameStep) SetupStep = CheckStep;
         }
 
@@ -288,7 +291,7 @@ namespace SvoyaIgra.Game.ViewModels
             RaiseSessionCommands();
         }
 
-        /// <summary>Hook for the Check step (Task 10).</summary>
+        /// <summary>The check's problems for the Check step.</summary>
         partial void OnSetupChecked(IReadOnlyList<SetupProblemDto> problems);
 
         /// <summary>

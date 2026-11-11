@@ -350,6 +350,7 @@ public static class Program
                 Check(status == SessionStatus.Playing, $"the session is Playing once the game started (got {status})");
                 var cell = (await dal.GetBoardAsync(sessionId)).Single(c => c.Key == new CellKey(1, toOpen[0].TopicOrder, toOpen[0].Level));
                 Check(cell.PlayedAt != null, "an opened question's cell is marked played in the database");
+                await ReplaceDuringTheGame(vm, setup, dal, sessionId, toOpen[0]);
             }
             if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0) await RoundBoard(vm, toOpen[0]);
         }
@@ -520,6 +521,33 @@ public static class Program
         SaveScreenshot("QuestionsSetupWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-setup-final.png"));
         window.Close();
         Check((await dal.CheckAsync(id)).All(p => !p.IsError), "the board is still without errors");
+        await CheckStep(setup, dal, id);
+    }
+
+    /// <summary>The Check step: an emptied cell is an error that keeps the board out of the game, until it is filled again.</summary>
+    private static async Task CheckStep(QuestionsSetupViewModel setup, ISessionSetupService dal, Guid id)
+    {
+        setup.SetupStep = QuestionsSetupViewModel.CheckStep;
+        await setup.RefreshChecksAsync();
+        Check(setup.Problems.All(p => !p.IsError) && setup.LoadIntoGameCommand.CanExecute(null), "Check: the prepared board has no errors");
+        Check(setup.Problems.Any(p => !p.IsError), "Check: warnings are listed too (e.g. teams without players)");
+
+        var factory = App.ServiceProvider.GetRequiredService<IDbContextFactory<SvoyaIgraDbContext>>();
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var cell = await db.Set<SvoyaIgra.Dal.Bo.GameSessionCell>().SingleAsync(c => c.SessionId == id && c.Round == 3 && c.TopicOrder == 1 && c.Level == 4);
+            cell.QuestionId = null;
+            await db.SaveChangesAsync();
+        }
+        await setup.RefreshChecksAsync();
+        var error = setup.Problems.FirstOrDefault(p => p.IsError);
+        Check(error?.Cell == new CellKey(3, 1, 4) && !setup.LoadIntoGameCommand.CanExecute(null), "Check: an empty cell is an error and the board cannot be loaded");
+        setup.GoToProblemCommand.Execute(error);
+        await Step(500);
+        Check(setup.SetupStep == QuestionsSetupViewModel.BoardStep && setup.SelectedCell?.Cell.Key == new CellKey(3, 1, 4), "Check: a problem leads to its cell");
+        setup.FillRandomCommand.Execute(true);
+        await WaitFor(() => setup.LoadIntoGameCommand.CanExecute(null), "the empty cell is filled again");
+        setup.SetupStep = QuestionsSetupViewModel.CheckStep;
     }
 
     /// <summary>Visible buttons and texts of a window that are cut by its right or bottom edge.</summary>
@@ -617,10 +645,67 @@ public static class Program
         vm.OpenQuestionCommand.Execute(played);
         await Step(2500);
         Check(vm.GamePhase == (int)GamePhaseEnum.Question && vm.CurrentQuestion == played, "a played question opens again from the board");
+        await HostNote(vm, played);
         vm.CloseQuestionCommand.Execute(null);
         await Step(1000);
         _questionsPlayed++; // closed a second time: one more closed question in the results file
         Check(vm.GamePhase == (int)GamePhaseEnum.FirstRound, "back on the board");
+    }
+
+    /// <summary>
+    /// During the game the host replaces an unplayed cell from the setup: the game shows the new question, the log and the
+    /// session notes say so; a played cell cannot be replaced.
+    /// </summary>
+    private static async Task ReplaceDuringTheGame(GameViewModel vm, QuestionsSetupViewModel setup, ISessionSetupService dal, Guid sessionId, Question played)
+    {
+        await setup.OpenSessionAsync(sessionId);
+        setup.SetupStep = QuestionsSetupViewModel.BoardStep;
+        Check(setup.IsReadOnly, "during the game the setup is read-only except replaces and patches");
+
+        SetupCellNode? target = null;
+        foreach (var node in setup.Tree[0].Topics.SelectMany(t => t.Cells).Where(c => c.Cell.PlayedAt == null && c.Cell.Special == CellSpecial.None))
+        {
+            await setup.SelectNodeAsync(node);
+            if (setup.QuestionOptions?.Options.Count > 1) { target = node; break; }
+        }
+        if (target == null) Warnings.Add("no round 1 cell with two questions of its level: replace during the game not tried");
+        else
+        {
+            var option = setup.QuestionOptions!.Options.First(o => o.Question.Id != target.Cell.Question!.Id);
+            await setup.ReplaceQuestionAsync(option);
+            var key = target.Cell.Key;
+            var inGame = vm.AllRoundsQuestions[0][key.TopicOrder].Questions[key.Level - 1];
+            Check(inGame.QuestionId == option.Question.Id && inGame.QuestionText == option.Question.Text, "the game shows the question replaced during the game");
+            Check(vm.GameLog.Any(e => e.Text.Contains($"→ {option.Question.Id}")), "the game log has the replace");
+            Check((await dal.GetNotesAsync(sessionId)).Any(n => n.Kind == NoteKind.Auto && n.QuestionId == option.Question.Id), "the session notes have the replace");
+        }
+
+        var playedNode = setup.Tree[0].Topics[played.TopicOrder].Cells[played.Level - 1];
+        await setup.SelectNodeAsync(playedNode);
+        if (setup.QuestionOptions?.Options.FirstOrDefault() is { } any) await setup.ReplaceQuestionAsync(any);
+        Check(setup.SetupMessage.Contains("played"), $"a played cell cannot be replaced (got '{setup.SetupMessage}')");
+        setup.SetupStep = QuestionsSetupViewModel.GameStep;
+    }
+
+    /// <summary>A note by the host while a question is open: N, text, Enter. It points to the question.</summary>
+    private static async Task HostNote(GameViewModel vm, Question open)
+    {
+        var cockpit = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow");
+        PressKey(Key.N, cockpit);
+        await Step(500);
+        Check(vm.IsNoteShown && Views().Contains("NotePanel"), "N in the question panel opens the note box");
+        vm.NoteText = "Smoke note";
+        vm.SaveNoteCommand.Execute(null);
+        await Step(1000);
+        Check(!vm.IsNoteShown, "saving a note closes the box");
+        Check(vm.GameLog.Any(e => e.Text == "📝 Smoke note"), "the note is in the game log");
+        var dal = App.ServiceProvider.GetRequiredService<ISessionSetupService>();
+        var note = (await dal.GetNotesAsync(vm.SessionId)).LastOrDefault(n => n.Kind == NoteKind.Host);
+        Check(note?.Text == "Smoke note" && note.Cell == new CellKey(open.Round, open.TopicOrder, open.Level) && note.QuestionId == open.QuestionId,
+            "the note is stored with the open question's cell");
+        var setup = App.ServiceProvider.GetRequiredService<QuestionsSetupViewModel>();
+        await setup.OpenSessionAsync(vm.SessionId);
+        Check(setup.SessionNotes.Any(n => n.Text == "Smoke note"), "the Game step lists the session's notes");
     }
 
     /// <summary>A score correction through the overlay (counted for the results file check).</summary>

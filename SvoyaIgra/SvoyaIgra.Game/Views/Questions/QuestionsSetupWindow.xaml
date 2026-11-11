@@ -102,16 +102,16 @@
                     </Style>
                 </setup:BoardStep.Style>
             </setup:BoardStep>
-            <TextBlock Text="Check: comes with the next step of the work." Margin="14">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock">
+            <setup:CheckStep>
+                <setup:CheckStep.Style>
+                    <Style TargetType="setup:CheckStep">
                         <Setter Property="Visibility" Value="Collapsed"/>
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding SetupStep}" Value="4"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </TextBlock.Style>
-            </TextBlock>
+                </setup:CheckStep.Style>
+            </setup:CheckStep>
         </Grid>
     </DockPanel>
     

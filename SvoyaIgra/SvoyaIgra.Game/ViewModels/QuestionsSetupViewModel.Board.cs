@@ -140,6 +140,7 @@ namespace SvoyaIgra.Game.ViewModels
             }, _ => SelectedCell is { Cell.PlayedAt: null });
             SaveTextCommand = new RelayCommand(async _ => await SaveTextAsync());
             ChooseFinalCommand = new RelayCommand(async _ => await ChooseFinalAsync(), _ => !IsReadOnly);
+            GoToProblemCommand = new RelayCommand(async p => await GoToProblemAsync(p as SetupProblemDto));
         }
 
         private void ClearSelection()
@@ -279,10 +280,52 @@ namespace SvoyaIgra.Game.ViewModels
             if (SelectedNode != null) await SelectNodeAsync(SelectedNode);
             SetupMessage = message;
             await RefreshChecksAsync();
-            OnBoardChanged();
+            await RefreshNotesAsync();
+            await ApplyToRunningGameAsync();
         }
 
-        /// <summary>Hook: the game reloads a changed cell during the game (Task 10).</summary>
-        partial void OnBoardChanged();
+        public ObservableCollection<SetupProblemDto> Problems { get; } = [];
+        public ObservableCollection<SessionNoteDto> SessionNotes { get; } = [];
+        public RelayCommand GoToProblemCommand { get; private set; }
+        private int _lastNoteSeen;
+
+        partial void OnSetupChecked(IReadOnlyList<SetupProblemDto> problems)
+        {
+            Problems.Clear();
+            foreach (var p in problems) Problems.Add(p);
+        }
+
+        /// <summary>The Board or Final step with the problem's cell selected.</summary>
+        private async Task GoToProblemAsync(SetupProblemDto problem)
+        {
+            if (problem?.Cell is not { } key) return;
+            SetupStep = key.IsFinal ? FinalStep : BoardStep;
+            var topic = Tree.Concat(FinalTree).SelectMany(r => r.Topics).FirstOrDefault(t => t.Round == key.Round && t.TopicOrder == key.TopicOrder);
+            if (topic == null) return;
+            topic.IsExpanded = true;
+            await SelectNodeAsync(topic.Cells.FirstOrDefault(c => c.Cell.Key == key) ?? (object)topic);
+        }
+
+        private async Task RefreshNotesAsync()
+        {
+            SessionNotes.Clear();
+            if (SelectedSession == null) return;
+            foreach (var n in await _setup.GetNotesAsync(SelectedSession.Id)) SessionNotes.Add(n);
+        }
+
+        /// <summary>A change while this session is the running game: the game takes the new cells and logs the change.</summary>
+        private async Task ApplyToRunningGameAsync()
+        {
+            var game = ViewModelLocator.GameViewModel;
+            if (SelectedSession == null || game.SessionId != SelectedSession.Id) return;
+            var board = await _setup.GetBoardAsync(SelectedSession.Id);
+            var notes = await _setup.GetNotesAsync(SelectedSession.Id);
+            var fresh = notes.Where(n => n.Kind == NoteKind.Auto && n.Seq > _lastNoteSeen).Select(n => n.Text).ToList();
+            _lastNoteSeen = notes.Count == 0 ? 0 : notes.Max(n => n.Seq);
+            game.ApplySetupChanges(board.Select(QuestionOf), fresh);
+            // A replaced question's media into the local cache, as for the whole board at loading.
+            try { await _multimediaService.PrefetchAsync(board.Where(c => c.PlayedAt == null && c.Question?.MultimediaId != null).Select(c => c.Question!.MultimediaId)); }
+            catch (Exception e) { SetupMessage = $"Media: prefetch failed: {e.Message}"; }
+        }
     }
 }

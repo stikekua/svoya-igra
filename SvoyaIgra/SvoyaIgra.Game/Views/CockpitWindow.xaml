@@ -111,6 +111,8 @@
                     <Run Text="Buttons:" FontWeight="Bold"/>
                     <Run Text="{Binding ButtonsConnectionStatus, Mode=OneWay}"/>
                 </TextBlock>
+                <Button Content="📝 Note" Command="{Binding ShowNoteCommand}" Padding="12 4" Margin="0 0 8 0"
+                        ToolTip="A note to this game: what to fix or check (N in the question panel)"/>
                 <Button Content="Score correction" Command="{Binding ShowScoreCorrectionCommand}" Padding="12 4" Margin="0 0 8 0"/>
                 <Button Content="Button test" Command="{Binding StartButtonTestCommand}" Padding="12 4" Margin="0 0 8 0"/>
                 <Button Content="Setup" Command="{Binding ShowSetupCommand}" Padding="12 4"/>
@@ -767,5 +769,8 @@
                 </DockPanel>
             </Border>
         </Grid>
+        <!-- A note of the host: over everything, also over the question panel. -->
+        <cockpit:NotePanel Grid.Row="0" Grid.RowSpan="4" Panel.ZIndex="5"
+                           Visibility="{Binding IsNoteShown, Converter={StaticResource BoolToVisibilityConverter}}"/>
     </Grid>
 </Window>

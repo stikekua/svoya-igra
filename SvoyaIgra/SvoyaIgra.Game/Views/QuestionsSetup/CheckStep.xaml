@@ -1,0 +1,45 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.QuestionsSetup.CheckStep"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Step 5 Check: errors keep the board out of the game, warnings do not; a double-click goes to the cell.
+         Below, the notes of this game. DataContext: QuestionsSetupViewModel. -->
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0 0 0 8">
+            <Button Content="Check again" Command="{Binding RefreshChecksCommand}" Padding="10 4"/>
+            <TextBlock Text="Errors keep the board out of the game; warnings are for a look. Double-click a line to go to its cell."
+                       Foreground="#666" VerticalAlignment="Center" Margin="12 0 0 0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <GroupBox DockPanel.Dock="Bottom" Header="Notes of this game" MaxHeight="220" Margin="0 10 0 0">
+            <ListBox ItemsSource="{Binding SessionNotes}" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock TextWrapping="Wrap">
+                            <Run Text="{Binding At, StringFormat=g, ConverterCulture=ru-RU, Mode=OneWay}" Foreground="#888"/>
+                            <Run Text="{Binding Kind, Mode=OneWay}" Foreground="#888"/>
+                            <Run Text="{Binding Text, Mode=OneWay}"/>
+                        </TextBlock>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </GroupBox>
+        <ListBox ItemsSource="{Binding Problems}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="Problems_DoubleClick">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0 2">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#B45309"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsError}" Value="True">
+                                        <Setter Property="Foreground" Value="#C62828"/>
+                                        <Setter Property="FontWeight" Value="Bold"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

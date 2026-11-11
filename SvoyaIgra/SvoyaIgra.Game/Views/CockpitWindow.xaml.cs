@@ -57,6 +57,11 @@ namespace SvoyaIgra.Game
                 e.Handled = true;
                 return;
             }
+            if (vm.IsNoteShown)
+            {
+                if (e.Key == Key.Escape) { vm.HideNoteCommand.Execute(null); e.Handled = true; }
+                return; // typing the note
+            }
             if (!vm.IsQuestionPanelShown || Keyboard.FocusedElement is TextBoxBase) return;
 
             switch (e.Key)
@@ -75,6 +80,9 @@ namespace SvoyaIgra.Game
                     break;
                 case Key.C:
                     if (!e.IsRepeat) vm.CloseQuestionCommand.Execute(null);
+                    break;
+                case Key.N:
+                    if (!e.IsRepeat) vm.ShowNoteCommand.Execute(null);
                     break;
                 case Key.Escape:
                     vm.DismissQuestionPanelCommand.Execute(null);

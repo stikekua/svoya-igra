@@ -8,6 +8,7 @@ using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Shared.GameResults;
+using SvoyaIgra.Game.ViewModels.Helpers;
 
 namespace SvoyaIgra.Game.ViewModels
 {
@@ -34,10 +35,73 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
+        private bool _isNoteShown;
+        /// <summary>The note box of the host is open (N in the question panel, or the Note button).</summary>
+        public bool IsNoteShown
+        {
+            get => _isNoteShown;
+            set
+            {
+                if (_isNoteShown == value) return;
+                _isNoteShown = value;
+                OnPropertyChanged(nameof(IsNoteShown));
+                OnPropertyChanged(nameof(NoteAbout));
+            }
+        }
+
+        private string _noteText = "";
+        public string NoteText
+        {
+            get => _noteText;
+            set { _noteText = value; OnPropertyChanged(nameof(NoteText)); }
+        }
+
+        /// <summary>What the note will be about: the open question, or the game.</summary>
+        public string NoteAbout => IsQuestion && CurrentQuestion is { Level: > 0 } q
+            ? $"About: {q.TopicName} · {q.Price} — {q.QuestionText}"
+            : "About the game";
+
+        public RelayCommand ShowNoteCommand { get; private set; }
+        public RelayCommand SaveNoteCommand { get; private set; }
+        public RelayCommand HideNoteCommand { get; private set; }
+
         private void InitSession(ISessionSetupService sessionSetup)
         {
             _sessionSetup = sessionSetup;
             _renameTimer.Tick += (_, _) => { _renameTimer.Stop(); RenameTeams(); };
+            ShowNoteCommand = new RelayCommand(_ => { NoteText = ""; IsNoteShown = true; });
+            HideNoteCommand = new RelayCommand(_ => IsNoteShown = false);
+            SaveNoteCommand = new RelayCommand(_ => SaveNote(), _ => !string.IsNullOrWhiteSpace(NoteText));
+        }
+
+        private void SaveNote()
+        {
+            var text = NoteText.Trim();
+            if (text.Length == 0) return;
+            var q = IsQuestion && CurrentQuestion is { Level: > 0 } open ? open : null;
+            SessionDal("note", s => s.AddNoteAsync(SessionId, text, q == null ? null : new CellKey(q.Round, q.TopicOrder, q.Level), q?.QuestionId));
+            Log($"📝 {text}");
+            IsNoteShown = false;
+            NoteText = "";
+        }
+
+        /// <summary>
+        /// The setup changed cells of this game while it runs (a replace or a text patch): unplayed questions take the
+        /// new text, and the change goes to the game log.
+        /// </summary>
+        public void ApplySetupChanges(IEnumerable<Question> fromBoard, IEnumerable<string> logLines)
+        {
+            var byCell = fromBoard.Where(q => q.Level > 0).ToDictionary(q => (q.Round, q.TopicOrder, q.Level));
+            foreach (var q in AllRoundsQuestions.SelectMany(r => r).SelectMany(t => t.Questions).Where(q => q.NotYetAsked && q.Level > 0))
+            {
+                if (!byCell.TryGetValue((q.Round, q.TopicOrder, q.Level), out var n)) continue;
+                q.QuestionId = n.QuestionId;
+                q.QuestionText = n.QuestionText;
+                q.QuestionAnswer = n.QuestionAnswer;
+                q.QuestionType = n.QuestionType;
+                q.MediaLink = n.MediaLink;
+            }
+            foreach (var line in logLines) Log(line);
         }
 
         /// <summary>Cells of questions in the results file of the current session (round, topic row, level).</summary>

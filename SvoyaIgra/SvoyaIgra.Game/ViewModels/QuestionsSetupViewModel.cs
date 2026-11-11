@@ -47,7 +47,6 @@ namespace SvoyaIgra.Game.ViewModels
             set { 
                 _gameId = value; 
                 OnPropertyChanged();
-                GetRealQuestionsFromDbCommand.RaiseCanExecuteChanged();
             }
         }
 
@@ -82,7 +81,6 @@ namespace SvoyaIgra.Game.ViewModels
         public RelayCommand GetTestQuestionsCommand { get; set; }
         public RelayCommand CreateGameCommand { get; set; }
         public RelayCommand GetLastGameCommand { get; set; }
-        public RelayCommand GetRealQuestionsFromDbCommand { get; set; }
 
         #endregion
 
@@ -374,7 +372,6 @@ namespace SvoyaIgra.Game.ViewModels
             GetTestQuestionsCommand = new RelayCommand(GetTestQuestionsMethod);
             CreateGameCommand = new RelayCommand(CreateGame_Execute, CreateGame_CanExecute);
             GetLastGameCommand = new RelayCommand(GetLastGame_Execute);
-            GetRealQuestionsFromDbCommand = new RelayCommand(GetRealQuestionsFromDb_Execute, GetRealQuestionsFromDb_CanExecute);
             GetRandomCatQuestionsCommand = new RelayCommand(GetRandomCatQuestionsMethod);
             ApplyFinalQuestionChangesCommand = new RelayCommand(ApplyFinalQuestionChangesMethod);
             GetNewFinalQuestionCommand = new RelayCommand(GetNewFinalQuestionMethod);
@@ -480,7 +477,6 @@ namespace SvoyaIgra.Game.ViewModels
             
         }
 
-        private async void GetRealQuestionsFromDb_Execute(object obj) => await SafeAsync(LoadIntoGameAsync);
 
         /// <summary>
         /// Fetches the media of every loaded question into the local cache, so the game does not wait for
