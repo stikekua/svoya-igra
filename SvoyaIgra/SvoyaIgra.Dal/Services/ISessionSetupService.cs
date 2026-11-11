@@ -57,4 +57,20 @@ public interface ISessionSetupService
 
     /// <summary>Swaps two round topics (rounds 1-3) with their cells; a Cat's price resets to its new nominal.</summary>
     Task MoveTopicAsync(Guid sessionId, int round, int topicOrder, int toRound, int toTopicOrder);
+
+    /// <summary>
+    /// Makes a round cell regular, a Cat in a bag or an Auction. At most one of each per topic and two per round.
+    /// A Cat needs a question of a round topic that is not on the board and a price; going back from a Cat
+    /// puts a random question of the cell's own topic and level into it again.
+    /// </summary>
+    Task SetSpecialAsync(Guid sessionId, CellKey cell, CellSpecial special, int? catQuestionId = null, int? catPrice = null);
+
+    /// <summary>Round topics a Cat can take its question from: off the board, not excluded.</summary>
+    Task<OptionsDto<TopicOptionDto>> GetCatTopicOptionsAsync(Guid sessionId);
+
+    /// <summary>A random question for a Cat, or null when no topic is free.</summary>
+    Task<QuestionDto?> RandomCatQuestionAsync(Guid sessionId);
+
+    /// <summary>The final question that is played.</summary>
+    Task ChooseFinalAsync(Guid sessionId, int topicOrder);
 }

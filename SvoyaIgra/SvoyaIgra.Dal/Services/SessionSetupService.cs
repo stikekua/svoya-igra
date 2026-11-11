@@ -291,9 +291,122 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await tx.CommitAsync();
     }
 
-    /// <summary>Hook for the Cat and Auction limits on a move (Task 5 fills it in).</summary>
+    /// <summary>The Cat and Auction limits of the rounds touched by a move, with the moved cells in place.</summary>
     private static void CheckSpecialLimits(List<GameSessionCell> roundCells, List<GameSessionCell> before, List<GameSessionCell> after)
     {
+        bool Moved(GameSessionCell c) => before.Any(b => b.Round == c.Round && b.TopicOrder == c.TopicOrder && b.Level == c.Level);
+        CheckSpecialLimits(roundCells.Where(c => !Moved(c)).Concat(after));
+    }
+
+    public const int MaxSpecialsPerRound = 2;
+    public const int MaxSpecialsPerTopic = 1;
+
+    /// <summary>Prices a Cat can have in a round: the nominals of that round.</summary>
+    public static IReadOnlyList<int> CatPrices(int round) => Enumerable.Range(1, LevelsCount).Select(l => Nominal(round, l)).ToList();
+
+    private static void CheckSpecialLimits(IEnumerable<GameSessionCell> cells)
+    {
+        foreach (var kind in new[] { CellSpecial.Cat, CellSpecial.Auction })
+        {
+            var name = kind == CellSpecial.Cat ? "Cats in a bag" : "Auctions";
+            var marked = cells.Where(c => c.Special == (int)kind && c.Round <= RoundsCount).ToList();
+            if (marked.GroupBy(c => c.Round).FirstOrDefault(g => g.Count() > MaxSpecialsPerRound) is { } round)
+                throw new SetupRuleException($"Round {round.Key} would have more than {MaxSpecialsPerRound} {name} (at most {MaxSpecialsPerRound} per round).");
+            if (marked.GroupBy(c => (c.Round, c.TopicOrder)).Any(g => g.Count() > MaxSpecialsPerTopic))
+                throw new SetupRuleException($"A topic can have at most {MaxSpecialsPerTopic} of the {name}.");
+        }
+    }
+
+    public async Task SetSpecialAsync(Guid sessionId, CellKey key, CellSpecial special, int? catQuestionId = null, int? catPrice = null)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        EnsureNotStarted(session);
+        if (key.Round is < 1 or > RoundsCount) throw new SetupRuleException("Cats and Auctions are for rounds 1-3 only.");
+        var cell = await CellAsync(db, sessionId, key);
+        var round = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.SessionId == sessionId && c.Round == key.Round).ToListAsync();
+        CheckSpecialLimits(round.Select(c => c.TopicOrder == key.TopicOrder && c.Level == key.Level ? new GameSessionCell
+        {
+            Round = c.Round, TopicOrder = c.TopicOrder, Level = c.Level, Special = (int)special,
+        } : c));
+
+        var wasCat = cell.Special == (int)CellSpecial.Cat;
+        if (special == CellSpecial.Cat)
+        {
+            if (catPrice is not > 0) throw new SetupRuleException("A Cat in a bag needs a price.");
+            if (catQuestionId == null) throw new SetupRuleException("A Cat in a bag needs a question from another topic.");
+            var question = await db.Set<Question>().AsNoTracking().FirstOrDefaultAsync(q => q.Id == catQuestionId)
+                           ?? throw new SetupRuleException("This question no longer exists.");
+            var ownSource = wasCat ? await QuestionTopicOfCell(db, cell) : (int?)null;
+            var used = (await BoardTopicIds(db, sessionId).ToListAsync()).Where(t => t != ownSource).ToList();
+            if (!await FreeCatTopics(db, sessionId, LangOf(session), used).AnyAsync(t => t.Id == question.TopicId))
+                throw new SetupRuleException("A Cat's question must come from a round topic of this language that is not on the board and whose author does not play today.");
+            cell.QuestionId = question.Id;
+            cell.CatPrice = catPrice;
+        }
+        else
+        {
+            if (wasCat)
+            {
+                cell.QuestionId = null;
+                await FillQuestionsAsync(db, [cell]);
+            }
+            cell.CatPrice = null;
+        }
+        if (wasCat || special == CellSpecial.Cat)
+        {
+            cell.TextOverride = null;
+            cell.AnswerOverride = null;
+        }
+        cell.Special = (int)special;
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<OptionsDto<TopicOptionDto>> GetCatTopicOptionsAsync(Guid sessionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        var used = await BoardTopicIds(db, sessionId).ToListAsync();
+        var candidates = CatCandidates(db, LangOf(session)).Where(t => !used.Contains(t.Id));
+        var excluded = ExcludedTopics(db, sessionId);
+        var hidden = await candidates.CountAsync(t => excluded.Contains(t.Id));
+        var topics = await candidates.Where(t => !excluded.Contains(t.Id)).OrderBy(t => t.Name).Select(t => new { t.Id, t.Name }).ToListAsync();
+        var playedBefore = await PlayedBeforeAsync(db, sessionId, [], topics.Select(t => t.Id).ToList());
+        return new OptionsDto<TopicOptionDto>(topics.Select(t =>
+            new TopicOptionDto(t.Id, t.Name, playedBefore.Topics.GetValueOrDefault(t.Id, []))).ToList(), hidden);
+    }
+
+    public async Task<QuestionDto?> RandomCatQuestionAsync(Guid sessionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        var used = await BoardTopicIds(db, sessionId).ToListAsync();
+        var topicId = await FreeCatTopics(db, sessionId, LangOf(session), used)
+            .OrderBy(x => Guid.NewGuid()).Select(t => (int?)t.Id).FirstOrDefaultAsync();
+        if (topicId == null) return null;
+        var question = await db.Set<Question>().AsNoTracking().Where(q => q.TopicId == topicId)
+            .OrderBy(x => Guid.NewGuid()).FirstOrDefaultAsync();
+        return question?.ToDto();
+    }
+
+    public async Task ChooseFinalAsync(Guid sessionId, int topicOrder)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        EnsureNotStarted(await SessionAsync(db, sessionId));
+        var final = await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == CellKey.FinalRound).ToListAsync();
+        if (final.All(c => c.TopicOrder != topicOrder)) throw new SetupRuleException($"The final has no topic {topicOrder + 1}.");
+        foreach (var c in final) c.IsChosen = c.TopicOrder == topicOrder;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Round topics of the language with at least one question: where a Cat can come from.</summary>
+    private static IQueryable<Topic> CatCandidates(SvoyaIgraDbContext db, string lang) =>
+        db.Set<Topic>().Where(t => t.Difficulty == TopicDifficulty.Round && t.Lang == lang && db.Set<Question>().Any(q => q.TopicId == t.Id));
+
+    private static IQueryable<Topic> FreeCatTopics(SvoyaIgraDbContext db, Guid sessionId, string lang, List<int> used)
+    {
+        var excluded = ExcludedTopics(db, sessionId);
+        return CatCandidates(db, lang).Where(t => !used.Contains(t.Id) && !excluded.Contains(t.Id));
     }
 
     private static IEnumerable<(int Round, int TopicOrder)> RoundRows() =>

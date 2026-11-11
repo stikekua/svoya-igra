@@ -332,7 +332,150 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         Assert.All(await Dal.Setup.GetBoardAsync(id), c => Assert.Empty(c.PlayedBefore));
     }
 
+    // ---- specials and the final ----
+
+    [Fact]
+    public async Task A_third_cat_in_a_round_is_refused()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 24);
+        var cat = await OffBoardQuestionAsync(id);
+
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 2), CellSpecial.Cat, cat, 300);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 1, 3), CellSpecial.Cat, await OffBoardQuestionAsync(id), 300);
+        var refused = await Assert.ThrowsAsync<SetupRuleException>(() =>
+            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 2, 4), CellSpecial.Cat, cat, 300));
+
+        Assert.Contains("2", refused.Message);
+        Assert.Equal(2, (await Dal.Setup.GetBoardAsync(id)).Count(c => c.Special == CellSpecial.Cat));
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 1), CellSpecial.Cat, await OffBoardQuestionAsync(id), 200);
+    }
+
+    [Fact]
+    public async Task A_second_auction_in_a_topic_is_refused()
+    {
+        var id = await SessionWithBoardAsync();
+
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(3, 4, 1), CellSpecial.Auction);
+
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(3, 4, 5), CellSpecial.Auction));
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(3, 5, 5), CellSpecial.Auction);
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(3, 0, 5), CellSpecial.Auction));
+        var auction = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(3, 4, 1));
+        Assert.Equal(auction.TopicId, auction.Question!.TopicId); // an Auction keeps its own question
+    }
+
+    [Fact]
+    public async Task A_cat_and_an_auction_in_one_topic_are_allowed()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 22);
+
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 2, 1), CellSpecial.Auction);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 2, 4), CellSpecial.Cat, await OffBoardQuestionAsync(id), 800);
+
+        var row = (await Dal.Setup.GetBoardAsync(id)).Where(c => c.Key.Round == 2 && c.Key.TopicOrder == 2).ToList();
+        Assert.Equal([CellSpecial.Auction, CellSpecial.None, CellSpecial.None, CellSpecial.Cat, CellSpecial.None], row.Select(c => c.Special));
+    }
+
+    [Fact]
+    public async Task A_cat_takes_a_question_from_a_topic_off_the_board()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 22);
+        var options = await Dal.Setup.GetCatTopicOptionsAsync(id);
+        Assert.Equal(4, options.Options.Count);
+        var random = await Dal.Setup.RandomCatQuestionAsync(id);
+        Assert.NotNull(random);
+        Assert.Contains(options.Options, o => o.TopicId == random.TopicId);
+
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 3, 2), CellSpecial.Cat, random.Id, 400);
+
+        var cell = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(1, 3, 2));
+        Assert.Equal(random.Id, cell.Question!.Id);
+        Assert.Equal(options.Options.Single(o => o.TopicId == random.TopicId).Name, cell.SourceTopicName);
+        Assert.Equal(400, cell.CatPrice);
+        Assert.DoesNotContain((await Dal.Setup.GetCatTopicOptionsAsync(id)).Options, o => o.TopicId == random.TopicId);
+        Assert.DoesNotContain((await Dal.Setup.GetTopicOptionsAsync(id, 1, 0)).Options, o => o.TopicId == random.TopicId);
+        Assert.Equal([100, 200, 300, 400, 500], SessionSetupService.CatPrices(1));
+        Assert.Equal([300, 600, 900, 1200, 1500], SessionSetupService.CatPrices(3));
+
+        await Dal.Setup.SetSpecialAsync(id, cell.Key, CellSpecial.None);
+        var back = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == cell.Key);
+        Assert.Equal(back.TopicId, back.Question!.TopicId);
+        Assert.Equal(2, (int)back.Question.Difficulty);
+        Assert.Null(back.CatPrice);
+    }
+
+    [Fact]
+    public async Task A_cat_from_a_board_topic_or_a_playing_author_is_refused()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 18);
+        var board = await Dal.Setup.GetBoardAsync(id);
+        var annaAuthor = await Seed.AuthorAsync("Анна");
+        var annaTopic = await Seed.RoundTopicByAsync("Тема Анны", annaAuthor);
+        await Dal.Setup.SetTeamMembersAsync(id, 0, [await Seed.PersonAsync("Анна", annaAuthor)]);
+        int annaQuestion;
+        await using (var ctx = Db.CreateContext())
+            annaQuestion = await ctx.Set<Question>().Where(q => q.TopicId == annaTopic).Select(q => q.Id).FirstAsync();
+
+        await Assert.ThrowsAsync<SetupRuleException>(() =>
+            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Cat, board.Single(c => c.Key == new CellKey(2, 0, 3)).Question!.Id, 100));
+        await Assert.ThrowsAsync<SetupRuleException>(() =>
+            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Cat, annaQuestion, 100));
+        await Assert.ThrowsAsync<SetupRuleException>(() =>
+            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Cat, null, 100));
+        Assert.Null(await Dal.Setup.RandomCatQuestionAsync(id)); // the only free topic is Anna's
+        Assert.Equal(1, (await Dal.Setup.GetCatTopicOptionsAsync(id)).HiddenCount);
+    }
+
+    [Fact]
+    public async Task Moving_a_topic_into_a_round_with_two_cats_is_refused()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 24);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Cat, await OffBoardQuestionAsync(id), 100);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 1, 1), CellSpecial.Cat, await OffBoardQuestionAsync(id), 100);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 1), CellSpecial.Cat, await OffBoardQuestionAsync(id), 200);
+        var before = await Dal.Setup.GetBoardAsync(id);
+
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.MoveTopicAsync(id, 2, 0, 1, 5));
+
+        Assert.Equal(before.Select(c => (c.Key, c.TopicId)), (await Dal.Setup.GetBoardAsync(id)).Select(c => (c.Key, c.TopicId)));
+        await Dal.Setup.MoveTopicAsync(id, 2, 0, 1, 1); // a swap of two Cat topics keeps two in each round
+    }
+
+    [Fact]
+    public async Task Moving_a_cat_resets_its_price_to_the_new_round()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 22);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 2, 3), CellSpecial.Cat, await OffBoardQuestionAsync(id), 500);
+
+        await Dal.Setup.MoveTopicAsync(id, 1, 2, 3, 4);
+
+        var cat = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Special == CellSpecial.Cat);
+        Assert.Equal(new CellKey(3, 4, 3), cat.Key);
+        Assert.Equal(900, cat.CatPrice);
+    }
+
+    [Fact]
+    public async Task Choosing_a_final_keeps_one_chosen()
+    {
+        var id = await SessionWithBoardAsync();
+
+        await Dal.Setup.ChooseFinalAsync(id, 3);
+
+        var final = (await Dal.Setup.GetBoardAsync(id)).Where(c => c.Key.IsFinal).ToList();
+        Assert.Equal(3, final.Single(c => c.IsChosen).Key.TopicOrder);
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, final[0].Key, CellSpecial.Auction));
+    }
+
     // ---- helpers ----
+
+    /// <summary>A question of a round topic that is neither on the board nor already a Cat's.</summary>
+    protected async Task<int> OffBoardQuestionAsync(Guid id)
+    {
+        var options = await Dal.Setup.GetCatTopicOptionsAsync(id);
+        await using var ctx = Db.CreateContext();
+        var topic = options.Options[0].TopicId;
+        return await ctx.Set<Question>().Where(q => q.TopicId == topic).Select(q => q.Id).FirstAsync();
+    }
 
     /// <summary>A prepared session with a filled board: 20 round topics and 6 final topics in the bank.</summary>
     protected async Task<Guid> SessionWithBoardAsync(int roundTopics = 20)
