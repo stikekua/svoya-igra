@@ -6,7 +6,7 @@ using SvoyaIgra.Dal.Bo;
 namespace SvoyaIgra.Dal;
 
 /// <summary>
-/// Copies the whole database (authors, topics, questions, game sessions and their results) between providers,
+/// Copies the whole database (authors, topics, questions, people, game sessions with their preparation and results) between providers,
 /// keeping Ids, then checks that every table has the same rows on both sides.
 /// The target must be migrated and empty.
 /// </summary>
@@ -25,28 +25,47 @@ public static class DatabaseCopier
         SvoyaIgraDbContext source, SvoyaIgraDbContext target, bool sourceTimesAreLocal)
     {
         if (await target.Set<Author>().AnyAsync() || await target.Set<Topic>().AnyAsync() ||
-            await target.Set<Question>().AnyAsync() || await target.Set<GameSession>().AnyAsync())
+            await target.Set<Question>().AnyAsync() || await target.Set<Person>().AnyAsync() ||
+            await target.Set<GameSession>().AnyAsync())
             throw new InvalidOperationException("The target database is not empty; copy into a freshly migrated database.");
 
         var authors = await source.Set<Author>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var topics = await source.Set<Topic>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var questions = await source.Set<Question>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
+        var people = await source.Set<Person>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var games = await source.Set<GameSession>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var players = await source.Set<GameSessionPlayer>().AsNoTracking().ToListAsync();
         var scoreEvents = await source.Set<GameScoreEvent>().AsNoTracking().ToListAsync();
+        var teams = await source.Set<GameSessionTeam>().AsNoTracking().ToListAsync();
+        var members = await source.Set<GameSessionTeamMember>().AsNoTracking().ToListAsync();
+        var cells = await source.Set<GameSessionCell>().AsNoTracking().ToListAsync();
+        var notes = await source.Set<GameSessionNote>().AsNoTracking().ToListAsync();
 
-        foreach (var game in games) game.CreatedAt = ToUtc(game.CreatedAt, sourceTimesAreLocal);
-        // Score events were always written in UTC (results files), whatever the source stores.
+        foreach (var game in games)
+        {
+            game.CreatedAt = ToUtc(game.CreatedAt, sourceTimesAreLocal);
+            // The migration copied CreatedAt into these for old games, so they follow the same zone rule.
+            game.StartedAt = ToUtc(game.StartedAt, sourceTimesAreLocal);
+            game.FinishedAt = ToUtc(game.FinishedAt, sourceTimesAreLocal);
+        }
+        // Score events, played cells and notes were always written in UTC, whatever the source stores.
         foreach (var e in scoreEvents) e.At = ToUtc(e.At, unspecifiedIsLocal: false);
+        foreach (var c in cells) c.PlayedAt = ToUtc(c.PlayedAt, unspecifiedIsLocal: false);
+        foreach (var n in notes) n.At = ToUtc(n.At, unspecifiedIsLocal: false);
 
         var isSqlServer = target.Database.IsSqlServer();
         await using var transaction = await target.Database.BeginTransactionAsync();
         await InsertKeepingIds(target, authors, IdentityTable.Author, isSqlServer);
         await InsertKeepingIds(target, topics, IdentityTable.Topic, isSqlServer);
         await InsertKeepingIds(target, questions, IdentityTable.Question, isSqlServer);
+        await InsertKeepingIds(target, people, IdentityTable.Person, isSqlServer);
         target.AddRange(games);
         target.AddRange(players);
         target.AddRange(scoreEvents);
+        target.AddRange(teams);
+        target.AddRange(members);
+        target.AddRange(cells);
+        target.AddRange(notes);
         await target.SaveChangesAsync(); // Guid and composite keys: nothing to keep
         if (!isSqlServer)
         {
@@ -77,15 +96,26 @@ public static class DatabaseCopier
         await Table<Question>("QBank.Question", x =>
             $"{x.Id}|{x.TopicId}|{x.AuthorId}|{(int)x.Type}|{(int)x.Difficulty}|{x.MultimediaId}|{x.Text}|{x.Answer}");
         // PostgreSQL keeps microseconds, SQL Server datetime2 keeps 100 ns: compare at microsecond precision.
+        await Table<Person>("QBank.Person", x => $"{x.Id}|{x.Name}|{x.AuthorId}");
         await Table<GameSession>("Game.GameSessions", x =>
-            $"{x.Id}|{TruncateToMicroseconds(ToUtc(x.CreatedAt, sourceTimesAreLocal)):O}|{x.ParametersConfig}|{x.TopicsConfig}");
+            $"{x.Id}|{TruncateToMicroseconds(ToUtc(x.CreatedAt, sourceTimesAreLocal)):O}|{x.ParametersConfig}|{x.TopicsConfig}" +
+            $"|{x.Name}|{x.HostPersonId}|{Time(ToUtc(x.StartedAt, sourceTimesAreLocal))}|{Time(ToUtc(x.FinishedAt, sourceTimesAreLocal))}");
         await Table<GameSessionPlayer>("Game.GameSessionPlayers", x => $"{x.SessionId}|{x.Index}|{x.Name}|{x.Color}");
         await Table<GameScoreEvent>("Game.GameScoreEvents", x =>
             $"{x.SessionId}|{x.Seq}|{TruncateToMicroseconds(ToUtc(x.At, false)):O}|{(int)x.Kind}|{x.Round}|{x.Player}|{x.Delta}|{x.ScoreAfter}|{x.Topic}|{x.Price}|{x.QuestionType}|{x.Special}");
+        await Table<GameSessionTeam>("Game.GameSessionTeams", x => $"{x.SessionId}|{x.Index}|{x.Name}");
+        await Table<GameSessionTeamMember>("Game.GameSessionTeamMembers", x => $"{x.SessionId}|{x.Index}|{x.PersonId}");
+        await Table<GameSessionCell>("Game.GameSessionCells", x =>
+            $"{x.SessionId}|{x.Round}|{x.TopicOrder}|{x.Level}|{x.TopicId}|{x.QuestionId}|{x.Special}|{x.CatPrice}" +
+            $"|{x.TextOverride}|{x.AnswerOverride}|{x.IsChosen}|{Time(ToUtc(x.PlayedAt, false))}");
+        await Table<GameSessionNote>("Game.GameSessionNotes", x =>
+            $"{x.SessionId}|{x.Seq}|{TruncateToMicroseconds(ToUtc(x.At, false)):O}|{x.Kind}|{x.Text}|{x.Round}|{x.TopicOrder}|{x.Level}|{x.QuestionId}");
         return reports;
+
+        static string Time(DateTime? value) => value is { } v ? TruncateToMicroseconds(v).ToString("O") : "";
     }
 
-    private enum IdentityTable { Author, Topic, Question }
+    private enum IdentityTable { Author, Topic, Question, Person }
 
     // Fixed SQL per table (no string building), so nothing outside this class reaches raw SQL.
     private static string SqlServerIdentityInsert(IdentityTable table, bool on) => (table, on) switch
@@ -95,14 +125,17 @@ public static class DatabaseCopier
         (IdentityTable.Topic, true) => "SET IDENTITY_INSERT [QBank].[Topic] ON",
         (IdentityTable.Topic, false) => "SET IDENTITY_INSERT [QBank].[Topic] OFF",
         (IdentityTable.Question, true) => "SET IDENTITY_INSERT [QBank].[Question] ON",
-        _ => "SET IDENTITY_INSERT [QBank].[Question] OFF",
+        (IdentityTable.Question, false) => "SET IDENTITY_INSERT [QBank].[Question] OFF",
+        (IdentityTable.Person, true) => "SET IDENTITY_INSERT [QBank].[Person] ON",
+        _ => "SET IDENTITY_INSERT [QBank].[Person] OFF",
     };
 
     private static string PostgreSqlResetSequence(IdentityTable table) => table switch
     {
         IdentityTable.Author => "SELECT setval(pg_get_serial_sequence('\"QBank\".\"Author\"', 'Id'), COALESCE(MAX(\"Id\"), 1), MAX(\"Id\") IS NOT NULL) FROM \"QBank\".\"Author\"",
         IdentityTable.Topic => "SELECT setval(pg_get_serial_sequence('\"QBank\".\"Topic\"', 'Id'), COALESCE(MAX(\"Id\"), 1), MAX(\"Id\") IS NOT NULL) FROM \"QBank\".\"Topic\"",
-        _ => "SELECT setval(pg_get_serial_sequence('\"QBank\".\"Question\"', 'Id'), COALESCE(MAX(\"Id\"), 1), MAX(\"Id\") IS NOT NULL) FROM \"QBank\".\"Question\"",
+        IdentityTable.Question => "SELECT setval(pg_get_serial_sequence('\"QBank\".\"Question\"', 'Id'), COALESCE(MAX(\"Id\"), 1), MAX(\"Id\") IS NOT NULL) FROM \"QBank\".\"Question\"",
+        _ => "SELECT setval(pg_get_serial_sequence('\"QBank\".\"Person\"', 'Id'), COALESCE(MAX(\"Id\"), 1), MAX(\"Id\") IS NOT NULL) FROM \"QBank\".\"Person\"",
     };
 
     private static async Task InsertKeepingIds<T>(SvoyaIgraDbContext db, List<T> rows, IdentityTable table, bool isSqlServer) where T : class
@@ -129,6 +162,9 @@ public static class DatabaseCopier
         _ when unspecifiedIsLocal => DateTime.SpecifyKind(value, DateTimeKind.Local).ToUniversalTime(),
         _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
     };
+
+    private static DateTime? ToUtc(DateTime? value, bool unspecifiedIsLocal) =>
+        value is { } v ? ToUtc(v, unspecifiedIsLocal) : null;
 
     private static DateTime TruncateToMicroseconds(DateTime value) =>
         new(value.Ticks - value.Ticks % 10, value.Kind);

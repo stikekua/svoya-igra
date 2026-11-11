@@ -29,10 +29,12 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
         var reports = await CopyAsync(sqlServer, postgreSql, sourceTimesAreLocal: true);
 
         Assert.All(reports, r => Assert.True(r.Matches, $"{r.Table}: {r.SourceRows}/{r.TargetRows} rows, {r.SourceHash}/{r.TargetHash}"));
+        AssertEveryTableIsCopied(reports);
         await using var pg = postgreSql.CreateContext();
         var copied = await pg.Set<GameSession>().SingleAsync(g => g.Id == gameId);
         var expected = DateTime.SpecifyKind(localTime, DateTimeKind.Local).ToUniversalTime();
         Assert.Equal(expected.AddTicks(-(expected.Ticks % 10)), copied.CreatedAt);
+        Assert.Equal(copied.CreatedAt.AddHours(1), copied.StartedAt); // the same zone rule as CreatedAt
         await AssertNewRowsGetFreshIds(postgreSql);
     }
 
@@ -44,6 +46,7 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
         var reports = await CopyAsync(postgreSql, sqlServer, sourceTimesAreLocal: false);
 
         Assert.All(reports, r => Assert.True(r.Matches, $"{r.Table}: {r.SourceRows}/{r.TargetRows} rows, {r.SourceHash}/{r.TargetHash}"));
+        AssertEveryTableIsCopied(reports);
         await AssertNewRowsGetFreshIds(sqlServer);
     }
 
@@ -66,12 +69,38 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
             ctx.Remove(await ctx.Set<Topic>().OrderBy(t => t.Id).FirstAsync());
             await ctx.SaveChangesAsync();
         }
-        await seed.RoundTopicAsync("Фильмы", "ru");
+        var filmy = await seed.RoundTopicAsync("Фильмы", "ru");
         await seed.FinalTopicAsync("Final", "en");
 
         await using var context = db.CreateContext();
-        var game = new GameSession { CreatedAt = gameCreatedAt, ParametersConfig = "{\"Lang\":\"ru\"}" };
+        // People with a gap in Ids too; one of them writes questions.
+        var authorId = await context.Set<Author>().Select(a => a.Id).FirstAsync();
+        var people = new[] { new Person { Name = "Removed" }, new Person { Name = "Anna", AuthorId = authorId }, new Person { Name = "Boris" } };
+        context.AddRange(people);
+        await context.SaveChangesAsync();
+        context.Remove(people[0]);
+        await context.SaveChangesAsync();
+
+        var game = new GameSession
+        {
+            CreatedAt = gameCreatedAt, ParametersConfig = "{\"Lang\":\"ru\"}",
+            Name = "Пятница", HostPersonId = people[2].Id, StartedAt = gameCreatedAt.AddHours(1),
+        };
         context.Add(game);
+        await context.SaveChangesAsync();
+        var questionId = await context.Set<Question>().Where(q => q.TopicId == filmy).Select(q => q.Id).FirstAsync();
+        var playedAt = DateTime.UtcNow.AddTicks(3);
+        context.Add(new GameSessionTeam { SessionId = game.Id, Index = 0, Name = "Красные" });
+        await context.SaveChangesAsync();
+        context.Add(new GameSessionTeamMember { SessionId = game.Id, Index = 0, PersonId = people[1].Id });
+        context.Add(new GameSessionCell { SessionId = game.Id, Round = 1, TopicOrder = 0, Level = 1, TopicId = filmy, QuestionId = questionId, PlayedAt = playedAt });
+        context.Add(new GameSessionCell
+        {
+            SessionId = game.Id, Round = 1, TopicOrder = 0, Level = 2, TopicId = filmy, QuestionId = questionId,
+            Special = 1, CatPrice = 400, TextOverride = "Опечатка исправлена", AnswerOverride = "Ответ",
+        });
+        context.Add(new GameSessionCell { SessionId = game.Id, Round = 4, TopicOrder = 0, Level = 6, TopicId = filmy, IsChosen = true });
+        context.Add(new GameSessionNote { SessionId = game.Id, Seq = 1, At = playedAt, Kind = 0, Text = "Проверить ответ", Round = 1, TopicOrder = 0, Level = 1, QuestionId = questionId });
         await context.SaveChangesAsync();
         // Its results: players and score events, with times in 100 ns that PostgreSQL rounds to microseconds.
         var results = ResultsSamples.Game(game.Id);
@@ -88,13 +117,34 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
         return await DatabaseCopier.CopyAsync(source, target, sourceTimesAreLocal);
     }
 
+    private static void AssertEveryTableIsCopied(IReadOnlyList<DatabaseCopier.TableReport> reports)
+    {
+        string[] tables =
+        [
+            "QBank.Author", "QBank.Topic", "QBank.Question", "QBank.Person",
+            "Game.GameSessions", "Game.GameSessionPlayers", "Game.GameScoreEvents",
+            "Game.GameSessionTeams", "Game.GameSessionTeamMembers", "Game.GameSessionCells", "Game.GameSessionNotes",
+        ];
+        Assert.Equal(tables.Order(), reports.Select(r => r.Table).Order());
+        Assert.All(reports, r => Assert.True(r.SourceRows > 0, $"{r.Table}: the seed must have rows"));
+    }
+
     private static async Task AssertNewRowsGetFreshIds(TestDatabase db)
     {
-        int maxTopicId;
-        await using (var ctx = db.CreateContext()) maxTopicId = await ctx.Set<Topic>().MaxAsync(t => t.Id);
+        int maxTopicId, maxPersonId;
+        await using (var ctx = db.CreateContext())
+        {
+            maxTopicId = await ctx.Set<Topic>().MaxAsync(t => t.Id);
+            maxPersonId = await ctx.Set<Person>().MaxAsync(p => p.Id);
+        }
 
         var newTopic = await new Seed(db).RoundTopicAsync("Inserted after copy");
+        await using var context = db.CreateContext();
+        var newPerson = new Person { Name = "Inserted after copy" };
+        context.Add(newPerson);
+        await context.SaveChangesAsync();
 
         Assert.True(newTopic > maxTopicId, $"new topic Id {newTopic} must be above {maxTopicId}");
+        Assert.True(newPerson.Id > maxPersonId, $"new person Id {newPerson.Id} must be above {maxPersonId}");
     }
 }
