@@ -1277,7 +1277,6 @@ namespace SvoyaIgra.Game.ViewModels
             StartGameCommand = new RelayCommand(_ => ChangeGamePhaseMethod(GamePhaseEnum.GameIntro), _ => QuestionsArePrepared);
             
             GetPlayers();
-            WatchPlayerNames();
 
             #region Buttons control
 

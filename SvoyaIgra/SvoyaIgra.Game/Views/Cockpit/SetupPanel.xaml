@@ -162,7 +162,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- 4. Players: names go to the play screen as they are typed -->
+            <!-- 4. Players: typed names go to the play screen and the session's teams on Update names -->
             <Border Style="{StaticResource Step}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="4. Players" Style="{StaticResource StepTitle}"/>
@@ -174,12 +174,13 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBox Text="{Binding DraftName, UpdateSourceTrigger=PropertyChanged}"
                                          BorderBrush="{Binding ColorCode}" BorderThickness="0 0 0 6"
                                          Width="170" FontSize="18" Padding="6 4" Margin="0 0 8 0"/>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <Button Content="Update names" Command="{Binding UpdateNamesCommand}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Border>
 

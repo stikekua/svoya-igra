@@ -5,7 +5,10 @@ namespace SvoyaIgra.Game.Metadata
     public class Player : ViewModelBase
     {
         string _name { get; set; }
-        /// <summary>As the host types it, letter by letter (an empty name stays empty while editing).</summary>
+        /// <summary>
+        /// The name on the play screen and of the session's team: set by Update names, a loaded session or a restored
+        /// results file. Setting it also sets <see cref="DraftName"/>.
+        /// </summary>
         public string Name
         {
             get { return _name; }
@@ -16,6 +19,21 @@ namespace SvoyaIgra.Game.Metadata
                     _name = value ?? string.Empty;
                     OnPropertyChanged(nameof(Name));
                 }
+                DraftName = _name;
+            }
+        }
+
+        string _draftName = string.Empty;
+        /// <summary>The name in the setup box as the host types it (an empty one stays empty while editing); Update names makes it the Name.</summary>
+        public string DraftName
+        {
+            get => _draftName;
+            set
+            {
+                value ??= string.Empty;
+                if (value == _draftName) return;
+                _draftName = value;
+                OnPropertyChanged(nameof(DraftName));
             }
         }
         int _score = 0;

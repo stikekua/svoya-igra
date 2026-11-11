@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Threading;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Game.Metadata;
@@ -19,8 +18,6 @@ namespace SvoyaIgra.Game.ViewModels
     public partial class GameViewModel
     {
         private ISessionSetupService _sessionSetup;
-        private readonly DispatcherTimer _renameTimer = new() { Interval = TimeSpan.FromMilliseconds(800) };
-        private readonly HashSet<int> _renamedTeams = [];
 
         private Guid _sessionId;
         /// <summary>The GameSession the loaded board belongs to; empty for test questions.</summary>
@@ -61,6 +58,8 @@ namespace SvoyaIgra.Game.ViewModels
             ? $"About: {q.TopicName} · {q.Price} — {q.QuestionText}"
             : "About the game";
 
+        /// <summary>Setup step 4: the typed names go to the play screen, the session's teams and the results file together.</summary>
+        public RelayCommand UpdateNamesCommand { get; private set; }
         public RelayCommand ShowNoteCommand { get; private set; }
         public RelayCommand SaveNoteCommand { get; private set; }
         public RelayCommand HideNoteCommand { get; private set; }
@@ -68,7 +67,7 @@ namespace SvoyaIgra.Game.ViewModels
         private void InitSession(ISessionSetupService sessionSetup)
         {
             _sessionSetup = sessionSetup;
-            _renameTimer.Tick += (_, _) => { _renameTimer.Stop(); RenameTeams(); };
+            UpdateNamesCommand = new RelayCommand(_ => UpdateNames(), _ => Players?.Any(p => p.DraftName != p.Name) == true);
             ShowNoteCommand = new RelayCommand(_ => { NoteText = ""; IsNoteShown = true; });
             HideNoteCommand = new RelayCommand(_ => IsNoteShown = false);
             SaveNoteCommand = new RelayCommand(_ => SaveNote(), _ => !string.IsNullOrWhiteSpace(NoteText));
@@ -108,28 +107,23 @@ namespace SvoyaIgra.Game.ViewModels
         public IReadOnlySet<(int Round, int TopicOrder, int Level)> ResultsPlayedCells() =>
             (_results.Current?.PlayedCells() ?? []).ToHashSet();
 
-        /// <summary>Player names typed in the cockpit are the teams' names of the session (saved a moment after typing).</summary>
-        private void WatchPlayerNames()
+        /// <summary>The typed names become the players' names; an empty one is not taken (its box shows the name again).</summary>
+        private void UpdateNames()
         {
-            foreach (var (player, index) in Players.Select((p, i) => (p, i)))
-                player.PropertyChanged += (_, e) =>
-                {
-                    if (e.PropertyName != nameof(Player.Name) || SessionId == Guid.Empty) return;
-                    _renamedTeams.Add(index);
-                    _renameTimer.Stop();
-                    _renameTimer.Start();
-                };
-        }
-
-        private void RenameTeams()
-        {
-            var renamed = _renamedTeams.ToList();
-            _renamedTeams.Clear();
-            foreach (var i in renamed)
+            for (var i = 0; i < Players.Count; i++)
             {
-                var name = Players[i].Name;
-                if (!string.IsNullOrWhiteSpace(name)) SessionDal($"rename team {i + 1}", s => s.RenameTeamAsync(SessionId, i, name));
+                var player = Players[i];
+                var name = player.DraftName.Trim();
+                if (name.Length == 0 || name == player.Name)
+                {
+                    player.DraftName = player.Name;
+                    continue;
+                }
+                player.Name = name;
+                var team = i;
+                SessionDal($"rename team {team + 1}", s => s.RenameTeamAsync(SessionId, team, name));
             }
+            _results.UpdatePlayers(Players);
         }
 
         private void OnGameStarted() => SessionDal("start", s => s.MarkStartedAsync(SessionId));

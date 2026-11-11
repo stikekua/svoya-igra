@@ -151,18 +151,28 @@ public static class Program
         Check(buzzer.Connect(), "test buzzer connects to the button server");
         await ButtonTest(vm, buzzer, "PreGame");
 
-        // Setup: a name cleared while typing stays empty; the Setup overlay is for a running game.
+        // Setup: a typed name reaches the play screen only on Update names; the Setup overlay is for a running game.
         var name0 = vm.Players[0].Name;
-        vm.Players[0].Name = "";
-        Check(vm.Players[0].Name == "", $"a cleared name stays empty (got '{vm.Players[0].Name}')");
-        vm.Players[0].Name = "Anna Q";
+        Check(!vm.UpdateNamesCommand.CanExecute(null) && Texts("SetupPanel").Contains("Update names"), "Update names: the button is there, off while nothing is typed");
+        vm.Players[0].DraftName = "";
+        Check(vm.Players[0].DraftName == "", $"a cleared name stays empty while typing (got '{vm.Players[0].DraftName}')");
+        vm.Players[0].DraftName = "Anna Q";
         await Step(300);
-        Check(Texts("PreGame").Contains("Anna Q"), $"the play screen shows a name as it is typed (got {string.Join(", ", Texts("PreGame"))})");
-        vm.Players[0].Name = new string('W', 80);
+        Check(vm.Players[0].Name == name0 && !Texts("PreGame").Contains("Anna Q"), "a typed name is not on the play screen before Update names");
+        Check(vm.UpdateNamesCommand.CanExecute(null), "Update names is on once a name is typed");
+        vm.UpdateNamesCommand.Execute(null);
+        await Step(300);
+        Check(Texts("PreGame").Contains("Anna Q") && !vm.UpdateNamesCommand.CanExecute(null), $"Update names puts the name on the play screen (got {string.Join(", ", Texts("PreGame"))})");
+        vm.Players[0].DraftName = "  ";
+        vm.UpdateNamesCommand.Execute(null);
+        Check(vm.Players[0].Name == "Anna Q" && vm.Players[0].DraftName == "Anna Q", $"an empty name is not taken (got '{vm.Players[0].Name}')");
+        vm.Players[0].DraftName = new string('W', 80);
+        vm.UpdateNamesCommand.Execute(null);
         await Step(300);
         var (pregameWidth, screenWidth) = Widths("PlayScreenWindow", "PreGame");
         Check(pregameWidth <= screenWidth, $"a long name stays on the play screen ({pregameWidth:0} of {screenWidth:0} px)");
-        vm.Players[0].Name = name0;
+        vm.Players[0].DraftName = name0;
+        vm.UpdateNamesCommand.Execute(null);
         Check(!vm.ShowSetupCommand.CanExecute(null), "no Setup overlay before the game (Setup is the screen)");
         Check(vm.QuestionTimerSeconds == 20 && Texts("SetupPanel").Contains("6. Times"), $"question timer: 20 s by default, set in the setup (got {vm.QuestionTimerSeconds})");
         Check(vm.QuestionIntroSeconds == 3 && Texts("SetupPanel").Any(t => t.Contains("topic and price")), $"topic and price: 3 s by default, set in the setup (got {vm.QuestionIntroSeconds})");
@@ -619,7 +629,16 @@ public static class Program
         Check(vm.AllRoundsQuestions.SelectMany(r => r).SelectMany(t => t.Questions).All(q => q.QuestionId != null && q.Level is >= 1 and <= 5),
             "every round question knows its cell and question");
         Check(vm.AllRoundsQuestions[2][3].Questions[4].Price == 1500, "prices are level x 100 x round");
-        Check(vm.Players[0].Name == "Smoke Red", $"team names become the player names (got '{vm.Players[0].Name}')");
+        Check(vm.Players[0].Name == "Smoke Red" && vm.Players[0].DraftName == "Smoke Red", $"team names become the player names (got '{vm.Players[0].Name}')");
+        vm.Players[0].DraftName = "Smoke Red 2";
+        await Step(1500);
+        Check((await dal.GetSessionAsync(sessionId))!.Teams[0].Name == "Smoke Red", "a name typed in the cockpit is not saved before Update names");
+        vm.UpdateNamesCommand.Execute(null);
+        await Step(1000);
+        Check((await dal.GetSessionAsync(sessionId))!.Teams[0].Name == "Smoke Red 2", "Update names saves the team name of the session");
+        vm.Players[0].DraftName = "Smoke Red";
+        vm.UpdateNamesCommand.Execute(null);
+        await Step(1000);
         Check(vm.AllRoundsQuestions[0][2].Questions[0].QuestionText == "Smoke patched text", "the game gets the patched text, not the bank's");
         Check(vm.AllRoundsQuestions[0][1].Questions[1].SpecialityType == SpecialityTypesEnum.Cat, "the second Cat set in the tree is in the game");
         var chosen = board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).FirstOrDefault(c => c.IsChosen);
