@@ -85,6 +85,7 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
         {
             CreatedAt = gameCreatedAt, ParametersConfig = "{\"Lang\":\"ru\"}",
             Name = "Пятница", HostPersonId = people[2].Id, StartedAt = gameCreatedAt.AddHours(1),
+            AwayPackageId = Guid.NewGuid(), AwayAt = DateTime.UtcNow.AddTicks(7),
         };
         context.Add(game);
         await context.SaveChangesAsync();
@@ -100,7 +101,7 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
             Special = 1, CatPrice = 400, TextOverride = "Опечатка исправлена", AnswerOverride = "Ответ",
         });
         context.Add(new GameSessionCell { SessionId = game.Id, Round = 4, TopicOrder = 0, Level = 6, TopicId = filmy, IsChosen = true });
-        context.Add(new GameSessionNote { SessionId = game.Id, Seq = 1, At = playedAt, Kind = 0, Text = "Проверить ответ", Round = 1, TopicOrder = 0, Level = 1, QuestionId = questionId });
+        context.Add(new GameSessionNote { SessionId = game.Id, Seq = 1, At = playedAt, Kind = 0, Text = "Проверить ответ", Round = 1, TopicOrder = 0, Level = 1, QuestionId = questionId, ExternalId = Guid.NewGuid() });
         await context.SaveChangesAsync();
         // Its results: players and score events, with times in 100 ns that PostgreSQL rounds to microseconds.
         var results = ResultsSamples.Game(game.Id);

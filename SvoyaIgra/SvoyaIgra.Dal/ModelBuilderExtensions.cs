@@ -58,6 +58,7 @@ namespace SvoyaIgra.Dal
             note.ToTable("GameSessionNotes", DbConstants.SchemaGame).HasKey(x => new { x.SessionId, x.Seq });
             note.Property(x => x.Text).IsRequired().HasMaxLength(DbConstants.LongLongStringLength);
             note.HasOne<GameSession>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
+            note.HasIndex(x => new { x.SessionId, x.ExternalId }).IsUnique();
 
             // Results of a played game (the results file); removed with their session.
             var player = modelBuilder.Entity<GameSessionPlayer>();

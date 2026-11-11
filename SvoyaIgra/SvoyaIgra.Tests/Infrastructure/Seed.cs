@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Shared.Entities;
 
@@ -53,6 +54,16 @@ public sealed class Seed(TestDatabase db)
         ctx.Add(question);
         await ctx.SaveChangesAsync();
         return question.Id;
+    }
+
+    /// <summary>Marks a session as away with a package, as an export does.</summary>
+    public async Task AwayAsync(Guid sessionId, Guid packageId)
+    {
+        await using var ctx = db.CreateContext();
+        var session = await ctx.Set<GameSession>().SingleAsync(s => s.Id == sessionId);
+        session.AwayPackageId = packageId;
+        session.AwayAt = DateTime.UtcNow;
+        await ctx.SaveChangesAsync();
     }
 
     public async Task<int> PersonAsync(string name, int? authorId = null)

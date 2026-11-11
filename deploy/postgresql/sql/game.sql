@@ -219,3 +219,42 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111181153_AddAway') THEN
+    ALTER TABLE "Game"."GameSessions" ADD "AwayAt" timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111181153_AddAway') THEN
+    ALTER TABLE "Game"."GameSessions" ADD "AwayPackageId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111181153_AddAway') THEN
+    ALTER TABLE "Game"."GameSessionNotes" ADD "ExternalId" uuid;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111181153_AddAway') THEN
+    CREATE UNIQUE INDEX "IX_GameSessionNotes_SessionId_ExternalId" ON "Game"."GameSessionNotes" ("SessionId", "ExternalId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111181153_AddAway') THEN
+    INSERT INTO "Game"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261111181153_AddAway', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+

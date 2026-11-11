@@ -13,4 +13,6 @@ public class GameSessionNote
     public int? TopicOrder { get; set; }
     public int? Level { get; set; }
     public int? QuestionId { get; set; }
+    /// <summary>Id of the note in an away journal: an import adds it once.</summary>
+    public Guid? ExternalId { get; set; }
 }

@@ -74,6 +74,12 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game.PostgreSql
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("AwayAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AwayPackageId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -161,6 +167,9 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game.PostgreSql
                     b.Property<DateTime>("At")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("ExternalId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
 
@@ -182,6 +191,9 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game.PostgreSql
                         .HasColumnType("integer");
 
                     b.HasKey("SessionId", "Seq");
+
+                    b.HasIndex("SessionId", "ExternalId")
+                        .IsUnique();
 
                     b.ToTable("GameSessionNotes", "Game");
                 });

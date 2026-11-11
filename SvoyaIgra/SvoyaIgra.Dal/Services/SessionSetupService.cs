@@ -64,7 +64,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task SetHostAsync(Guid sessionId, int? personId)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var session = await SessionAsync(db, sessionId);
+        var session = await WritableSessionAsync(db, sessionId);
         if (personId != null &&
             await db.Set<GameSessionTeamMember>().AnyAsync(m => m.SessionId == sessionId && m.PersonId == personId))
             throw new SetupRuleException("The host cannot play in a team.");
@@ -75,7 +75,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task SetTeamMembersAsync(Guid sessionId, int index, IReadOnlyList<int> personIds)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var session = await SessionAsync(db, sessionId);
+        var session = await WritableSessionAsync(db, sessionId);
         if (session.StartedAt != null) throw new SetupLockedException("The game has started: teams cannot change.");
         var ids = personIds.Distinct().ToList();
         if (session.HostPersonId is { } host && ids.Contains(host))
@@ -91,6 +91,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task RenameTeamAsync(Guid sessionId, int index, string name)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
+        await WritableSessionAsync(db, sessionId);
         var team = await db.Set<GameSessionTeam>().FirstOrDefaultAsync(t => t.SessionId == sessionId && t.Index == index)
                    ?? throw new InvalidOperationException($"Team {index} of session {sessionId} does not exist.");
         team.Name = name.Trim();
@@ -136,7 +137,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task FillRandomAsync(Guid sessionId, bool onlyEmpty)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var session = await SessionAsync(db, sessionId);
+        var session = await WritableSessionAsync(db, sessionId);
         EnsureNotStarted(session);
         var lang = LangOf(session);
         if (!onlyEmpty)
@@ -193,7 +194,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task ReplaceQuestionAsync(Guid sessionId, CellKey key, int questionId)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var session = await SessionAsync(db, sessionId);
+        var session = await WritableSessionAsync(db, sessionId);
         var cell = await CellAsync(db, sessionId, key);
         if (cell.PlayedAt != null) throw new SetupLockedException("This question was played: it cannot be replaced.");
         var topicId = await QuestionTopicOfCell(db, cell);
@@ -232,7 +233,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task ReplaceTopicAsync(Guid sessionId, int round, int topicOrder, int topicId)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var session = await SessionAsync(db, sessionId);
+        var session = await WritableSessionAsync(db, sessionId);
         EnsureNotStarted(session);
         var final = round == CellKey.FinalRound;
         var used = await BoardTopicIds(db, sessionId).ToListAsync();
@@ -262,7 +263,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task MoveTopicAsync(Guid sessionId, int round, int topicOrder, int toRound, int toTopicOrder)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        EnsureNotStarted(await SessionAsync(db, sessionId));
+        EnsureNotStarted(await WritableSessionAsync(db, sessionId));
         if (round is < 1 or > RoundsCount || toRound is < 1 or > RoundsCount)
             throw new SetupRuleException("Only topics of rounds 1-3 can be moved.");
         if (round == toRound && topicOrder == toTopicOrder) return;
@@ -320,7 +321,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task SetSpecialAsync(Guid sessionId, CellKey key, CellSpecial special, int? catQuestionId = null, int? catPrice = null)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var session = await SessionAsync(db, sessionId);
+        var session = await WritableSessionAsync(db, sessionId);
         EnsureNotStarted(session);
         if (key.Round is < 1 or > RoundsCount) throw new SetupRuleException("Cats and Auctions are for rounds 1-3 only.");
         var cell = await CellAsync(db, sessionId, key);
@@ -392,7 +393,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task ChooseFinalAsync(Guid sessionId, int topicOrder)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        EnsureNotStarted(await SessionAsync(db, sessionId));
+        EnsureNotStarted(await WritableSessionAsync(db, sessionId));
         var final = await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == CellKey.FinalRound).ToListAsync();
         if (final.All(c => c.TopicOrder != topicOrder)) throw new SetupRuleException($"The final has no topic {topicOrder + 1}.");
         foreach (var c in final) c.IsChosen = c.TopicOrder == topicOrder;
@@ -513,11 +514,15 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     }
 
     /// <summary>"Round 1 · Films · 200" for notes and the game log.</summary>
-    private static async Task<string> CellLabelAsync(SvoyaIgraDbContext db, GameSessionCell cell)
-    {
-        var topic = await db.Set<Topic>().Where(t => t.Id == cell.TopicId).Select(t => t.Name).FirstOrDefaultAsync() ?? "?";
-        return cell.Round == CellKey.FinalRound ? $"Final · {topic}" : $"Round {cell.Round} · {topic} · {Nominal(cell.Round, cell.Level)}";
-    }
+    private static async Task<string> CellLabelAsync(SvoyaIgraDbContext db, GameSessionCell cell) =>
+        CellLabel(new CellKey(cell.Round, cell.TopicOrder, cell.Level),
+            await db.Set<Topic>().Where(t => t.Id == cell.TopicId).Select(t => t.Name).FirstOrDefaultAsync() ?? "?");
+
+    internal static string CellLabel(CellKey key, string topicName) =>
+        key.IsFinal ? $"Final · {topicName}" : $"Round {key.Round} · {topicName} · {Nominal(key.Round, key.Level)}";
+
+    /// <summary>The automatic note of a text patch, at home and away.</summary>
+    internal static string PatchNoteText(string cellLabel) => $"{cellLabel}: text patched";
 
     /// <summary>A note written by the setup itself (replace, text patch).</summary>
     private static Task AddAutoNoteAsync(SvoyaIgraDbContext db, Guid sessionId, CellKey? key, int? questionId, string text) =>
@@ -528,7 +533,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task MarkStartedAsync(Guid sessionId)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var session = await SessionAsync(db, sessionId);
+        var session = await WritableSessionAsync(db, sessionId);
         session.StartedAt ??= DateTime.UtcNow;
         await db.SaveChangesAsync();
     }
@@ -536,7 +541,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task MarkFinishedAsync(Guid sessionId)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var session = await SessionAsync(db, sessionId);
+        var session = await WritableSessionAsync(db, sessionId);
         session.StartedAt ??= DateTime.UtcNow;
         session.FinishedAt ??= DateTime.UtcNow;
         await db.SaveChangesAsync();
@@ -545,6 +550,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task MarkPlayedAsync(Guid sessionId, CellKey key)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
+        await WritableSessionAsync(db, sessionId);
         var cell = await CellAsync(db, sessionId, key);
         cell.PlayedAt ??= DateTime.UtcNow;
         await db.SaveChangesAsync();
@@ -553,11 +559,12 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public async Task SetOverrideAsync(Guid sessionId, CellKey key, string? text, string? answer)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
+        await WritableSessionAsync(db, sessionId);
         var cell = await CellAsync(db, sessionId, key);
         if (cell.PlayedAt != null) throw new SetupLockedException("This question was played: its text cannot change.");
         cell.TextOverride = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         cell.AnswerOverride = string.IsNullOrWhiteSpace(answer) ? null : answer.Trim();
-        await AddAutoNoteAsync(db, sessionId, key, cell.QuestionId, $"{await CellLabelAsync(db, cell)}: text patched");
+        await AddAutoNoteAsync(db, sessionId, key, cell.QuestionId, PatchNoteText(await CellLabelAsync(db, cell)));
         await db.SaveChangesAsync();
     }
 
@@ -565,7 +572,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     {
         if (string.IsNullOrWhiteSpace(text)) throw new SetupRuleException("A note needs some text.");
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        await SessionAsync(db, sessionId);
+        await WritableSessionAsync(db, sessionId);
         var note = await AddNoteAsync(db, sessionId, NoteKind.Host, cell, questionId, text.Trim());
         await db.SaveChangesAsync();
         return ToDto(note);
@@ -664,6 +671,15 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await db.Set<GameSession>().FirstOrDefaultAsync(s => s.Id == sessionId)
         ?? throw new InvalidOperationException($"Session {sessionId} does not exist.");
 
+    /// <summary>A session that may be changed here: not away (a package was exported, the away game owns it).</summary>
+    private static async Task<GameSession> WritableSessionAsync(SvoyaIgraDbContext db, Guid sessionId)
+    {
+        var session = await SessionAsync(db, sessionId);
+        if (session.AwayPackageId != null)
+            throw new SetupLockedException("The game is away: a package was exported. Import its results, or cancel away to change it here.");
+        return session;
+    }
+
     private static SessionStatus StatusOf(GameSession s) =>
         s.FinishedAt != null ? SessionStatus.Played : s.StartedAt != null ? SessionStatus.Playing : SessionStatus.Prepared;
 
@@ -696,6 +712,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                 .Select(t => new TeamDto(t.Index, t.Name, members
                     .Where(m => m.SessionId == s.Id && m.Index == t.Index && people.ContainsKey(m.PersonId))
                     .Select(m => people[m.PersonId]).OrderBy(p => p.Name).ToList()))
-                .ToList())).ToList();
+                .ToList(),
+            s.AwayPackageId)).ToList();
     }
 }

@@ -74,6 +74,12 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("AwayAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("AwayPackageId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -161,6 +167,9 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game
                     b.Property<DateTime>("At")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("ExternalId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
@@ -182,6 +191,10 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game
                         .HasColumnType("int");
 
                     b.HasKey("SessionId", "Seq");
+
+                    b.HasIndex("SessionId", "ExternalId")
+                        .IsUnique()
+                        .HasFilter("[ExternalId] IS NOT NULL");
 
                     b.ToTable("GameSessionNotes", "Game");
                 });

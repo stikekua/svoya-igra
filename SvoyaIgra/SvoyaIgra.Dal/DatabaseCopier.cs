@@ -47,6 +47,7 @@ public static class DatabaseCopier
             // The migration copied CreatedAt into these for old games, so they follow the same zone rule.
             game.StartedAt = ToUtc(game.StartedAt, sourceTimesAreLocal);
             game.FinishedAt = ToUtc(game.FinishedAt, sourceTimesAreLocal);
+            game.AwayAt = ToUtc(game.AwayAt, unspecifiedIsLocal: false); // written by the app in UTC from the start
         }
         // Score events, played cells and notes were always written in UTC, whatever the source stores.
         foreach (var e in scoreEvents) e.At = ToUtc(e.At, unspecifiedIsLocal: false);
@@ -99,7 +100,8 @@ public static class DatabaseCopier
         await Table<Person>("QBank.Person", x => $"{x.Id}|{x.Name}|{x.AuthorId}");
         await Table<GameSession>("Game.GameSessions", x =>
             $"{x.Id}|{TruncateToMicroseconds(ToUtc(x.CreatedAt, sourceTimesAreLocal)):O}|{x.ParametersConfig}|{x.TopicsConfig}" +
-            $"|{x.Name}|{x.HostPersonId}|{Time(ToUtc(x.StartedAt, sourceTimesAreLocal))}|{Time(ToUtc(x.FinishedAt, sourceTimesAreLocal))}");
+            $"|{x.Name}|{x.HostPersonId}|{Time(ToUtc(x.StartedAt, sourceTimesAreLocal))}|{Time(ToUtc(x.FinishedAt, sourceTimesAreLocal))}" +
+            $"|{x.AwayPackageId}|{Time(ToUtc(x.AwayAt, false))}");
         await Table<GameSessionPlayer>("Game.GameSessionPlayers", x => $"{x.SessionId}|{x.Index}|{x.Name}|{x.Color}");
         await Table<GameScoreEvent>("Game.GameScoreEvents", x =>
             $"{x.SessionId}|{x.Seq}|{TruncateToMicroseconds(ToUtc(x.At, false)):O}|{(int)x.Kind}|{x.Round}|{x.Player}|{x.Delta}|{x.ScoreAfter}|{x.Topic}|{x.Price}|{x.QuestionType}|{x.Special}");
@@ -109,7 +111,7 @@ public static class DatabaseCopier
             $"{x.SessionId}|{x.Round}|{x.TopicOrder}|{x.Level}|{x.TopicId}|{x.QuestionId}|{x.Special}|{x.CatPrice}" +
             $"|{x.TextOverride}|{x.AnswerOverride}|{x.IsChosen}|{Time(ToUtc(x.PlayedAt, false))}");
         await Table<GameSessionNote>("Game.GameSessionNotes", x =>
-            $"{x.SessionId}|{x.Seq}|{TruncateToMicroseconds(ToUtc(x.At, false)):O}|{x.Kind}|{x.Text}|{x.Round}|{x.TopicOrder}|{x.Level}|{x.QuestionId}");
+            $"{x.SessionId}|{x.Seq}|{TruncateToMicroseconds(ToUtc(x.At, false)):O}|{x.Kind}|{x.Text}|{x.Round}|{x.TopicOrder}|{x.Level}|{x.QuestionId}|{x.ExternalId}");
         return reports;
 
         static string Time(DateTime? value) => value is { } v ? TruncateToMicroseconds(v).ToString("O") : "";

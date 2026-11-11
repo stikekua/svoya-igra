@@ -12,4 +12,8 @@ public class GameSession
     public DateTime? StartedAt { get; set; }
     /// <summary>Set once when the game first enters Results.</summary>
     public DateTime? FinishedAt { get; set; }
+    /// <summary>The package exported for an away game; while set, the session is frozen at home.</summary>
+    public Guid? AwayPackageId { get; set; }
+    /// <summary>When the package was exported (UTC).</summary>
+    public DateTime? AwayAt { get; set; }
 }

@@ -50,8 +50,10 @@ public sealed record PersonDto(int Id, string Name, int? AuthorId, string? Autho
 
 public sealed record TeamDto(int Index, string Name, IReadOnlyList<PersonDto> Members);
 
+/// <summary>AwayPackageId: a package was exported for an away game; the session is frozen at home while it is set.</summary>
 public sealed record SessionSummaryDto(
-    Guid Id, DateTime CreatedAt, string? Name, string Lang, SessionStatus Status, PersonDto? Host, IReadOnlyList<TeamDto> Teams);
+    Guid Id, DateTime CreatedAt, string? Name, string Lang, SessionStatus Status, PersonDto? Host, IReadOnlyList<TeamDto> Teams,
+    Guid? AwayPackageId = null);
 
 /// <summary>A change refused by a game rule (Cat and Auction limits, one person per team…); the message is shown to the host.</summary>
 public class SetupRuleException(string message) : InvalidOperationException(message);

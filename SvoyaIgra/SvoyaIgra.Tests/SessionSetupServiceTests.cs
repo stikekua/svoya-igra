@@ -658,6 +658,62 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         Assert.Equal(85, (await Dal.Setup.GetBoardAsync(id)).Count(c => c.Key.Round <= 3));
     }
 
+    // ---- away (a package was exported: the session is frozen at home) ----
+
+    [Fact]
+    public async Task An_away_session_refuses_every_change()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 22);
+        var anna = await Seed.PersonAsync("Анна");
+        var board = await Dal.Setup.GetBoardAsync(id);
+        var cell = board.First(c => c.Key == new CellKey(1, 0, 1));
+        var topic = (await Dal.Setup.GetTopicOptionsAsync(id, 1, 0)).Options[0].TopicId;
+        await Seed.AwayAsync(id, Guid.NewGuid());
+
+        Func<Task>[] changes =
+        [
+            () => Dal.Setup.SetHostAsync(id, anna),
+            () => Dal.Setup.SetTeamMembersAsync(id, 0, [anna]),
+            () => Dal.Setup.RenameTeamAsync(id, 0, "Львы"),
+            () => Dal.Setup.FillRandomAsync(id, onlyEmpty: false),
+            () => Dal.Setup.ReplaceQuestionAsync(id, cell.Key, cell.Question!.Id),
+            () => Dal.Setup.ReplaceTopicAsync(id, 1, 0, topic),
+            () => Dal.Setup.MoveTopicAsync(id, 1, 0, 2, 0),
+            () => Dal.Setup.SetSpecialAsync(id, cell.Key, CellSpecial.Auction),
+            () => Dal.Setup.ChooseFinalAsync(id, 2),
+            () => Dal.Setup.SetOverrideAsync(id, cell.Key, "x", null),
+            () => Dal.Setup.AddNoteAsync(id, "note"),
+            () => Dal.Setup.MarkStartedAsync(id),
+            () => Dal.Setup.MarkFinishedAsync(id),
+            () => Dal.Setup.MarkPlayedAsync(id, cell.Key),
+        ];
+        foreach (var change in changes)
+            Assert.Contains("away", (await Assert.ThrowsAsync<SetupLockedException>(change)).Message);
+
+        static object Shape(BoardCellDto c) => (c.Key, c.Question?.Id, c.Special, c.CatPrice, c.TextOverride, c.IsChosen, c.PlayedAt);
+        Assert.Equal(board.Select(Shape), (await Dal.Setup.GetBoardAsync(id)).Select(Shape));
+        var session = (await Dal.Setup.GetSessionAsync(id))!;
+        Assert.Equal(SessionStatus.Prepared, session.Status);
+        Assert.Null(session.Host);
+        Assert.Equal("Red", session.Teams[0].Name);
+        Assert.Empty(await Dal.Setup.GetNotesAsync(id));
+    }
+
+    [Fact]
+    public async Task The_session_list_shows_the_away_package()
+    {
+        var away = await Dal.Setup.CreateSessionAsync("ru", "away");
+        var home = await Dal.Setup.CreateSessionAsync("ru", "home");
+        var package = Guid.NewGuid();
+        await Seed.AwayAsync(away, package);
+
+        var list = await Dal.Setup.GetSessionsAsync();
+
+        Assert.Equal(package, list.Single(s => s.Id == away).AwayPackageId);
+        Assert.Null(list.Single(s => s.Id == home).AwayPackageId);
+        Assert.Equal(package, (await Dal.Setup.GetSessionAsync(away))!.AwayPackageId);
+    }
+
     // ---- helpers ----
 
     protected async Task<DateTime?> StartedAtAsync(Guid id)
