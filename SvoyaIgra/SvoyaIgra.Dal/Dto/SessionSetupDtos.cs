@@ -34,6 +34,18 @@ public sealed record TopicOptionDto(int TopicId, string Name, IReadOnlyList<Play
 /// <summary>What can be chosen, and how many were left out because their author plays today.</summary>
 public sealed record OptionsDto<T>(IReadOnlyList<T> Options, int HiddenCount);
 
+/// <summary>Host: written by the host in the cockpit. Auto: written by the setup for a replace or a text patch.</summary>
+public enum NoteKind { Host = 0, Auto = 1 }
+
+/// <summary>A note of a game, about the game or about one cell and its question.</summary>
+public sealed record SessionNoteDto(int Seq, DateTime At, NoteKind Kind, string Text, CellKey? Cell, int? QuestionId);
+
+/// <summary>A note about a question, from any game.</summary>
+public sealed record QuestionNoteDto(Guid SessionId, DateTime At, NoteKind Kind, string Text);
+
+/// <summary>Something the check found. Errors keep the board from being loaded into the game; warnings do not.</summary>
+public sealed record SetupProblemDto(CellKey? Cell, bool IsError, string Text);
+
 public sealed record PersonDto(int Id, string Name, int? AuthorId, string? AuthorName);
 
 public sealed record TeamDto(int Index, string Name, IReadOnlyList<PersonDto> Members);

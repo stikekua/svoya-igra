@@ -520,14 +520,138 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     }
 
     /// <summary>A note written by the setup itself (replace, text patch).</summary>
-    private static async Task AddAutoNoteAsync(SvoyaIgraDbContext db, Guid sessionId, CellKey? key, int? questionId, string text)
+    private static Task AddAutoNoteAsync(SvoyaIgraDbContext db, Guid sessionId, CellKey? key, int? questionId, string text) =>
+        AddNoteAsync(db, sessionId, NoteKind.Auto, key, questionId, text);
+
+    // ---- lock, played cells, text patches, notes, check ----
+
+    public async Task MarkStartedAsync(Guid sessionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        session.StartedAt ??= DateTime.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
+    public async Task MarkFinishedAsync(Guid sessionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await SessionAsync(db, sessionId);
+        session.StartedAt ??= DateTime.UtcNow;
+        session.FinishedAt ??= DateTime.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
+    public async Task MarkPlayedAsync(Guid sessionId, CellKey key)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var cell = await CellAsync(db, sessionId, key);
+        cell.PlayedAt ??= DateTime.UtcNow;
+        await db.SaveChangesAsync();
+    }
+
+    public async Task SetOverrideAsync(Guid sessionId, CellKey key, string? text, string? answer)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var cell = await CellAsync(db, sessionId, key);
+        if (cell.PlayedAt != null) throw new SetupLockedException("This question was played: its text cannot change.");
+        cell.TextOverride = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        cell.AnswerOverride = string.IsNullOrWhiteSpace(answer) ? null : answer.Trim();
+        await AddAutoNoteAsync(db, sessionId, key, cell.QuestionId, $"{await CellLabelAsync(db, cell)}: text patched");
+        await db.SaveChangesAsync();
+    }
+
+    public async Task<SessionNoteDto> AddNoteAsync(Guid sessionId, string text, CellKey? cell = null, int? questionId = null)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new SetupRuleException("A note needs some text.");
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        await SessionAsync(db, sessionId);
+        var note = await AddNoteAsync(db, sessionId, NoteKind.Host, cell, questionId, text.Trim());
+        await db.SaveChangesAsync();
+        return ToDto(note);
+    }
+
+    public async Task<IReadOnlyList<SessionNoteDto>> GetNotesAsync(Guid sessionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        return (await db.Set<GameSessionNote>().AsNoTracking().Where(n => n.SessionId == sessionId).OrderBy(n => n.Seq).ToListAsync())
+            .Select(ToDto).ToList();
+    }
+
+    public async Task<IReadOnlyList<QuestionNoteDto>> GetQuestionNotesAsync(int questionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        return (await db.Set<GameSessionNote>().AsNoTracking().Where(n => n.QuestionId == questionId)
+                .OrderByDescending(n => n.At).ThenByDescending(n => n.Seq).ToListAsync())
+            .Select(n => new QuestionNoteDto(n.SessionId, n.At, (NoteKind)n.Kind, n.Text)).ToList();
+    }
+
+    public async Task<IReadOnlyList<SetupProblemDto>> CheckAsync(Guid sessionId)
+    {
+        var board = await GetBoardAsync(sessionId);
+        var session = await GetSessionAsync(sessionId) ?? throw new InvalidOperationException($"Session {sessionId} does not exist.");
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var cells = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.SessionId == sessionId).ToListAsync();
+        var excluded = (await ExcludedTopics(db, sessionId).ToListAsync()).ToHashSet();
+        var problems = new List<SetupProblemDto>();
+        void Error(CellKey? key, string text) => problems.Add(new SetupProblemDto(key, true, text));
+        void Warning(CellKey? key, string text) => problems.Add(new SetupProblemDto(key, false, text));
+        string Label(BoardCellDto c) => c.Key.IsFinal ? $"Final · {c.TopicName}" : $"Round {c.Key.Round} · {c.TopicName} · {Nominal(c.Key.Round, c.Key.Level)}";
+
+        foreach (var row in board.GroupBy(c => (c.Key.Round, c.Key.TopicOrder)))
+        {
+            var first = row.First();
+            if (excluded.Contains(first.TopicId))
+                Error(first.Key, $"{first.TopicName}: a person who plays today has a question in this topic.");
+            foreach (var c in row)
+            {
+                var stored = cells.Single(x => x.Round == c.Key.Round && x.TopicOrder == c.Key.TopicOrder && x.Level == c.Key.Level);
+                if (stored.QuestionId == null) Error(c.Key, $"{Label(c)}: the cell is empty.");
+                else if (c.Question == null) Error(c.Key, $"{Label(c)}: its question was deleted from the bank.");
+                if (c.Special == CellSpecial.Cat)
+                {
+                    if (c.CatPrice is not > 0) Error(c.Key, $"{Label(c)}: the Cat in a bag has no price.");
+                    if (c.Question != null && excluded.Contains(c.Question.TopicId))
+                        Error(c.Key, $"{Label(c)}: the Cat's topic has a question by a person who plays today.");
+                }
+                if (c.PlayedBefore.Count > 0 && c.PlayedAt == null)
+                    Warning(c.Key, $"{Label(c)}: the question was played on {c.PlayedBefore[0].StartedAt.ToLocalTime():d} ({string.Join(", ", c.PlayedBefore[0].People)}).");
+            }
+        }
+        try { CheckSpecialLimits(cells); }
+        catch (SetupRuleException e) { Error(null, e.Message); }
+
+        var final = board.Where(c => c.Key.IsFinal).ToList();
+        var finalNeeded = session.Teams.Count + 1;
+        if (final.Count != finalNeeded) Error(null, $"The final needs {finalNeeded} topics, it has {final.Count}.");
+        if (final.Count > 0 && final.Count(c => c.IsChosen) != 1) Error(null, "Choose the final question that is played.");
+
+        if (session.Host == null) Warning(null, "No host is set.");
+        foreach (var team in session.Teams)
+        {
+            if (string.IsNullOrWhiteSpace(team.Name)) Warning(null, $"Team {team.Index + 1} has no name.");
+            if (team.Members.Count == 0) Warning(null, $"Team {team.Name} has no players.");
+        }
+
+        return problems.OrderBy(p => p.IsError ? 0 : 1)
+            .ThenBy(p => p.Cell?.Round ?? 99).ThenBy(p => p.Cell?.TopicOrder ?? 0).ThenBy(p => p.Cell?.Level ?? 0).ToList();
+    }
+
+    private static SessionNoteDto ToDto(GameSessionNote n) => new(
+        n.Seq, n.At, (NoteKind)n.Kind, n.Text,
+        n.Round is { } r && n.TopicOrder is { } o && n.Level is { } l ? new CellKey(r, o, l) : null, n.QuestionId);
+
+    private static async Task<GameSessionNote> AddNoteAsync(
+        SvoyaIgraDbContext db, Guid sessionId, NoteKind kind, CellKey? key, int? questionId, string text)
     {
         var seq = (await db.Set<GameSessionNote>().Where(n => n.SessionId == sessionId).MaxAsync(n => (int?)n.Seq) ?? 0) + 1;
-        db.Add(new GameSessionNote
+        var note = new GameSessionNote
         {
-            SessionId = sessionId, Seq = seq, At = DateTime.UtcNow, Kind = 1, Text = text,
+            SessionId = sessionId, Seq = seq, At = DateTime.UtcNow, Kind = (int)kind, Text = text,
             Round = key?.Round, TopicOrder = key?.TopicOrder, Level = key?.Level, QuestionId = questionId,
-        });
+        };
+        db.Add(note);
+        return note;
     }
 
     // ---- helpers ----

@@ -73,4 +73,28 @@ public interface ISessionSetupService
 
     /// <summary>The final question that is played.</summary>
     Task ChooseFinalAsync(Guid sessionId, int topicOrder);
+
+    /// <summary>The game left PreGame: the board is locked from now on. Only the first call counts.</summary>
+    Task MarkStartedAsync(Guid sessionId);
+
+    /// <summary>The game reached Results. Only the first call counts.</summary>
+    Task MarkFinishedAsync(Guid sessionId);
+
+    /// <summary>The cell's question was opened in the game. Only the first call counts.</summary>
+    Task MarkPlayedAsync(Guid sessionId, CellKey cell);
+
+    /// <summary>Patches the text or answer of a cell (a typo…); blank = no patch. The bank keeps its text. Leaves a note.</summary>
+    Task SetOverrideAsync(Guid sessionId, CellKey cell, string? text, string? answer);
+
+    /// <summary>A host note, about the game or about a cell and its question.</summary>
+    Task<SessionNoteDto> AddNoteAsync(Guid sessionId, string text, CellKey? cell = null, int? questionId = null);
+
+    /// <summary>The notes of a game, in order.</summary>
+    Task<IReadOnlyList<SessionNoteDto>> GetNotesAsync(Guid sessionId);
+
+    /// <summary>Notes about a question from every game, newest first.</summary>
+    Task<IReadOnlyList<QuestionNoteDto>> GetQuestionNotesAsync(int questionId);
+
+    /// <summary>What keeps the board from being played (errors) and what the host may want to look at (warnings).</summary>
+    Task<IReadOnlyList<SetupProblemDto>> CheckAsync(Guid sessionId);
 }

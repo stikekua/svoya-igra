@@ -466,7 +466,188 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, final[0].Key, CellSpecial.Auction));
     }
 
+    // ---- lock, played cells, text patches, notes, check ----
+
+    [Fact]
+    public async Task After_start_moves_and_specials_are_refused()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 22);
+        await Dal.Setup.MarkStartedAsync(id);
+
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.MoveTopicAsync(id, 1, 0, 2, 0));
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Auction));
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.FillRandomAsync(id, onlyEmpty: true));
+        var options = await Dal.Setup.GetTopicOptionsAsync(id, 1, 0);
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.ReplaceTopicAsync(id, 1, 0, options.Options[0].TopicId));
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.ChooseFinalAsync(id, 2));
+        Assert.Equal(SessionStatus.Playing, (await Dal.Setup.GetSessionAsync(id))!.Status);
+    }
+
+    [Fact]
+    public async Task After_start_an_unplayed_cell_can_be_replaced_and_leaves_a_note()
+    {
+        var id = await SessionWithBoardAsync();
+        var cell = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(2, 1, 3));
+        var other = await Seed.QuestionAsync(cell.TopicId, 3, await Seed.AuthorAsync("Ольга"), "Запасной вопрос");
+        await Dal.Setup.MarkStartedAsync(id);
+
+        await Dal.Setup.ReplaceQuestionAsync(id, cell.Key, other);
+
+        Assert.Equal(other, (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == cell.Key).Question!.Id);
+        var note = Assert.Single(await Dal.Setup.GetNotesAsync(id));
+        Assert.Equal(NoteKind.Auto, note.Kind);
+        Assert.Equal(cell.Key, note.Cell);
+        Assert.Equal(other, note.QuestionId);
+        Assert.Equal($"Round 2 · {cell.TopicName} · 600: question {cell.Question!.Id} → {other}", note.Text);
+    }
+
+    [Fact]
+    public async Task A_played_cell_cannot_be_replaced_or_patched()
+    {
+        var id = await SessionWithBoardAsync();
+        var cell = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(1, 4, 5));
+        await Dal.Setup.MarkStartedAsync(id);
+        await Dal.Setup.MarkPlayedAsync(id, cell.Key);
+
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.ReplaceQuestionAsync(id, cell.Key, cell.Question!.Id));
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.SetOverrideAsync(id, cell.Key, "x", null));
+        Assert.NotNull((await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == cell.Key).PlayedAt);
+    }
+
+    [Fact]
+    public async Task An_override_is_stored_in_the_cell_and_leaves_a_note()
+    {
+        var id = await SessionWithBoardAsync();
+        var key = new CellKey(4, 1, 6);
+
+        await Dal.Setup.SetOverrideAsync(id, key, "Исправленный текст", "  ");
+
+        var cell = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == key);
+        Assert.Equal("Исправленный текст", cell.TextOverride);
+        Assert.Null(cell.AnswerOverride);
+        Assert.NotEqual("Исправленный текст", cell.Question!.Text); // the bank keeps its text
+        var note = Assert.Single(await Dal.Setup.GetNotesAsync(id));
+        Assert.Equal($"Final · {cell.TopicName}: text patched", note.Text);
+        Assert.Equal(NoteKind.Auto, note.Kind);
+    }
+
+    [Fact]
+    public async Task Start_and_finish_are_set_once()
+    {
+        var id = await SessionWithBoardAsync();
+
+        await Dal.Setup.MarkStartedAsync(id);
+        var first = await StartedAtAsync(id);
+        await Task.Delay(20);
+        await Dal.Setup.MarkStartedAsync(id);
+        await Dal.Setup.MarkFinishedAsync(id);
+        await Dal.Setup.MarkFinishedAsync(id);
+        await Dal.Setup.MarkPlayedAsync(id, new CellKey(1, 0, 1));
+        var played = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(1, 0, 1)).PlayedAt;
+        await Task.Delay(20);
+        await Dal.Setup.MarkPlayedAsync(id, new CellKey(1, 0, 1));
+
+        Assert.Equal(first, await StartedAtAsync(id));
+        Assert.Equal(SessionStatus.Played, (await Dal.Setup.GetSessionAsync(id))!.Status);
+        Assert.Equal(played, (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(1, 0, 1)).PlayedAt);
+    }
+
+    [Fact]
+    public async Task Host_notes_are_numbered_and_can_point_to_a_question()
+    {
+        var id = await SessionWithBoardAsync();
+        var cell = (await Dal.Setup.GetBoardAsync(id)).First();
+
+        var a = await Dal.Setup.AddNoteAsync(id, "Проверить ответ", cell.Key, cell.Question!.Id);
+        var b = await Dal.Setup.AddNoteAsync(id, "Свет мигал");
+
+        Assert.Equal([1, 2], (await Dal.Setup.GetNotesAsync(id)).Select(n => n.Seq));
+        Assert.Equal((NoteKind.Host, cell.Key, cell.Question.Id), (a.Kind, a.Cell, a.QuestionId));
+        Assert.Null(b.Cell);
+        Assert.Null(b.QuestionId);
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.AddNoteAsync(id, " "));
+    }
+
+    [Fact]
+    public async Task Question_notes_come_from_all_sessions()
+    {
+        var first = await SessionWithBoardAsync();
+        var cell = (await Dal.Setup.GetBoardAsync(first)).First();
+        var second = await Dal.Setup.CreateSessionAsync("ru", null);
+        await Dal.Setup.AddNoteAsync(first, "Опечатка", cell.Key, cell.Question!.Id);
+        await Dal.Setup.AddNoteAsync(second, "Спорный ответ", null, cell.Question.Id);
+        await Dal.Setup.AddNoteAsync(second, "Про другое");
+
+        var notes = await Dal.Setup.GetQuestionNotesAsync(cell.Question.Id);
+
+        Assert.Equal(["Спорный ответ", "Опечатка"], notes.Select(n => n.Text));
+        Assert.Equal([second, first], notes.Select(n => n.SessionId));
+    }
+
+    [Fact]
+    public async Task Check_reports_an_empty_cell_and_a_deleted_question()
+    {
+        var id = await SessionWithBoardAsync();
+        var board = await Dal.Setup.GetBoardAsync(id);
+        await using (var ctx = Db.CreateContext())
+        {
+            var empty = await ctx.Set<GameSessionCell>().SingleAsync(c => c.SessionId == id && c.Round == 1 && c.TopicOrder == 1 && c.Level == 2);
+            empty.QuestionId = null;
+            var deleted = board.Single(c => c.Key == new CellKey(3, 2, 5)).Question!.Id;
+            ctx.Remove(await ctx.Set<Question>().SingleAsync(q => q.Id == deleted));
+            await ctx.SaveChangesAsync();
+        }
+
+        var problems = await Dal.Setup.CheckAsync(id);
+
+        var errors = problems.Where(p => p.IsError).ToList();
+        Assert.Equal([new CellKey(1, 1, 2), new CellKey(3, 2, 5)], errors.Select(p => p.Cell));
+        Assert.Contains("empty", errors[0].Text);
+        Assert.Contains("deleted", errors[1].Text);
+    }
+
+    [Fact]
+    public async Task Check_reports_a_topic_whose_author_joined_a_team_later()
+    {
+        var id = await SessionWithBoardAsync();
+        var cell = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(2, 3, 1));
+        var author = await Seed.AuthorAsync("Борис");
+        await Seed.QuestionAsync(cell.TopicId, 2, author, "Вопрос Бориса");
+
+        await Dal.Setup.SetTeamMembersAsync(id, 3, [await Seed.PersonAsync("Борис", author)]);
+
+        var error = Assert.Single(await Dal.Setup.CheckAsync(id), p => p.IsError);
+        Assert.Equal(new CellKey(2, 3, 1), error.Cell);
+        Assert.Contains("plays", error.Text);
+        Assert.True((await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == cell.Key).AuthorPlays);
+    }
+
+    [Fact]
+    public async Task Check_of_a_filled_board_has_no_errors()
+    {
+        var id = await SessionWithBoardAsync(roundTopics: 22);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 3), CellSpecial.Cat, await OffBoardQuestionAsync(id), 300);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 3), CellSpecial.Auction);
+
+        var problems = await Dal.Setup.CheckAsync(id);
+
+        Assert.DoesNotContain(problems, p => p.IsError);
+        Assert.Contains(problems, p => !p.IsError && p.Text.Contains("host")); // no host yet: a warning
+        await using (var ctx = Db.CreateContext())
+        {
+            ctx.Remove(await ctx.Set<GameSessionCell>().SingleAsync(c => c.SessionId == id && c.Round == 4 && c.TopicOrder == 4));
+            await ctx.SaveChangesAsync();
+        }
+        Assert.Contains(await Dal.Setup.CheckAsync(id), p => p.IsError && p.Text.Contains("final"));
+    }
+
     // ---- helpers ----
+
+    protected async Task<DateTime?> StartedAtAsync(Guid id)
+    {
+        await using var ctx = Db.CreateContext();
+        return await ctx.Set<GameSession>().Where(s => s.Id == id).Select(s => s.StartedAt).SingleAsync();
+    }
 
     /// <summary>A question of a round topic that is neither on the board nor already a Cat's.</summary>
     protected async Task<int> OffBoardQuestionAsync(Guid id)
