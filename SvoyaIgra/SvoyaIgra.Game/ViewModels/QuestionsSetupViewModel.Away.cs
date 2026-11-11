@@ -43,8 +43,9 @@ namespace SvoyaIgra.Game.ViewModels
             _exporter = exporter;
             _results = results;
             _mediaRoot = mediaRoot;
+            // Also while away and not yet played: the same package again (another copy, or after a failed write).
             ExportPackageCommand = new RelayCommand(async _ => await ExportPackageAsync(),
-                _ => _exporter != null && SelectedSession is { Status: SessionStatus.Prepared, AwayPackageId: null } && !_hasErrors);
+                _ => _exporter != null && SelectedSession is { Status: SessionStatus.Prepared } && !_hasErrors);
             CancelAwayCommand = new RelayCommand(async _ => await CancelAwayAsync(), _ => _away != null && IsAway);
             ImportResultsCommand = new RelayCommand(async _ => await ImportResultsAsync(), _ => _away != null);
             OpenPackageCommand = new RelayCommand(async _ => await OpenPackageAsync(), _ => IsOffline);
@@ -63,6 +64,8 @@ namespace SvoyaIgra.Game.ViewModels
         public Task ExportPackageAsync() => SafeAsync(async () =>
         {
             var session = SelectedSession ?? throw new InvalidOperationException("Choose a game first.");
+            if (ViewModelLocator?.GameViewModel?.SessionId == session.Id)
+                throw new SetupRuleException("This game is loaded into the game here, so it could still be played here: load another game (or test questions) first, then export.");
             var path = SaveFileAsk(FileNameOf(session, GamePackageFile.Extension), GamePackageFile.Extension);
             if (path == null) return;
             var missing = await _exporter.ExportAsync(session.Id, path);

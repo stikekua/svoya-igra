@@ -44,6 +44,15 @@ public static partial class Program
         await setup.RefreshChecksAsync();
         Check(setup.ExportPackageCommand.CanExecute(null), $"away: Export package is on for a checked board ({setup.SetupMessage})");
 
+        // Loaded into the game here, it would still be played at home after the export: refused until another game is loaded.
+        await setup.LoadIntoGameAsync();
+        await setup.ExportPackageAsync();
+        Check(!File.Exists(package) && setup.SelectedSession.AwayPackageId == null && setup.SetupMessage.Contains("loaded"),
+            $"away: a game loaded here is not exported (got '{setup.SetupMessage}')");
+        setup.GetTestQuestionsCommand.Execute(null);
+        await Step(800);
+        setup.SelectedSession = setup.Sessions.Single(s => s.Id == id);
+
         await setup.ExportPackageAsync();
         Check(File.Exists(package) && askedName?.EndsWith(GamePackageFile.Extension) == true,
             $"away: the package is saved where the host chose ({setup.SetupMessage})");
@@ -55,8 +64,13 @@ public static partial class Program
             "away: the package carries the media");
         Check(setup.SelectedSession.AwayPackageId == manifest.PackageId && setup.Sessions.Single(s => s.Id == id).AwayPackageId == manifest.PackageId,
             "away: the session and the list show it away with this package");
-        Check(!setup.LoadIntoGameCommand.CanExecute(null) && !setup.ExportPackageCommand.CanExecute(null) && setup.CancelAwayCommand.CanExecute(null),
-            "away: at home no Load into game and no new export, only Cancel away");
+        Check(!setup.LoadIntoGameCommand.CanExecute(null) && setup.CancelAwayCommand.CanExecute(null),
+            "away: at home no Load into game; Cancel away is on");
+        File.Delete(package); // the stick was pulled: export the same package again
+        Check(setup.ExportPackageCommand.CanExecute(null), "away: the frozen game can be exported again");
+        await setup.ExportPackageAsync();
+        Check(File.Exists(package) && GamePackageFile.Open(package).Manifest.PackageId == manifest.PackageId,
+            $"away: exporting again while away gives the same package ({setup.SetupMessage})");
         await setup.RenameTeamAsync(setup.Teams[0], "Renamed at home");
         Check(setup.SetupMessage.Contains("away"), $"away: a change at home is refused with the reason (got '{setup.SetupMessage}')");
 
