@@ -92,3 +92,130 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    ALTER TABLE "Game"."GameSessions" ADD "FinishedAt" timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    ALTER TABLE "Game"."GameSessions" ADD "HostPersonId" integer;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    ALTER TABLE "Game"."GameSessions" ADD "Name" character varying(50);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    ALTER TABLE "Game"."GameSessions" ADD "StartedAt" timestamp with time zone;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    CREATE TABLE "Game"."GameSessionCells" (
+        "SessionId" uuid NOT NULL,
+        "Round" integer NOT NULL,
+        "TopicOrder" integer NOT NULL,
+        "Level" integer NOT NULL,
+        "TopicId" integer NOT NULL,
+        "QuestionId" integer,
+        "Special" integer NOT NULL,
+        "CatPrice" integer,
+        "TextOverride" character varying(1000),
+        "AnswerOverride" character varying(1000),
+        "IsChosen" boolean NOT NULL,
+        "PlayedAt" timestamp with time zone,
+        CONSTRAINT "PK_GameSessionCells" PRIMARY KEY ("SessionId", "Round", "TopicOrder", "Level"),
+        CONSTRAINT "FK_GameSessionCells_GameSessions_SessionId" FOREIGN KEY ("SessionId") REFERENCES "Game"."GameSessions" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    CREATE TABLE "Game"."GameSessionNotes" (
+        "SessionId" uuid NOT NULL,
+        "Seq" integer NOT NULL,
+        "At" timestamp with time zone NOT NULL,
+        "Kind" integer NOT NULL,
+        "Text" character varying(1000) NOT NULL,
+        "Round" integer,
+        "TopicOrder" integer,
+        "Level" integer,
+        "QuestionId" integer,
+        CONSTRAINT "PK_GameSessionNotes" PRIMARY KEY ("SessionId", "Seq"),
+        CONSTRAINT "FK_GameSessionNotes_GameSessions_SessionId" FOREIGN KEY ("SessionId") REFERENCES "Game"."GameSessions" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    CREATE TABLE "Game"."GameSessionTeams" (
+        "SessionId" uuid NOT NULL,
+        "Index" integer NOT NULL,
+        "Name" character varying(50) NOT NULL,
+        CONSTRAINT "PK_GameSessionTeams" PRIMARY KEY ("SessionId", "Index"),
+        CONSTRAINT "FK_GameSessionTeams_GameSessions_SessionId" FOREIGN KEY ("SessionId") REFERENCES "Game"."GameSessions" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    CREATE TABLE "Game"."GameSessionTeamMembers" (
+        "SessionId" uuid NOT NULL,
+        "Index" integer NOT NULL,
+        "PersonId" integer NOT NULL,
+        CONSTRAINT "PK_GameSessionTeamMembers" PRIMARY KEY ("SessionId", "Index", "PersonId"),
+        CONSTRAINT "FK_GameSessionTeamMembers_GameSessionTeams_SessionId_Index" FOREIGN KEY ("SessionId", "Index") REFERENCES "Game"."GameSessionTeams" ("SessionId", "Index") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    CREATE INDEX "IX_GameSessionCells_QuestionId" ON "Game"."GameSessionCells" ("QuestionId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    CREATE INDEX "IX_GameSessionCells_TopicId" ON "Game"."GameSessionCells" ("TopicId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    UPDATE "Game"."GameSessions" SET "StartedAt" = "CreatedAt", "FinishedAt" = "CreatedAt"
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
+    INSERT INTO "Game"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261111083449_AddSessionSetup', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+

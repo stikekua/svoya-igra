@@ -77,8 +77,21 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game.PostgreSql
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("HostPersonId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<string>("ParametersConfig")
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("TopicsConfig")
                         .HasColumnType("text");
@@ -86,6 +99,91 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game.PostgreSql
                     b.HasKey("Id");
 
                     b.ToTable("GameSessions", "Game");
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionCell", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TopicOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AnswerOverride")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int?>("CatPrice")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsChosen")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("PlayedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("QuestionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Special")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TextOverride")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("TopicId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SessionId", "Round", "TopicOrder", "Level");
+
+                    b.HasIndex("QuestionId");
+
+                    b.HasIndex("TopicId");
+
+                    b.ToTable("GameSessionCells", "Game");
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionNote", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("QuestionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Round")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int?>("TopicOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SessionId", "Seq");
+
+                    b.ToTable("GameSessionNotes", "Game");
                 });
 
             modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionPlayer", b =>
@@ -111,7 +209,59 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game.PostgreSql
                     b.ToTable("GameSessionPlayers", "Game");
                 });
 
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionTeam", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("SessionId", "Index");
+
+                    b.ToTable("GameSessionTeams", "Game");
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionTeamMember", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SessionId", "Index", "PersonId");
+
+                    b.ToTable("GameSessionTeamMembers", "Game");
+                });
+
             modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameScoreEvent", b =>
+                {
+                    b.HasOne("SvoyaIgra.Dal.Bo.GameSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionCell", b =>
+                {
+                    b.HasOne("SvoyaIgra.Dal.Bo.GameSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionNote", b =>
                 {
                     b.HasOne("SvoyaIgra.Dal.Bo.GameSession", null)
                         .WithMany()
@@ -125,6 +275,24 @@ namespace SvoyaIgra.DbMigrations.Migrations.Game.PostgreSql
                     b.HasOne("SvoyaIgra.Dal.Bo.GameSession", null)
                         .WithMany()
                         .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionTeam", b =>
+                {
+                    b.HasOne("SvoyaIgra.Dal.Bo.GameSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.GameSessionTeamMember", b =>
+                {
+                    b.HasOne("SvoyaIgra.Dal.Bo.GameSessionTeam", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId", "Index")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

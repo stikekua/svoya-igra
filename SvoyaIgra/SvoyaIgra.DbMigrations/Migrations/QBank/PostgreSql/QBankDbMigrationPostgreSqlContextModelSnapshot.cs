@@ -39,6 +39,30 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank.PostgreSql
                     b.ToTable("Author", "QBank");
                 });
 
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.Person", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AuthorId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId")
+                        .IsUnique();
+
+                    b.ToTable("Person", "QBank");
+                });
+
             modelBuilder.Entity("SvoyaIgra.Dal.Bo.Question", b =>
                 {
                     b.Property<int>("Id")
@@ -106,6 +130,13 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank.PostgreSql
                     b.HasKey("Id");
 
                     b.ToTable("Topic", "QBank");
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.Person", b =>
+                {
+                    b.HasOne("SvoyaIgra.Dal.Bo.Author", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorId");
                 });
 
             modelBuilder.Entity("SvoyaIgra.Dal.Bo.Question", b =>

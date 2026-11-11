@@ -1,4 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using SvoyaIgra.Dal.Bo;
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Tests.Infrastructure;
 
 namespace SvoyaIgra.Tests;
@@ -24,6 +28,36 @@ public abstract class MigrationTests<TDb>(TDb db) where TDb : TestDatabase
 
         Assert.False(qbank.Database.HasPendingModelChanges());
         Assert.False(game.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public async Task Sessions_from_before_the_migration_are_played()
+    {
+        await using (var game = db.CreateGameMigrationContext())
+        {
+            // Back to the migration before AddSessionSetup, add a session the old way, then forward again.
+            var applied = (await game.Database.GetAppliedMigrationsAsync()).ToList();
+            var setup = applied.Single(m => m.EndsWith("_AddSessionSetup"));
+            var before = applied[applied.IndexOf(setup) - 1];
+            var migrator = game.GetService<IMigrator>();
+            await migrator.MigrateAsync(before);
+
+            var id = Guid.NewGuid();
+            var createdAt = new DateTime(2026, 10, 1, 18, 30, 0, DateTimeKind.Utc);
+            var sql = db.Provider == DatabaseProvider.PostgreSql
+                ? """INSERT INTO "Game"."GameSessions" ("Id", "CreatedAt") VALUES ({0}, {1})"""
+                : "INSERT INTO [Game].[GameSessions] ([Id], [CreatedAt]) VALUES ({0}, {1})";
+            await game.Database.ExecuteSqlRawAsync(sql, id, createdAt);
+
+            await migrator.MigrateAsync();
+
+            await using var ctx = db.CreateContext();
+            var session = await ctx.Set<GameSession>().SingleAsync(s => s.Id == id);
+            Assert.Equal(session.CreatedAt, session.StartedAt);
+            Assert.Equal(session.CreatedAt, session.FinishedAt);
+            ctx.Remove(session);
+            await ctx.SaveChangesAsync();
+        }
     }
 }
 

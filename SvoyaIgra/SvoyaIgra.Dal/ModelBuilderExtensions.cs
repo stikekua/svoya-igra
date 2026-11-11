@@ -20,12 +20,44 @@ namespace SvoyaIgra.Dal
             modelBuilder.Entity<Question>().HasOne(q => q.Author).WithMany(a => a.Questions).HasForeignKey(q => q.AuthorId);
             modelBuilder.Entity<Question>().Property(q => q.MultimediaId).IsRequired().HasMaxLength(DbConstants.GuidLength).IsFixedLength();
 
+            // A person who hosts, plays or writes; one person per author (SQL Server filters out NULLs itself).
+            var person = modelBuilder.Entity<Person>();
+            person.ToTable("Person", DbConstants.SchemaQBank).HasKey(x => x.Id);
+            person.Property(x => x.Name).IsRequired().HasMaxLength(DbConstants.StringLength);
+            person.HasOne<Author>().WithMany().HasForeignKey(x => x.AuthorId);
+            person.HasIndex(x => x.AuthorId).IsUnique();
+
             return modelBuilder;
         }
 
         public static ModelBuilder AddGameModel(this ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<GameSession>().ToTable("GameSessions", DbConstants.SchemaGame).HasKey(x => x.Id);
+            modelBuilder.Entity<GameSession>().Property(x => x.Name).HasMaxLength(DbConstants.StringLength);
+
+            // Preparation of a game: teams, their people, the board per cell and notes; removed with their session.
+            // Ids of QBank rows (people, topics, questions) have no foreign key: the schemas migrate separately.
+            var team = modelBuilder.Entity<GameSessionTeam>();
+            team.ToTable("GameSessionTeams", DbConstants.SchemaGame).HasKey(x => new { x.SessionId, x.Index });
+            team.Property(x => x.Name).IsRequired().HasMaxLength(DbConstants.StringLength);
+            team.HasOne<GameSession>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
+
+            var member = modelBuilder.Entity<GameSessionTeamMember>();
+            member.ToTable("GameSessionTeamMembers", DbConstants.SchemaGame).HasKey(x => new { x.SessionId, x.Index, x.PersonId });
+            member.HasOne<GameSessionTeam>().WithMany().HasForeignKey(x => new { x.SessionId, x.Index }).OnDelete(DeleteBehavior.Cascade);
+
+            var cell = modelBuilder.Entity<GameSessionCell>();
+            cell.ToTable("GameSessionCells", DbConstants.SchemaGame).HasKey(x => new { x.SessionId, x.Round, x.TopicOrder, x.Level });
+            cell.Property(x => x.TextOverride).HasMaxLength(DbConstants.LongLongStringLength);
+            cell.Property(x => x.AnswerOverride).HasMaxLength(DbConstants.LongLongStringLength);
+            cell.HasIndex(x => x.QuestionId);
+            cell.HasIndex(x => x.TopicId);
+            cell.HasOne<GameSession>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
+
+            var note = modelBuilder.Entity<GameSessionNote>();
+            note.ToTable("GameSessionNotes", DbConstants.SchemaGame).HasKey(x => new { x.SessionId, x.Seq });
+            note.Property(x => x.Text).IsRequired().HasMaxLength(DbConstants.LongLongStringLength);
+            note.HasOne<GameSession>().WithMany().HasForeignKey(x => x.SessionId).OnDelete(DeleteBehavior.Cascade);
 
             // Results of a played game (the results file); removed with their session.
             var player = modelBuilder.Entity<GameSessionPlayer>();

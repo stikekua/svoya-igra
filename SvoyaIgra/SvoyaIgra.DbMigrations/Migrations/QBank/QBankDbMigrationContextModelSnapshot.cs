@@ -16,10 +16,10 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "6.0.6")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
-            SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder, 1L, 1);
+            SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
             modelBuilder.Entity("SvoyaIgra.Dal.Bo.Author", b =>
                 {
@@ -27,7 +27,7 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"), 1L, 1);
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -46,13 +46,38 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                         });
                 });
 
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.Person", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AuthorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId")
+                        .IsUnique()
+                        .HasFilter("[AuthorId] IS NOT NULL");
+
+                    b.ToTable("Person", "QBank");
+                });
+
             modelBuilder.Entity("SvoyaIgra.Dal.Bo.Question", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"), 1L, 1);
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Answer")
                         .IsRequired()
@@ -152,7 +177,7 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"), 1L, 1);
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<int>("Difficulty")
                         .HasColumnType("int");
@@ -179,6 +204,13 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                             Lang = "ru",
                             Name = "Tema1"
                         });
+                });
+
+            modelBuilder.Entity("SvoyaIgra.Dal.Bo.Person", b =>
+                {
+                    b.HasOne("SvoyaIgra.Dal.Bo.Author", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorId");
                 });
 
             modelBuilder.Entity("SvoyaIgra.Dal.Bo.Question", b =>

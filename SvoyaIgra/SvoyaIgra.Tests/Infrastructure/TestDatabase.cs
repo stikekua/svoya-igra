@@ -50,9 +50,14 @@ public abstract class TestDatabase : IAsyncLifetime
         await using var ctx = CreateContext();
         await ctx.Set<GameScoreEvent>().ExecuteDeleteAsync();
         await ctx.Set<GameSessionPlayer>().ExecuteDeleteAsync();
+        await ctx.Set<GameSessionNote>().ExecuteDeleteAsync();
+        await ctx.Set<GameSessionCell>().ExecuteDeleteAsync();
+        await ctx.Set<GameSessionTeamMember>().ExecuteDeleteAsync();
+        await ctx.Set<GameSessionTeam>().ExecuteDeleteAsync();
         await ctx.Set<GameSession>().ExecuteDeleteAsync();
         await ctx.Set<Question>().ExecuteDeleteAsync();
         await ctx.Set<Topic>().ExecuteDeleteAsync();
+        await ctx.Set<Person>().ExecuteDeleteAsync();
         await ctx.Set<Author>().ExecuteDeleteAsync();
     }
 
