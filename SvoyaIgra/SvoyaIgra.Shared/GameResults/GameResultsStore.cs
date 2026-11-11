@@ -17,6 +17,9 @@ public static class GameResultsStore
     public static string FileName(GameResultsFile results) =>
         $"{results.StartedAt.ToLocalTime():yyyy-MM-dd_HHmm}_{results.SessionId}.json";
 
+    /// <summary>The cockpit log of a game: next to its results file, same name, ".log.txt" instead of ".json".</summary>
+    public static string LogFileName(GameResultsFile results) => FileName(results)[..^".json".Length] + ".log.txt";
+
     /// <summary>
     /// Writes the whole file through a temporary one, so a crash in the middle of a write leaves the
     /// previous version intact. Returns the path.
