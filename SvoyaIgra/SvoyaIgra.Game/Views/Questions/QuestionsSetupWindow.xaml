@@ -7,8 +7,9 @@
         xmlns:system="clr-namespace:System;assembly=mscorlib"
         xmlns:local="clr-namespace:SvoyaIgra.Game.Views.Questions"
         xmlns:enums="clr-namespace:SvoyaIgra.Game.Enums"
+        xmlns:setup="clr-namespace:SvoyaIgra.Game.Views.QuestionsSetup"
         mc:Ignorable="d"
-        Title="QuestionsSetupWindow" Height="900" Width="1020"
+        Title="Question setup" Height="900" Width="1020"
         DataContext="{Binding Source={StaticResource Locator}, Path=QuestionsSetupViewModel}">
     <Window.Resources>
         <ObjectDataProvider x:Key="SpecialityTypesEnum"
@@ -27,57 +28,76 @@
         </ObjectDataProvider>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="0.5*"/>
-            <RowDefinition Height="2*"/>
-            <RowDefinition Height="1.5*"/>
-        </Grid.RowDefinitions>
-        <StackPanel Grid.Row="0" Orientation="Horizontal">
-            <GroupBox Header="Questions DB">
-                <StackPanel Orientation="Horizontal">
-                <GroupBox Header="1">
-                    <StackPanel Margin="5">
-                        <Label Content="Select language"/>
-                        <ComboBox Text="Lang" SelectedItem="{Binding CurrentLanguage}" ItemsSource="{Binding Languages}" />
-                    </StackPanel>
-                </GroupBox>
-                <GroupBox Header="2">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal">
+    <!-- The steps of preparing a game: 1 Game, 2 People, 3 Board, 4 Final, 5 Check; at the bottom, Load into game. -->
+    <DockPanel>
+        <ListBox DockPanel.Dock="Top" x:Name="Steps" SelectedIndex="{Binding SetupStep}" BorderThickness="0" Margin="8 8 8 0">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="FontSize" Value="15"/>
+                    <Setter Property="Padding" Value="14 6"/>
+                    <Setter Property="Margin" Value="0 0 6 0"/>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBoxItem Content="1 Game"/>
+            <ListBoxItem Content="2 People"/>
+            <ListBoxItem Content="3 Board"/>
+            <ListBoxItem Content="4 Final"/>
+            <ListBoxItem Content="5 Check"/>
+        </ListBox>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding SessionTitle}" FontWeight="Bold" Margin="14 6 14 0"/>
 
-                                <Button Content="Create game"
-                                        Command="{Binding CreateGameCommand}"
-                                        Margin="5" Padding="5"></Button>
-                                <Button Content="Get last game"
-                                        Command="{Binding GetLastGameCommand}"
-                                        Margin="5" Padding="5"></Button>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <Label Content="Game Id" FontWeight="Bold"/>
-                                <TextBlock Text="{Binding GameId}" VerticalAlignment="Center" Width="250px"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </GroupBox>
-
-                    <GroupBox Header="3">
-                        <StackPanel>
-                            <Button Content="Get Real Questions" Command="{Binding GetRealQuestionsFromDbCommand}"
-                                    MinWidth="200" FontSize="16"
-                                    Margin="10" Padding="10"/>
-                            <TextBlock Text="{Binding MediaStatus}" TextWrapping="Wrap" MaxWidth="400" MaxHeight="120" Margin="10,0,10,10"/>
-                        </StackPanel>
-                    </GroupBox>
+        <Border DockPanel.Dock="Bottom" BorderBrush="#DDD" BorderThickness="0 1 0 0" Padding="12 8">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Load into game" Command="{Binding LoadIntoGameCommand}"
+                        FontSize="16" Padding="16 8" MinWidth="180"
+                        ToolTip="Hands this board to the game; needs a board without errors (see Check)"/>
+                <StackPanel>
+                    <TextBlock Text="{Binding SetupMessage}" Foreground="#C62828" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding MediaStatus}" TextWrapping="Wrap" MaxHeight="80"/>
                 </StackPanel>
-            </GroupBox>
-            <GroupBox Header="Test">
-                <Button Content="Get Test Questions" Command="{Binding GetTestQuestionsCommand}"
-                MinWidth="200" FontSize="16" 
-                Margin="10" Padding="10"/>
-            </GroupBox>
-        </StackPanel>
+            </DockPanel>
+        </Border>
 
-        <GroupBox Grid.Row="1" Header="Round Question">
+        <Grid>
+            <setup:GameStep>
+                <setup:GameStep.Style>
+                    <Style TargetType="setup:GameStep">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SetupStep}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </setup:GameStep.Style>
+            </setup:GameStep>
+            <setup:PeopleStep>
+                <setup:PeopleStep.Style>
+                    <Style TargetType="setup:PeopleStep">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SetupStep}" Value="1"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </setup:PeopleStep.Style>
+            </setup:PeopleStep>
+            <!-- Board and Final: the old forms until the tree replaces them. -->
+            <Grid x:Name="OldBoard">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SetupStep}" Value="2"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                            <DataTrigger Binding="{Binding SetupStep}" Value="3"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="2*"/>
+                    <RowDefinition Height="1.5*"/>
+                </Grid.RowDefinitions>
+        <GroupBox Grid.Row="0" Header="Round Question">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1*"/>
@@ -295,7 +315,7 @@
             </Grid>
         </GroupBox>
 
-        <GroupBox  Grid.Row="2" Header="Final Question">
+        <GroupBox Grid.Row="1" Header="Final Question">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1*"/>
@@ -350,6 +370,18 @@
 
             </Grid>
         </GroupBox>
-    </Grid>
+            </Grid>
+            <TextBlock Text="Check: comes with the next step of the work." Margin="14">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SetupStep}" Value="4"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
+    </DockPanel>
     
 </Window>

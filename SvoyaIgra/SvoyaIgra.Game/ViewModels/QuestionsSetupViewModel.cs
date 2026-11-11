@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 
 namespace SvoyaIgra.Game.ViewModels
 {
-    public class QuestionsSetupViewModel:ViewModelBase
+    public partial class QuestionsSetupViewModel:ViewModelBase
     {
         private readonly ITopicService _topicService;
         private readonly IQuestionService _questionService;
@@ -360,7 +360,8 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
-        public QuestionsSetupViewModel(ITopicService topicService, IQuestionService questionService, IGameService gameService, IMultimediaService multimediaService)
+        public QuestionsSetupViewModel(ITopicService topicService, IQuestionService questionService, IGameService gameService, IMultimediaService multimediaService,
+            ISessionSetupService sessionSetup, IAuthorService authorService)
         {
             ViewModelLocator = new ViewModelLocator();
 
@@ -379,6 +380,7 @@ namespace SvoyaIgra.Game.ViewModels
             GetNewFinalQuestionCommand = new RelayCommand(GetNewFinalQuestionMethod);
             ClearNewQuestionFieldsCommand = new RelayCommand(ClearNewQuestionFieldsMethod);
             RefreshQuestionCommand = new RelayCommand(RefreshQuestionMethod);
+            InitSessionSteps(sessionSetup, authorService);
         }
 
         #region Methods
@@ -439,7 +441,11 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                GameId = await _gameService.CreateGameAsync(CurrentLanguage);
+                // The quick path: a new session with a random board, shown at the Check step.
+                var id = await _setup.CreateSessionAsync(CurrentLanguage, null);
+                await _setup.FillRandomAsync(id, onlyEmpty: false);
+                await OpenSessionAsync(id);
+                SetupStep = CheckStep;
             }
             catch (Exception e)
             {
@@ -451,7 +457,8 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                GameId = await _gameService.GetLastGameAsync();
+                await RefreshSessionsAsync();
+                if (Sessions.FirstOrDefault() is { } last) await OpenSessionAsync(last.Id);
             }
             catch (Exception e)
             {
@@ -463,7 +470,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                return GameId != Guid.Empty;
+                return SelectedSession != null;
             }
             catch (Exception e)
             {
@@ -473,88 +480,8 @@ namespace SvoyaIgra.Game.ViewModels
             
         }
 
-        private async void GetRealQuestionsFromDb_Execute(object obj)
-        {
-            try
-            {
+        private async void GetRealQuestionsFromDb_Execute(object obj) => await SafeAsync(LoadIntoGameAsync);
 
-                //get round topics
-                var topicsFromDB = await _gameService.GetTopicsAsync(GameId);
-
-                var rounds = new ObservableCollection<ObservableCollection<Topic>>();
-
-                var topics = new ObservableCollection<Topic>();
-
-                topicsFromDB.ToList().ForEach(t =>
-                {
-                    var listOfQuestions = new List<Question>();
-                    listOfQuestions.AddRange(
-                        t.Questions!.Select(q => new Question(t.Name, q.Text, q.Answer, (int)q.Difficulty, (QuestionTypeEnum)q.Type, q.MultimediaId ?? Guid.Empty.ToString())));
-
-                    topics.Add(new Topic(listOfQuestions, t.Name));
-                });
-
-                for (int i = 0; i < topics.Count; i++)
-                {
-                    if (i <= 5) //first round
-                    {
-                        for (int k = 0; k < topics[i].Questions.Count; k++)
-                        {
-                            topics[i].Questions[k].Price = topics[i].Questions[k].Price * 100;
-                        }
-                    }
-                    else if (i >= 6 && i <= 11) //second round
-                    {
-                        for (int k = 0; k < topics[i].Questions.Count; k++)
-                        {
-                            topics[i].Questions[k].Price = topics[i].Questions[k].Price * 200;
-                        }
-                    }
-                    else if (i >= 12) //third round
-                    {
-                        for (int k = 0; k < topics[i].Questions.Count; k++)
-                        {
-                            topics[i].Questions[k].Price = topics[i].Questions[k].Price * 300;
-                        }
-                    }
-                }
-
-                rounds.Add(new ObservableCollection<Topic>(topics.Take(6)));
-                rounds.Add(new ObservableCollection<Topic>(topics.Skip(6).Take(6)));
-                rounds.Add(new ObservableCollection<Topic>(topics.Skip(12).Take(6)));
-
-                AllRoundsQuestions = rounds;
-
-                //get final topics
-                var finaltopicsFromDB = await _gameService.GetTopicsFinalAsync(GameId);
-
-                FinalQuestions = new List<Question>();
-                FinalQuestionSetup = new Question();
-
-                if (finaltopicsFromDB.Count() == 0)
-                {
-                    MessageBox.Show($"Database does not contain topics for final round");
-                }
-                else
-                {
-                    finaltopicsFromDB.ToList().ForEach(q =>
-                    {
-                        var question = q.Questions!.ToList()[0];
-                        FinalQuestions.Add(new Question(q.Name, question.Text, question.Answer, 0, (QuestionTypeEnum)question.Type, question.MultimediaId ?? Guid.Empty.ToString()));
-                    });
-                    FinalQuestionSetup = FinalQuestions[0];
-                }
-                
-                RefreshQuestionMethod(null);
-                ViewModelLocator.GameViewModel.BeginResults(GameId);
-                await PrefetchMediaAsync();
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in GetRealQuestionsFromDb_Execute, message: {e.Message}");
-            }
-
-        }
         /// <summary>
         /// Fetches the media of every loaded question into the local cache, so the game does not wait for
         /// the storage mid-question, and shows which media are missing.

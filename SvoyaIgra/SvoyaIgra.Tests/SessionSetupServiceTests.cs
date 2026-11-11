@@ -638,7 +638,10 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
             ctx.Remove(await ctx.Set<GameSessionCell>().SingleAsync(c => c.SessionId == id && c.Round == 4 && c.TopicOrder == 4));
             await ctx.SaveChangesAsync();
         }
-        Assert.Contains(await Dal.Setup.CheckAsync(id), p => p.IsError && p.Text.Contains("final"));
+        // Fewer final topics than teams + 1 (a small bank) is a warning: the game can still be played.
+        var afterRemove = await Dal.Setup.CheckAsync(id);
+        Assert.Contains(afterRemove, p => !p.IsError && p.Text.Contains("final"));
+        Assert.DoesNotContain(afterRemove, p => p.IsError);
     }
 
     // ---- helpers ----

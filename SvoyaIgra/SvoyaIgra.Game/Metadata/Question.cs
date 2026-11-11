@@ -13,6 +13,14 @@ namespace SvoyaIgra.Game.Metadata
         public string MediaLink { get; set; } = "00000000-0000-0000-0000-000000000000";
         public int Price { get; set; } = 0;
 
+        /// <summary>The bank question behind it; null for test questions.</summary>
+        public int? QuestionId { get; set; }
+
+        /// <summary>Board cell of the stored board: round 1-3 (final 4), topic row, level 1-5 (final 6); 0 for test questions.</summary>
+        public int Round { get; set; }
+        public int TopicOrder { get; set; }
+        public int Level { get; set; }
+
         public bool IsSpecial
         {
             get {  return SpecialityType== SpecialityTypesEnum.NotSpecial ? false:true;  }

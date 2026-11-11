@@ -23,10 +23,11 @@ using System.Media;
 using SvoyaIgra.Game.Views.Questions;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Shared.GameResults;
+using SvoyaIgra.Dal.Services;
 
 namespace SvoyaIgra.Game.ViewModels
 {
-    public class GameViewModel : ViewModelBase
+    public partial class GameViewModel : ViewModelBase
     {
         public WindowLocator WindowLocator { get; set; }
         private readonly IMultimediaService _multimediaService;
@@ -249,6 +250,7 @@ namespace SvoyaIgra.Game.ViewModels
                         _ => _resultsRound,
                     };
                     if (value != (int)GamePhaseEnum.Results) IsHistoryShown = false;
+                    else OnGameFinished();
                     OnPropertyChanged(nameof(GamePhase));
                     OnPropertyChanged(nameof(IsIntroOnScreen));
                     OnPropertyChanged(nameof(IsQuestion));
@@ -261,6 +263,7 @@ namespace SvoyaIgra.Game.ViewModels
                     if (value != (int)GamePhaseEnum.PreGame && !_isGameStarted)
                     {
                         _isGameStarted = true;
+                        OnGameStarted();
                         OnPropertyChanged(nameof(IsGameStarted));
                     }
                     if (IsQuestion) IsSetupOverlayShown = false;
@@ -1221,11 +1224,12 @@ namespace SvoyaIgra.Game.ViewModels
         
         #endregion
 
-        public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results)
+        public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup)
         {
             WindowLocator = new WindowLocator();
             _multimediaService = multimediaService;
             _results = results;
+            InitSession(sessionSetup);
 
             CloseAppCommand = new RelayCommand(CloseAppMethod);
             OpenPresentScreenCommand = new RelayCommand(OpenPresentScreenMethod);
@@ -1273,6 +1277,7 @@ namespace SvoyaIgra.Game.ViewModels
             StartGameCommand = new RelayCommand(_ => ChangeGamePhaseMethod(GamePhaseEnum.GameIntro), _ => QuestionsArePrepared);
             
             GetPlayers();
+            WatchPlayerNames();
 
             #region Buttons control
 
@@ -1936,6 +1941,7 @@ namespace SvoyaIgra.Game.ViewModels
                 }
                 CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
                 CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
+                OnCellOpened(CurrentRoundQuestions[topicIndex].Questions[questionIndex]);
                 IsTextAnswerShown = false;
                 StopQuestionTimer();
                 _questionTimerUsed = false;
@@ -2238,6 +2244,8 @@ namespace SvoyaIgra.Game.ViewModels
             Price = q.SpecialityType == SpecialityTypesEnum.Cat ? q.SpecialityCatPrice : q.Price,
             Type = q.QuestionType.ToString(),
             Special = q.SpecialityType.ToString(),
+            TopicOrder = q.Level > 0 ? q.TopicOrder : null,
+            Level = q.Level > 0 ? q.Level : null,
         };
 
         private void SetQuestionPanelDismissed(bool dismissed)

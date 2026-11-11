@@ -18,7 +18,11 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SvoyaIgra.Dal;
+using SvoyaIgra.Dal.Dto;
+using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Btn.WSTestServer;
 using SvoyaIgra.Game;
 using SvoyaIgra.Game.Enums;
@@ -122,10 +126,13 @@ public static class Program
         Check(!vm.IsButtonTestRunning, "button test ends without a buttons server");
 
         vm.ConnectButtonsServerCommand.Execute(null);
-        setup.CreateGameCommand.Execute(null);
-        await WaitFor(() => setup.GameId != Guid.Empty, "game created");
-        setup.GetRealQuestionsFromDbCommand.Execute(null);
+        var dal = App.ServiceProvider.GetRequiredService<ISessionSetupService>();
+        var playingAuthor = await PrepareSession(setup, dal, lang);
+        var sessionId = setup.GameId;
+        Check(setup.LoadIntoGameCommand.CanExecute(null), "a filled board without errors can be loaded into the game");
+        await setup.LoadIntoGameAsync();
         await WaitFor(() => vm.AllRoundsQuestions.Sum(r => r.Count) > 0, "round questions loaded");
+        await CheckLoadedBoard(vm, dal, sessionId, playingAuthor);
         await Task.Delay(1500);
         Log($"game {setup.GameId}: rounds [{string.Join(",", vm.AllRoundsQuestions.Select(r => r.Count))}], final questions {setup.FinalQuestions?.Count ?? 0}");
         await WaitFor(() => setup.MediaStatus.Length > 0 && !setup.MediaStatus.EndsWith("fetching..."), "media prefetched");
@@ -159,11 +166,6 @@ public static class Program
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-setup.png"));
 
         var opened = new HashSet<QuestionTypeEnum>();
-        var specials = new Dictionary<GamePhaseEnum, SpecialityTypesEnum>
-        {
-            [GamePhaseEnum.FirstRound] = SpecialityTypesEnum.Cat,
-            [GamePhaseEnum.SecondRound] = SpecialityTypesEnum.Auction,
-        };
         var phases = new (GamePhaseEnum Phase, string View, string? IntroVideo)[]
         {
             (GamePhaseEnum.PreGame, "PreGame", null),
@@ -335,14 +337,20 @@ public static class Program
                 opened.Add(group.Key);
                 toOpen.Add(playable);
             }
-            // In memory only: turn one more text question into Cat / Auction to exercise the special intro.
-            if (specials.TryGetValue(phase, out var special) &&
-                roundQuestions.LastOrDefault(q => q.QuestionType == QuestionTypeEnum.Text && !toOpen.Contains(q)) is { } q0)
+            // The Cats and Auctions placed in the setup, where their media are there.
+            foreach (var sq in roundQuestions.Where(q => q.IsSpecial && !toOpen.Contains(q)))
             {
-                q0.SpecialityType = special;
-                toOpen.Add(q0);
+                if (HasMedia(media, sq)) toOpen.Add(sq);
+                else Warnings.Add($"{sq.SpecialityType} '{sq.TopicName}': no media files for {sq.MediaLink}");
             }
             foreach (var q in toOpen) await PlayQuestion(vm, buzzer, q);
+            if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0)
+            {
+                var status = (await dal.GetSessionAsync(sessionId))!.Status;
+                Check(status == SessionStatus.Playing, $"the session is Playing once the game started (got {status})");
+                var cell = (await dal.GetBoardAsync(sessionId)).Single(c => c.Key == new CellKey(1, toOpen[0].TopicOrder, toOpen[0].Level));
+                Check(cell.PlayedAt != null, "an opened question's cell is marked played in the database");
+            }
             if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0) await RoundBoard(vm, toOpen[0]);
         }
 
@@ -388,6 +396,107 @@ public static class Program
         vm.ToggleHistoryCommand.Execute(null);
         await Step(800);
         Check(!Views().Contains("ScoreHistory"), "History toggles back to the score bars");
+
+        var finished = (await dal.GetSessionAsync(sessionId))!.Status;
+        Check(finished == SessionStatus.Played, $"the session is Played once Results was reached (got {finished})");
+        if (resultsFile != null)
+        {
+            var results = GameResultsStore.Load(resultsFile);
+            Check(results.Format == 2 && results.Events.Where(e => e.Kind == ResultsEventKind.QuestionClosed)
+                    .All(e => e.Question?.TopicOrder != null && e.Question.Level != null),
+                "results file format 2: every closed question has its board cell");
+        }
+        await ContinueAfterCrash(vm, setup, dal, sessionId);
+    }
+
+    /// <summary>
+    /// A new session the way the host prepares one: the author with the fewest topics of the language plays in Red,
+    /// a host, a random board, then a Cat and an Auction in round 1 and an Auction in round 2.
+    /// Returns the playing author.
+    /// </summary>
+    private static async Task<int> PrepareSession(QuestionsSetupViewModel setup, ISessionSetupService dal, string lang)
+    {
+        var factory = App.ServiceProvider.GetRequiredService<IDbContextFactory<SvoyaIgraDbContext>>();
+        int author;
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            author = (await db.Set<SvoyaIgra.Dal.Bo.Question>()
+                    .Where(q => db.Set<SvoyaIgra.Dal.Bo.Topic>().Any(t => t.Id == q.TopicId && t.Lang == lang))
+                    .Select(q => new { q.AuthorId, q.TopicId }).Distinct().ToListAsync())
+                .GroupBy(x => x.AuthorId).OrderBy(g => g.Count()).First().Key;
+        }
+        var people = await dal.GetPeopleAsync();
+        var player = people.FirstOrDefault(p => p.AuthorId == author) ?? await dal.CreatePersonAsync("Smoke player", author);
+        var host = people.FirstOrDefault(p => p.Name == "Smoke host" && p.AuthorId == null) ?? await dal.CreatePersonAsync("Smoke host", null);
+
+        await setup.NewSessionAsync("Smoke");
+        Check(setup.GameId != Guid.Empty && setup.SelectedSession?.Status == SessionStatus.Prepared, "a new session is prepared");
+        await setup.RefreshPeopleAsync();
+        await setup.SetHostAsync(setup.People.Single(p => p.Id == host.Id));
+        await setup.AddMemberAsync(setup.Teams[0], setup.People.Single(p => p.Id == player.Id));
+        await setup.RenameTeamAsync(setup.Teams[0], "Smoke Red");
+        Check(setup.Teams[0].Members.Any(m => m.Id == player.Id), "the player is in Red");
+        Check(setup.ExcludedSummary.Contains("excluded"), $"the people step tells how many topics are excluded (got '{setup.ExcludedSummary}')");
+
+        var id = setup.GameId;
+        await dal.FillRandomAsync(id, onlyEmpty: false);
+        var cat = await dal.RandomCatQuestionAsync(id);
+        Check(cat != null, "a free topic for the Cat");
+        await dal.SetSpecialAsync(id, new CellKey(1, 5, 1), CellSpecial.Cat, cat!.Id, 100);
+        await dal.SetSpecialAsync(id, new CellKey(1, 4, 2), CellSpecial.Auction);
+        await dal.SetSpecialAsync(id, new CellKey(2, 5, 1), CellSpecial.Auction);
+        var errors = (await dal.CheckAsync(id)).Where(p => p.IsError).ToList();
+        Check(errors.Count == 0, $"the prepared board has no errors ({string.Join("; ", errors.Select(e => e.Text))})");
+        await setup.OpenSessionAsync(id);
+        return author;
+    }
+
+    /// <summary>The game got the board of the session: no topic of the player in Red, the specials where they were put, team names.</summary>
+    private static async Task CheckLoadedBoard(GameViewModel vm, ISessionSetupService dal, Guid sessionId, int playingAuthor)
+    {
+        var board = await dal.GetBoardAsync(sessionId);
+        Check(board.All(c => !c.AuthorPlays), "no topic on the board has a question by the player in Red");
+        var factory = App.ServiceProvider.GetRequiredService<IDbContextFactory<SvoyaIgraDbContext>>();
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var topics = board.Select(c => c.TopicId).Distinct().ToList();
+            var cat = board.Single(c => c.Special == CellSpecial.Cat).Question!.TopicId;
+            Check(!await db.Set<SvoyaIgra.Dal.Bo.Question>().AnyAsync(q => q.AuthorId == playingAuthor && (topics.Contains(q.TopicId) || q.TopicId == cat)),
+                "the player's author has no question in any board or Cat topic");
+        }
+        var catCell = board.Single(c => c.Special == CellSpecial.Cat);
+        var catQuestion = vm.AllRoundsQuestions[0][5].Questions[0];
+        Check(catQuestion.SpecialityType == SpecialityTypesEnum.Cat && catQuestion.SpecialityCatPrice == 100 && catQuestion.TopicName == catCell.SourceTopicName,
+            $"the Cat is where the setup put it, with its own topic and price (got {catQuestion.SpecialityType} {catQuestion.TopicName} {catQuestion.SpecialityCatPrice})");
+        Check(vm.AllRoundsQuestions[0][4].Questions[1].SpecialityType == SpecialityTypesEnum.Auction &&
+              vm.AllRoundsQuestions[1][5].Questions[0].SpecialityType == SpecialityTypesEnum.Auction, "the Auctions are where the setup put them");
+        Check(vm.AllRoundsQuestions.SelectMany(r => r).SelectMany(t => t.Questions).All(q => q.QuestionId != null && q.Level is >= 1 and <= 5),
+            "every round question knows its cell and question");
+        Check(vm.AllRoundsQuestions[2][3].Questions[4].Price == 1500, "prices are level x 100 x round");
+        Check(vm.Players[0].Name == "Smoke Red", $"team names become the player names (got '{vm.Players[0].Name}')");
+    }
+
+    /// <summary>
+    /// The game crashed: the host opens the same session again. Played cells come back grey, from the results file and
+    /// from the database (a question opened but never closed), and the scores are the same.
+    /// </summary>
+    private static async Task ContinueAfterCrash(GameViewModel vm, QuestionsSetupViewModel setup, ISessionSetupService dal, Guid sessionId)
+    {
+        var scores = vm.Players.Select(p => p.Score).ToList();
+        var played = vm.AllRoundsQuestions.SelectMany(r => r).SelectMany(t => t.Questions).Where(q => !q.NotYetAsked)
+            .Select(q => (q.Round, q.TopicOrder, q.Level)).ToHashSet();
+        var openedOnly = vm.AllRoundsQuestions[2].SelectMany(t => t.Questions).First(q => q.NotYetAsked);
+        await dal.MarkPlayedAsync(sessionId, new CellKey(openedOnly.Round, openedOnly.TopicOrder, openedOnly.Level));
+        played.Add((openedOnly.Round, openedOnly.TopicOrder, openedOnly.Level));
+
+        await setup.ContinueSessionAsync(sessionId);
+        await Step(1500);
+
+        var after = vm.AllRoundsQuestions.SelectMany(r => r).SelectMany(t => t.Questions).Where(q => !q.NotYetAsked)
+            .Select(q => (q.Round, q.TopicOrder, q.Level)).ToHashSet();
+        Check(after.SetEquals(played), $"Continue: played cells are grey again ({after.Count} of {played.Count})");
+        Check(vm.Players.Select(p => p.Score).SequenceEqual(scores), "Continue: the scores are the same");
+        Check(vm.Players[0].Name == "Smoke Red", "Continue: the names are the same");
     }
 
     /// <summary>The cockpit's round board: legend of the icons; a played question is grey and opens again.</summary>

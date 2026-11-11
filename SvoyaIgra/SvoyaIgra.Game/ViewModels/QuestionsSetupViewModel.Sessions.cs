@@ -1,0 +1,353 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using SvoyaIgra.Dal.Dto;
+using SvoyaIgra.Dal.Services;
+using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Game.Metadata;
+using SvoyaIgra.Game.ViewModels.Helpers;
+using SvoyaIgra.Shared.GameResults;
+
+namespace SvoyaIgra.Game.ViewModels
+{
+    /// <summary>
+    /// The Question setup steps over <see cref="ISessionSetupService"/>: 0 Game, 1 People, 2 Board, 3 Final, 4 Check.
+    /// The service holds the rules; this only shows them and hands the board to the game.
+    /// </summary>
+    public partial class QuestionsSetupViewModel
+    {
+        public const int GameStep = 0, PeopleStep = 1, BoardStep = 2, FinalStep = 3, CheckStep = 4;
+
+        private ISessionSetupService _setup;
+        private IAuthorService _authors;
+
+        private int _setupStep;
+        public int SetupStep
+        {
+            get => _setupStep;
+            set
+            {
+                if (_setupStep == value) return;
+                _setupStep = value;
+                OnPropertyChanged(nameof(SetupStep));
+            }
+        }
+
+        public ObservableCollection<SessionSummaryDto> Sessions { get; } = [];
+
+        private SessionSummaryDto _selectedSession;
+        /// <summary>The session being prepared, continued or viewed.</summary>
+        public SessionSummaryDto SelectedSession
+        {
+            get => _selectedSession;
+            set
+            {
+                if (_selectedSession == value) return;
+                _selectedSession = value;
+                OnPropertyChanged(nameof(SelectedSession));
+                OnPropertyChanged(nameof(IsReadOnly));
+                OnPropertyChanged(nameof(SessionTitle));
+                RaiseSessionCommands();
+            }
+        }
+
+        /// <summary>A started or played session: only text patches and replaces of unplayed cells.</summary>
+        public bool IsReadOnly => SelectedSession != null && SelectedSession.Status != SessionStatus.Prepared;
+
+        public string SessionTitle => SelectedSession == null ? "No game selected"
+            : $"{SelectedSession.Name ?? SelectedSession.CreatedAt.ToLocalTime().ToString("g")} · {SelectedSession.Lang} · {SelectedSession.Status}";
+
+        private string _newSessionName = "";
+        public string NewSessionName
+        {
+            get => _newSessionName;
+            set { _newSessionName = value; OnPropertyChanged(nameof(NewSessionName)); }
+        }
+
+        public ObservableCollection<PersonDto> People { get; } = [];
+        public ObservableCollection<AuthorDto> Authors { get; } = [];
+        public ObservableCollection<TeamSetup> Teams { get; } = [];
+
+        private PersonDto _host;
+        public PersonDto Host
+        {
+            get => _host;
+            set
+            {
+                if (_host == value) return;
+                _host = value;
+                OnPropertyChanged(nameof(Host));
+                if (_loadingSession || SelectedSession == null) return;
+                _ = SafeAsync(() => SetHostAsync(value));
+            }
+        }
+
+        private string _newPersonName = "";
+        public string NewPersonName
+        {
+            get => _newPersonName;
+            set { _newPersonName = value; OnPropertyChanged(nameof(NewPersonName)); }
+        }
+
+        private AuthorDto _newPersonAuthor;
+        public AuthorDto NewPersonAuthor
+        {
+            get => _newPersonAuthor;
+            set { _newPersonAuthor = value; OnPropertyChanged(nameof(NewPersonAuthor)); }
+        }
+
+        private string _excludedSummary = "";
+        /// <summary>How many topics are kept out because a player wrote questions in them.</summary>
+        public string ExcludedSummary
+        {
+            get => _excludedSummary;
+            set { _excludedSummary = value; OnPropertyChanged(nameof(ExcludedSummary)); }
+        }
+
+        private string _setupMessage = "";
+        /// <summary>Why the last change was refused, or what went wrong.</summary>
+        public string SetupMessage
+        {
+            get => _setupMessage;
+            set { _setupMessage = value; OnPropertyChanged(nameof(SetupMessage)); }
+        }
+
+        public RelayCommand SelectStepCommand { get; private set; }
+        public RelayCommand RefreshSessionsCommand { get; private set; }
+        public RelayCommand NewSessionCommand { get; private set; }
+        public RelayCommand OpenSessionCommand { get; private set; }
+        public RelayCommand ContinueSessionCommand { get; private set; }
+        public RelayCommand CreatePersonCommand { get; private set; }
+        public RelayCommand LoadIntoGameCommand { get; private set; }
+
+        private bool _loadingSession;
+        private bool _hasErrors = true;
+
+        private void InitSessionSteps(ISessionSetupService setup, IAuthorService authors)
+        {
+            _setup = setup;
+            _authors = authors;
+            SelectStepCommand = new RelayCommand(p => SetupStep = Convert.ToInt32(p));
+            RefreshSessionsCommand = new RelayCommand(async _ => await SafeAsync(RefreshSessionsAsync));
+            NewSessionCommand = new RelayCommand(async _ => await SafeAsync(() => NewSessionAsync(NewSessionName)));
+            OpenSessionCommand = new RelayCommand(async p => await SafeAsync(() => OpenSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id)),
+                p => (p as SessionSummaryDto ?? SelectedSession) != null);
+            ContinueSessionCommand = new RelayCommand(async p => await SafeAsync(() => ContinueSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id)),
+                p => (p as SessionSummaryDto ?? SelectedSession) is { Status: SessionStatus.Playing });
+            CreatePersonCommand = new RelayCommand(async _ => await SafeAsync(CreatePersonAsync), _ => !string.IsNullOrWhiteSpace(NewPersonName));
+            LoadIntoGameCommand = new RelayCommand(async _ => await SafeAsync(LoadIntoGameAsync), _ => SelectedSession != null && !_hasErrors);
+        }
+
+        private void RaiseSessionCommands()
+        {
+            OpenSessionCommand?.RaiseCanExecuteChanged();
+            ContinueSessionCommand?.RaiseCanExecuteChanged();
+            LoadIntoGameCommand?.RaiseCanExecuteChanged();
+            GetRealQuestionsFromDbCommand?.RaiseCanExecuteChanged();
+            foreach (var t in Teams) { t.AddMemberCommand.RaiseCanExecuteChanged(); t.RemoveMemberCommand.RaiseCanExecuteChanged(); }
+        }
+
+        /// <summary>Runs a setup action; a refused change or an error goes to <see cref="SetupMessage"/>, never a MessageBox.</summary>
+        private async Task SafeAsync(Func<Task> action)
+        {
+            try
+            {
+                SetupMessage = "";
+                await action();
+            }
+            catch (SetupRuleException e) { SetupMessage = e.Message; }
+            catch (SetupLockedException e) { SetupMessage = e.Message; }
+            catch (Exception e) { SetupMessage = $"Something went wrong: {e.Message}"; }
+        }
+
+        public async Task RefreshSessionsAsync()
+        {
+            var sessions = await _setup.GetSessionsAsync();
+            Sessions.Clear();
+            foreach (var s in sessions) Sessions.Add(s);
+        }
+
+        public async Task RefreshPeopleAsync()
+        {
+            var people = await _setup.GetPeopleAsync();
+            People.Clear();
+            foreach (var p in people) People.Add(p);
+            if (Authors.Count == 0)
+                foreach (var a in (await _authors.GetAllAuthorsAsync()).OrderBy(a => a.Name)) Authors.Add(a);
+        }
+
+        /// <summary>A new prepared session in the chosen language; next step: People.</summary>
+        public async Task NewSessionAsync(string name)
+        {
+            var id = await _setup.CreateSessionAsync(CurrentLanguage, name);
+            await OpenSessionAsync(id);
+            SetupStep = PeopleStep;
+        }
+
+        /// <summary>Shows a session in every step: its people, teams, board and check.</summary>
+        public async Task OpenSessionAsync(Guid id)
+        {
+            var session = await _setup.GetSessionAsync(id) ?? throw new InvalidOperationException($"Session {id} does not exist.");
+            _loadingSession = true;
+            try
+            {
+                await RefreshPeopleAsync();
+                SelectedSession = session;
+                GameId = id;
+                Host = session.Host == null ? null : People.FirstOrDefault(p => p.Id == session.Host.Id);
+                Teams.Clear();
+                foreach (var t in session.Teams) Teams.Add(new TeamSetup(this, t));
+            }
+            finally { _loadingSession = false; }
+            await RefreshSessionsAsync();
+            await RefreshChecksAsync();
+            if (session.Status == SessionStatus.Prepared && SetupStep == GameStep) SetupStep = CheckStep;
+        }
+
+        /// <summary>The game of a crashed session: open it and load it into the game as it is.</summary>
+        public async Task ContinueSessionAsync(Guid id)
+        {
+            await OpenSessionAsync(id);
+            await LoadIntoGameAsync(checkFirst: false);
+        }
+
+        public async Task SetHostAsync(PersonDto person)
+        {
+            await _setup.SetHostAsync(SelectedSession.Id, person?.Id);
+            _host = person;
+            OnPropertyChanged(nameof(Host));
+            await ReloadSessionAsync();
+        }
+
+        public async Task AddMemberAsync(TeamSetup team, PersonDto person)
+        {
+            await _setup.SetTeamMembersAsync(SelectedSession.Id, team.Index, team.Members.Select(m => m.Id).Append(person.Id).ToList());
+            await ReloadSessionAsync();
+        }
+
+        public async Task RemoveMemberAsync(TeamSetup team, PersonDto person)
+        {
+            await _setup.SetTeamMembersAsync(SelectedSession.Id, team.Index, team.Members.Where(m => m.Id != person.Id).Select(m => m.Id).ToList());
+            await ReloadSessionAsync();
+        }
+
+        public async Task RenameTeamAsync(TeamSetup team, string name)
+        {
+            await _setup.RenameTeamAsync(SelectedSession.Id, team.Index, name);
+            team.Name = name;
+            await ReloadSessionAsync();
+        }
+
+        private async Task CreatePersonAsync()
+        {
+            var person = await _setup.CreatePersonAsync(NewPersonName, NewPersonAuthor?.Id);
+            NewPersonName = "";
+            NewPersonAuthor = null;
+            await RefreshPeopleAsync();
+            SetupMessage = $"{person.Name} added.";
+        }
+
+        /// <summary>Teams and members again from the database, then the checks.</summary>
+        private async Task ReloadSessionAsync()
+        {
+            var session = await _setup.GetSessionAsync(SelectedSession.Id);
+            _loadingSession = true;
+            try
+            {
+                SelectedSession = session;
+                foreach (var t in session.Teams)
+                {
+                    var team = Teams.First(x => x.Index == t.Index);
+                    team.Name = t.Name;
+                    team.Members.Clear();
+                    foreach (var m in t.Members) team.Members.Add(m);
+                }
+            }
+            finally { _loadingSession = false; }
+            await RefreshChecksAsync();
+        }
+
+        /// <summary>What the check says (errors keep the game from loading) and how many topics the players exclude.</summary>
+        public async Task RefreshChecksAsync()
+        {
+            if (SelectedSession == null) return;
+            var id = SelectedSession.Id;
+            var problems = await _setup.CheckAsync(id);
+            _hasErrors = problems.Any(p => p.IsError);
+            var board = await _setup.GetBoardAsync(id);
+            var onBoard = board.Where(c => c.AuthorPlays).Select(c => (c.Key.Round, c.Key.TopicOrder)).Distinct().Count();
+            var hidden = (await _setup.GetTopicOptionsAsync(id, 1, 0)).HiddenCount + (await _setup.GetTopicOptionsAsync(id, 4, 0)).HiddenCount;
+            ExcludedSummary = $"{hidden + onBoard} topics excluded: a player wrote questions in them" + (onBoard > 0 ? $" ({onBoard} on the board — replace them)" : "");
+            OnSetupChecked(problems);
+            RaiseSessionCommands();
+        }
+
+        /// <summary>Hook for the Check step (Task 10).</summary>
+        partial void OnSetupChecked(IReadOnlyList<SetupProblemDto> problems);
+
+        /// <summary>
+        /// The stored board into the game: three rounds of six topics, prices level x 100 x round, Cats and Auctions where
+        /// they were put, text patches, team names; cells played before (database or results file) come back grey.
+        /// </summary>
+        public async Task LoadIntoGameAsync() => await LoadIntoGameAsync(checkFirst: true);
+
+        private async Task LoadIntoGameAsync(bool checkFirst)
+        {
+            var id = SelectedSession?.Id ?? throw new InvalidOperationException("Choose a game first.");
+            if (checkFirst)
+            {
+                var errors = (await _setup.CheckAsync(id)).Where(p => p.IsError).ToList();
+                if (errors.Count > 0) throw new SetupRuleException($"The board has {errors.Count} error(s): see Check.");
+            }
+            var board = await _setup.GetBoardAsync(id);
+            var game = ViewModelLocator.GameViewModel;
+
+            var rounds = new ObservableCollection<ObservableCollection<Topic>>();
+            for (var round = 1; round <= SessionSetupService.RoundsCount; round++)
+            {
+                var topics = new ObservableCollection<Topic>();
+                foreach (var row in board.Where(c => c.Key.Round == round).GroupBy(c => c.Key.TopicOrder).OrderBy(g => g.Key))
+                    topics.Add(new Topic(row.OrderBy(c => c.Key.Level).Select(QuestionOf).ToList(), row.First().TopicName));
+                rounds.Add(topics);
+            }
+            var final = board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).Select(QuestionOf).ToList();
+
+            foreach (var team in SelectedSession.Teams.Where(t => t.Index < game.Players.Count))
+                game.Players[team.Index].Name = team.Name;
+            game.SessionId = id;
+            game.BeginResults(id);
+            var fromFile = game.ResultsPlayedCells();
+            foreach (var q in rounds.SelectMany(r => r).SelectMany(t => t.Questions))
+                if (board.Single(c => c.Key == new CellKey(q.Round, q.TopicOrder, q.Level)).PlayedAt != null ||
+                    fromFile.Contains((q.Round, q.TopicOrder, q.Level)))
+                    q.NotYetAsked = false;
+
+            AllRoundsQuestions = rounds;
+            FinalQuestions = final;
+            FinalQuestionSetup = final.Count == 0 ? new Question()
+                : final[Math.Max(0, board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).ToList().FindIndex(c => c.IsChosen))];
+            RefreshQuestionMethod(null);
+            await PrefetchMediaAsync();
+        }
+
+        private static Question QuestionOf(BoardCellDto c)
+        {
+            var q = c.Question;
+            var special = (SpecialityTypesEnum)(int)c.Special;
+            return new Question(special == SpecialityTypesEnum.Cat ? c.SourceTopicName ?? c.TopicName : c.TopicName,
+                c.TextOverride ?? q?.Text ?? "", c.AnswerOverride ?? q?.Answer ?? "",
+                c.Key.IsFinal ? 0 : SessionSetupService.Nominal(c.Key.Round, c.Key.Level),
+                q == null ? QuestionTypeEnum.Text : (QuestionTypeEnum)q.Type, q?.MultimediaId ?? Guid.Empty.ToString())
+            {
+                SpecialityType = special,
+                SpecialityCatPrice = c.CatPrice ?? 0,
+                QuestionId = q?.Id,
+                Round = c.Key.Round,
+                TopicOrder = c.Key.TopicOrder,
+                Level = c.Key.Level,
+            };
+        }
+    }
+}

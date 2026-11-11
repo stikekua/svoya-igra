@@ -623,7 +623,8 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
 
         var final = board.Where(c => c.Key.IsFinal).ToList();
         var finalNeeded = session.Teams.Count + 1;
-        if (final.Count != finalNeeded) Error(null, $"The final needs {finalNeeded} topics, it has {final.Count}.");
+        if (final.Count == 0) Error(null, "The final has no topic.");
+        else if (final.Count != finalNeeded) Warning(null, $"The final should have {finalNeeded} topics (one more than teams), it has {final.Count}.");
         if (final.Count > 0 && final.Count(c => c.IsChosen) != 1) Error(null, "Choose the final question that is played.");
 
         if (session.Host == null) Warning(null, "No host is set.");
