@@ -303,7 +303,7 @@ namespace SvoyaIgra.Game.ViewModels
 
         const int GameLogLimit = 500;
 
-        /// <summary>Everything that happened in the game, newest first; in memory for this run of the app only.</summary>
+        /// <summary>Everything that happened in the game, newest first; also appended to the game's .log.txt file.</summary>
         public ObservableCollection<GameLogEntry> GameLog { get; } = new();
 
         string _lastLoggedQueue = "";
@@ -318,6 +318,7 @@ namespace SvoyaIgra.Game.ViewModels
                 GameLog.Insert(0, entry);
                 while (GameLog.Count > GameLogLimit) GameLog.RemoveAt(GameLog.Count - 1);
             });
+            _results.AppendLog(entry.At, entry.PlayerName, entry.Text);
         }
 
         #endregion

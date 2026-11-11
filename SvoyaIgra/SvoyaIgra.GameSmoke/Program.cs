@@ -396,6 +396,10 @@ public static class Program
             var scores = results.Events.Count(e => e.Kind == ResultsEventKind.Score);
             var closed = results.Events.Count(e => e.Kind == ResultsEventKind.QuestionClosed);
             Log($"results file: {scores} score changes, {closed} closed questions");
+            var logFile = Path.Combine(ResultsFolder, GameResultsStore.LogFileName(results));
+            var logText = File.Exists(logFile) ? File.ReadAllText(logFile) : "";
+            Check(logText.Contains("Phase: 1st round") && logText.Contains($"[{blueName}]"),
+                $"the cockpit log goes to {Path.GetFileName(logFile)}, with player names ({logText.Length} chars)");
             var corrections = results.Events.Count(e => e.Kind == ResultsEventKind.Score && e.Question == null);
             Check(corrections == _corrections, $"score corrections are recorded without a question ({corrections} of {_corrections})");
             Check(scores == _scoreChanges && closed == _questionsPlayed,

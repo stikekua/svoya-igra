@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,7 +44,44 @@ public sealed class GameResultsRecorder
         try { existing = GameResultsStore.FindSession(Folder, sessionId); }
         catch (Exception e) { Report(e); }
         Current = existing ?? new GameResultsFile { SessionId = sessionId, StartedAt = DateTime.UtcNow };
+        FlushLog();
         return Current;
+    }
+
+    private readonly object _logGate = new();
+    private readonly List<string> _pendingLog = [];
+
+    /// <summary>The cockpit log of the current game: next to its results file, ".log.txt" instead of ".json".</summary>
+    public string? LogPath => Current == null ? null : Path.Combine(Folder, GameResultsStore.LogFileName(Current));
+
+    /// <summary>
+    /// Appends a line of the cockpit log to the game's log file. Lines before a game has a results file (no questions
+    /// loaded, no score yet) wait in memory and go to the file of the game that comes next.
+    /// </summary>
+    public void AppendLog(DateTime at, string? playerName, string text)
+    {
+        var line = playerName == null ? $"{at:HH:mm:ss}  {text}" : $"{at:HH:mm:ss}  [{playerName}]  {text}";
+        lock (_logGate) _pendingLog.Add(line);
+        FlushLog();
+    }
+
+    private void FlushLog()
+    {
+        lock (_logGate)
+        {
+            if (Current == null || _pendingLog.Count == 0) return;
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                File.AppendAllLines(LogPath!, _pendingLog);
+                _pendingLog.Clear();
+            }
+            catch (Exception e)
+            {
+                _pendingLog.Clear(); // reported once; the game goes on without its log file
+                Report(e);
+            }
+        }
     }
 
     public void UpdatePlayers(IReadOnlyList<Player> players)
@@ -71,6 +109,7 @@ public sealed class GameResultsRecorder
     {
         // A game played on test questions has no session in the database; it still gets its own file.
         Current ??= new GameResultsFile { SessionId = Guid.NewGuid(), StartedAt = DateTime.UtcNow };
+        FlushLog();
         e.Seq = Current.Events.Count == 0 ? 1 : Current.Events[^1].Seq + 1;
         e.At = DateTime.UtcNow;
         Current.Events.Add(e);
