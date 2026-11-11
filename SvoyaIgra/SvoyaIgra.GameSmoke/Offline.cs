@@ -1,10 +1,16 @@
 // Offline modes of the smoke: the Game as it runs on an away PC, with no database at all.
 //
 //   --offline-startup                 the Game starts in offline mode; any database access fails the run
+//   --offline-game <p> --results-out <r>  plays the package <p> away and saves its results to <r>; the online run
+//                                     starts this itself (AwayTrip) and imports <r> back into the database
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
+using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Offline;
+using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Shared.GameResults;
 using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Game;
 using SvoyaIgra.Game.ViewModels;
@@ -100,7 +106,8 @@ public static partial class Program
             try
             {
                 await Task.Delay(1500);
-                await OfflineStartup();
+                if (options.Mode == "offline-game") await OfflineGame(options.Package!, options.ResultsOut!);
+                else await OfflineStartup();
             }
             catch (Exception ex) { Fail($"offline smoke crashed: {ex}"); }
             app.Shutdown();
@@ -108,6 +115,132 @@ public static partial class Program
         app.Run();
         try { Directory.Delete(OfflineRoot, recursive: true); } catch (IOException) { }
         return Report();
+    }
+
+    /// <summary>
+    /// Home: the package goes away (a second process plays it with no database), the results come back and are imported;
+    /// a second import adds nothing.
+    /// </summary>
+    private static async Task AwayTrip(QuestionsSetupViewModel setup, Guid sessionId, string package)
+    {
+        var resultsOut = Path.Combine(AwayFolder, "away" + ResultsPackageFile.Extension);
+        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in new[] { "--offline-game", package, "--results-out", resultsOut }) start.ArgumentList.Add(a);
+        using var child = Process.Start(start)!;
+        child.OutputDataReceived += (_, e) => { if (e.Data != null) Console.WriteLine($"  away| {e.Data}"); };
+        child.ErrorDataReceived += (_, e) => { if (e.Data != null) Console.WriteLine($"  away! {e.Data}"); };
+        child.BeginOutputReadLine();
+        child.BeginErrorReadLine();
+        var until = DateTime.Now.AddMinutes(5);
+        while (!child.HasExited && DateTime.Now < until) await Step(1000); // keeps this run's watchdog quiet
+        if (!child.HasExited) child.Kill(entireProcessTree: true);
+        Check(child.HasExited && child.ExitCode == 0, $"away: the game played from the package passes (exit {(child.HasExited ? child.ExitCode : -1)})");
+        if (!File.Exists(resultsOut)) return;
+
+        setup.OpenFileAsk = extension => extension == ResultsPackageFile.Extension ? resultsOut : null;
+        await setup.ImportResultsAsync();
+        Log($"import: {setup.SetupMessage}");
+        var dal = App.ServiceProvider.GetRequiredService<ISessionSetupService>();
+        var session = (await dal.GetSessionAsync(sessionId))!;
+        var board = await dal.GetBoardAsync(sessionId);
+        var notes = await dal.GetNotesAsync(sessionId);
+        Check(session.Status == SessionStatus.Played, $"import: the session is played (got {session.Status})");
+        Check(board.Count(c => c.PlayedAt != null) >= 1, "import: the played cells are marked");
+        Check(notes.Any(n => n.Text == "Smoke away note" && n.Kind == NoteKind.Host) && notes.Any(n => n.Kind == NoteKind.Auto && n.Text.EndsWith("text patched")),
+            $"import: the host note and the patch note are there ({string.Join(" | ", notes.Select(n => n.Text))})");
+        Check(board.Any(c => c.TextOverride == "Smoke away patch"), "import: the text patch is on its cell");
+        Check(session.Teams[0].Name == "Smoke Away Red", $"import: the team renamed away (got {session.Teams[0].Name})");
+        var results = Directory.Exists(ResultsFolder) ? Directory.GetFiles(ResultsFolder, $"*_{sessionId}.json").SingleOrDefault() : null;
+        Check(results != null && File.Exists(results[..^".json".Length] + ".log.txt"), "import: the results file and the log are in the results folder");
+
+        await setup.ImportResultsAsync();
+        Check(setup.SetupMessage.StartsWith("Imported: 0 played cells, 0 notes, 0 text patches, 0 team names"),
+            $"import twice: nothing is added (got '{setup.SetupMessage}')");
+        Check((await dal.GetNotesAsync(sessionId)).Count == notes.Count, "import twice: no note twice");
+        try { Directory.Delete(AwayFolder, recursive: true); } catch (IOException) { }
+    }
+
+    /// <summary>
+    /// The away PC: open the package, load it, play a question with a note, a score, a text patch and a team name,
+    /// "crash" and continue, finish, export the results.
+    /// </summary>
+    private static async Task OfflineGame(string package, string resultsOut)
+    {
+        var services = App.ServiceProvider;
+        var vm = services.GetRequiredService<GameViewModel>();
+        var setup = services.GetRequiredService<QuestionsSetupViewModel>();
+        setup.ViewModelLocator ??= new ViewModelLocator();
+        var (manifest, game) = GamePackageFile.Open(package);
+
+        setup.OpenFileAsk = extension => extension == GamePackageFile.Extension ? package : null;
+        await setup.OpenPackageAsync();
+        var id = manifest.SessionId;
+        Check(setup.SelectedSession?.Id == id && setup.Sessions.Any(s => s.Id == id), $"offline: the opened package is listed ({setup.SetupMessage})");
+        Check(setup.LoadIntoGameCommand.CanExecute(null), "offline: Load into game is on");
+        await setup.LoadIntoGameAsync();
+        await Step(1500);
+        Check(vm.SessionId == id, $"offline: the package is the game ({setup.SetupMessage})");
+        Check(vm.AllRoundsQuestions.Count == 3 && vm.AllRoundsQuestions.All(r => r.Count == 6), "offline: 3 rounds of 6 topics");
+        var cell = game.Cells.Single(c => c.Round == 1 && c.TopicOrder == 0 && c.Level == 1);
+        var first = vm.AllRoundsQuestions[0][0].Questions[0];
+        Check(first.Price == 100 && first.TopicName == (cell.Special == 1 ? cell.SourceTopicName ?? cell.TopicName : cell.TopicName) && first.QuestionId == cell.QuestionId,
+            $"offline: the board is the package's (got {first.TopicName} {first.Price})");
+        Check(vm.Players.Select(p => p.Name).Take(game.Teams.Count).SequenceEqual(game.Teams.OrderBy(t => t.Index).Select(t => t.Name)),
+            "offline: the team names are the player names");
+        var mediaRoot = Environment.GetEnvironmentVariable("MultimediaStore__RootPath")!;
+        var withMedia = game.Cells.FirstOrDefault(c => c.MultimediaId != "00000000-0000-0000-0000-000000000000");
+        if (withMedia != null)
+            Check(Directory.Exists(Path.Combine(mediaRoot, withMedia.MultimediaId.ToLowerInvariant(), "Question")), "offline: the media are in the local folder");
+
+        vm.OpenPresentScreenCommand.Execute(null); // the intro videos play there, as in the online run
+        await Step(800);
+        vm.Players[0].DraftName = "Smoke Away Red";
+        vm.UpdateNamesCommand.Execute(null);
+        vm.StartGameCommand.Execute(null);
+        await Step(2000);
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+        await Step(1500);
+        var q = vm.AllRoundsQuestions[0][1].Questions[0];
+        vm.OpenQuestionCommand.Execute(q);
+        await Step(2500);
+        Check(vm.GamePhase == (int)GamePhaseEnum.Question, "offline: a question opens");
+        vm.ShowNoteCommand.Execute(null);
+        vm.NoteText = "Smoke away note";
+        vm.SaveNoteCommand.Execute(null);
+        vm.CloseQuestionCommand.Execute(null);
+        await Step(1000);
+        Correct(vm, 1, 200);
+        await Step(500);
+
+        var patchCell = setup.Tree[1].Topics[0].Cells[0];
+        await setup.SelectNodeAsync(patchCell);
+        setup.PatchText = "Smoke away patch";
+        await setup.SaveTextAsync();
+        await Step(1000);
+        Check(vm.AllRoundsQuestions[1][0].Questions[0].QuestionText == "Smoke away patch", $"offline: a text patch reaches the game ({setup.SetupMessage})");
+
+        // "Crash": a fresh service reads the journal, then Continue loads the game again.
+        var fresh = new OfflineSessionSetupService(services.GetRequiredService<OfflineGames>());
+        var journalBoard = await fresh.GetBoardAsync(id);
+        Check(journalBoard.Single(c => c.Key == new CellKey(q.Round, q.TopicOrder, q.Level)).PlayedAt != null, "offline: the played cell is in the journal");
+        Check((await fresh.GetSessionAsync(id))!.Status == SessionStatus.Playing, "offline: the journal says playing");
+        var scores = vm.Players.Select(p => p.Score).ToList();
+        await setup.ContinueSessionAsync(id);
+        await Step(1500);
+        Check(!vm.AllRoundsQuestions[0][1].Questions[0].NotYetAsked && vm.Players.Select(p => p.Score).SequenceEqual(scores),
+            $"offline: Continue brings back the played cell and the scores ({setup.SetupMessage})");
+
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.Results);
+        await Step(1500);
+        setup.SaveFileAsk = (_, extension) => extension == ResultsPackageFile.Extension ? resultsOut : null;
+        Check(setup.ExportResultsCommand.CanExecute(null), "offline: Export results is on");
+        await setup.ExportResultsAsync();
+        Check(File.Exists(resultsOut), $"offline: the results are saved ({setup.SetupMessage})");
+        if (!File.Exists(resultsOut)) return;
+        var results = ResultsPackageFile.Read(resultsOut);
+        Check(results.Journal.StartedAt != null && results.Journal.FinishedAt != null && results.Journal.Notes.Count >= 2 && results.Journal.Patches.Count == 1,
+            "offline: the results package has the journal");
+        Check(results.Results?.Events.Count > 0 && results.Log?.Contains("Smoke away note") == true, "offline: the results package has the scores and the log");
     }
 
     private static Task OfflineStartup()

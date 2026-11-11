@@ -6,6 +6,7 @@
 //   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- [--connection "<cs>"] [--provider SqlServer]
 //                                                          [--lang ru|en] [--allow-azure] [--stuck-after 60]
 //   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --offline-startup     (Offline.cs: no database)
+//   ... -- --offline-game <package.sgpack> --results-out <results.sgresult>        (Offline.cs; the run starts it itself)
 //
 // Default connection: LocalDB database SvoyaIgra. Creates one game session per run in that database.
 // Media come from the store the Game is configured with; for S3 set MultimediaStore__Provider=S3 and
@@ -442,7 +443,8 @@ public static partial class Program
         setup.GetTestQuestionsCommand.Execute(null);
         await Step(800);
         Check(vm.SessionId == Guid.Empty, "test questions are not the session's game: no start, names or played cells go to it");
-        await AwayExport(setup);
+        var (awayId, awayPackage) = await AwayExport(setup);
+        if (File.Exists(awayPackage)) await AwayTrip(setup, awayId, awayPackage);
     }
 
     /// <summary>
@@ -1414,14 +1416,15 @@ public static partial class Program
 
     private static void Log(string s) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {s}");
 
-    /// <summary>Mode: "" the whole game on a database, "offline-startup" (Offline.cs).</summary>
-    private sealed record Options(string Connection, string Provider, string Lang, string Mode = "");
+    /// <summary>Mode: "" the whole game on a database, "offline-startup" or "offline-game" (Offline.cs).</summary>
+    private sealed record Options(string Connection, string Provider, string Lang, string Mode = "", string? Package = null, string? ResultsOut = null);
 
     private static Options? ParseArgs(string[] args)
     {
         string connection = DefaultConnection, provider = "SqlServer", lang = "ru";
         var allowAzure = false;
         var mode = "";
+        string? package = null, resultsOut = null;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -1431,6 +1434,8 @@ public static partial class Program
                 case "--lang" when i + 1 < args.Length: lang = args[++i]; break;
                 case "--allow-azure": allowAzure = true; break;
                 case "--offline-startup": mode = "offline-startup"; break;
+                case "--offline-game" when i + 1 < args.Length: mode = "offline-game"; package = args[++i]; break;
+                case "--results-out" when i + 1 < args.Length: resultsOut = args[++i]; break;
                 case "--stuck-after" when i + 1 < args.Length: _stuckAfter = TimeSpan.FromSeconds(int.Parse(args[++i])); break;
                 default:
                     Console.Error.WriteLine($"Unknown argument {args[i]}. Use --connection, --provider, --lang, --allow-azure, --stuck-after <seconds>, --offline-startup.");
@@ -1442,6 +1447,11 @@ public static partial class Program
             Console.Error.WriteLine("Refusing to run against Azure SQL (the run creates a game session). Pass --allow-azure to override.");
             return null;
         }
-        return new Options(connection, provider, lang, mode);
+        if (mode == "offline-game" && resultsOut == null)
+        {
+            Console.Error.WriteLine("--offline-game needs --results-out <file.sgresult>.");
+            return null;
+        }
+        return new Options(connection, provider, lang, mode, package, resultsOut);
     }
 }
