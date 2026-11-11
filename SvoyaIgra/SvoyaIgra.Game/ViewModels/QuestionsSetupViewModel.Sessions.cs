@@ -32,6 +32,7 @@ namespace SvoyaIgra.Game.ViewModels
                 if (_setupStep == value) return;
                 _setupStep = value;
                 OnPropertyChanged(nameof(SetupStep));
+                ClearSelection(); // the Board and Final steps share the panel
             }
         }
 
@@ -138,6 +139,7 @@ namespace SvoyaIgra.Game.ViewModels
                 p => (p as SessionSummaryDto ?? SelectedSession) is { Status: SessionStatus.Playing });
             CreatePersonCommand = new RelayCommand(async _ => await SafeAsync(CreatePersonAsync), _ => !string.IsNullOrWhiteSpace(NewPersonName));
             LoadIntoGameCommand = new RelayCommand(async _ => await SafeAsync(LoadIntoGameAsync), _ => SelectedSession != null && !_hasErrors);
+            InitBoardSteps();
         }
 
         private void RaiseSessionCommands()
@@ -202,6 +204,8 @@ namespace SvoyaIgra.Game.ViewModels
             }
             finally { _loadingSession = false; }
             await RefreshSessionsAsync();
+            SelectedNode = null;
+            await RefreshBoardAsync();
             await RefreshChecksAsync();
             if (session.Status == SessionStatus.Prepared && SetupStep == GameStep) SetupStep = CheckStep;
         }

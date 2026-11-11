@@ -1,0 +1,288 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using SvoyaIgra.Dal.Dto;
+using SvoyaIgra.Dal.Services;
+using SvoyaIgra.Game.ViewModels.Helpers;
+
+namespace SvoyaIgra.Game.ViewModels
+{
+    /// <summary>The Board and Final steps: the tree of the stored board and the panel of the selected topic or cell.</summary>
+    public partial class QuestionsSetupViewModel
+    {
+        /// <summary>Rounds 1-3 (Board step).</summary>
+        public ObservableCollection<SetupRoundNode> Tree { get; } = [];
+
+        /// <summary>The final as one node (Final step).</summary>
+        public ObservableCollection<SetupRoundNode> FinalTree { get; } = [];
+
+        private object _selectedNode;
+        /// <summary>A <see cref="SetupTopicNode"/> or a <see cref="SetupCellNode"/>.</summary>
+        public object SelectedNode
+        {
+            get => _selectedNode;
+            private set
+            {
+                _selectedNode = value;
+                OnPropertyChanged(nameof(SelectedNode));
+                OnPropertyChanged(nameof(SelectedCell));
+                OnPropertyChanged(nameof(SelectedTopic));
+                OnPropertyChanged(nameof(SelectedTitle));
+                OnPropertyChanged(nameof(CatPrices));
+            }
+        }
+
+        public SetupCellNode SelectedCell => SelectedNode as SetupCellNode;
+        public SetupTopicNode SelectedTopic => SelectedNode as SetupTopicNode;
+
+        public string SelectedTitle => SelectedNode switch
+        {
+            SetupCellNode c when c.Cell.Key.IsFinal => $"Final · {c.Cell.TopicName}",
+            SetupCellNode c => $"Round {c.Cell.Key.Round} · {c.Cell.TopicName} · {c.Price}",
+            SetupTopicNode t => t.Round == CellKey.FinalRound ? $"Final · {t.Name}" : $"Round {t.Round} · {t.Name}",
+            _ => "Select a topic or a question in the tree",
+        };
+
+        private OptionsDto<QuestionOptionDto> _questionOptions;
+        public OptionsDto<QuestionOptionDto> QuestionOptions
+        {
+            get => _questionOptions;
+            private set { _questionOptions = value; OnPropertyChanged(nameof(QuestionOptions)); }
+        }
+
+        private OptionsDto<TopicOptionDto> _topicOptions;
+        public OptionsDto<TopicOptionDto> TopicOptions
+        {
+            get => _topicOptions;
+            private set { _topicOptions = value; OnPropertyChanged(nameof(TopicOptions)); }
+        }
+
+        private OptionsDto<TopicOptionDto> _catTopicOptions;
+        public OptionsDto<TopicOptionDto> CatTopicOptions
+        {
+            get => _catTopicOptions;
+            private set { _catTopicOptions = value; OnPropertyChanged(nameof(CatTopicOptions)); }
+        }
+
+        private string _topicLevels = "";
+        /// <summary>"Questions in the bank: 100 ×3 · 200 ×1 …" for the selected topic.</summary>
+        public string TopicLevels
+        {
+            get => _topicLevels;
+            private set { _topicLevels = value; OnPropertyChanged(nameof(TopicLevels)); }
+        }
+
+        public ObservableCollection<QuestionNoteDto> SelectedQuestionNotes { get; } = [];
+
+        public IReadOnlyList<int> CatPrices => SelectedCell is { Cell.Key.IsFinal: false } c ? SessionSetupService.CatPrices(c.Cell.Key.Round) : [];
+
+        private bool _isEditingText;
+        public bool IsEditingText
+        {
+            get => _isEditingText;
+            set { _isEditingText = value; OnPropertyChanged(nameof(IsEditingText)); }
+        }
+
+        private string _patchText = "";
+        public string PatchText
+        {
+            get => _patchText;
+            set { _patchText = value; OnPropertyChanged(nameof(PatchText)); }
+        }
+
+        private string _patchAnswer = "";
+        public string PatchAnswer
+        {
+            get => _patchAnswer;
+            set { _patchAnswer = value; OnPropertyChanged(nameof(PatchAnswer)); }
+        }
+
+        public RelayCommand FillRandomCommand { get; private set; }
+        public RelayCommand SelectNodeCommand { get; private set; }
+        public RelayCommand ReplaceQuestionCommand { get; private set; }
+        public RelayCommand ReplaceTopicCommand { get; private set; }
+        public RelayCommand MoveToRoundCommand { get; private set; }
+        public RelayCommand SetSpecialCommand { get; private set; }
+        public RelayCommand CatFromTopicCommand { get; private set; }
+        public RelayCommand RandomCatCommand { get; private set; }
+        public RelayCommand SetCatPriceCommand { get; private set; }
+        public RelayCommand EditTextCommand { get; private set; }
+        public RelayCommand SaveTextCommand { get; private set; }
+        public RelayCommand ChooseFinalCommand { get; private set; }
+
+        private void InitBoardSteps()
+        {
+            FillRandomCommand = new RelayCommand(async p => await SafeAsync(async () =>
+            {
+                await _setup.FillRandomAsync(SelectedSession.Id, onlyEmpty: Convert.ToBoolean(p));
+                await AfterChangeAsync();
+            }), _ => SelectedSession != null && !IsReadOnly);
+            SelectNodeCommand = new RelayCommand(async p => await SelectNodeAsync(p));
+            ReplaceQuestionCommand = new RelayCommand(async p => { if (p is QuestionOptionDto o) await ReplaceQuestionAsync(o); });
+            ReplaceTopicCommand = new RelayCommand(async p => { if (p is TopicOptionDto o) await ReplaceTopicAsync(o); });
+            MoveToRoundCommand = new RelayCommand(async p =>
+            {
+                if (SelectedTopic is { } t && Convert.ToInt32(p) is var round && round != t.Round)
+                    await MoveTopicAsync(t, round, SessionSetupService.TopicsPerRound - 1);
+            });
+            SetSpecialCommand = new RelayCommand(async p => await SetSpecialAsync((CellSpecial)Convert.ToInt32(p)));
+            CatFromTopicCommand = new RelayCommand(async p => { if (p is TopicOptionDto o) await CatFromTopicAsync(o); });
+            RandomCatCommand = new RelayCommand(async _ => await SetSpecialAsync(CellSpecial.Cat, random: true));
+            SetCatPriceCommand = new RelayCommand(async p => await SetCatPriceAsync(Convert.ToInt32(p)));
+            EditTextCommand = new RelayCommand(_ =>
+            {
+                if (SelectedCell is not { } c) return;
+                PatchText = c.Cell.TextOverride ?? c.Cell.Question?.Text ?? "";
+                PatchAnswer = c.Cell.AnswerOverride ?? c.Cell.Question?.Answer ?? "";
+                IsEditingText = true;
+            }, _ => SelectedCell is { Cell.PlayedAt: null });
+            SaveTextCommand = new RelayCommand(async _ => await SaveTextAsync());
+            ChooseFinalCommand = new RelayCommand(async _ => await ChooseFinalAsync(), _ => !IsReadOnly);
+        }
+
+        private void ClearSelection()
+        {
+            SelectedNode = null;
+            QuestionOptions = null;
+            TopicOptions = null;
+            CatTopicOptions = null;
+            TopicLevels = "";
+            IsEditingText = false;
+            SelectedQuestionNotes.Clear();
+        }
+
+        /// <summary>The board again from the database: both trees and the selection by its key.</summary>
+        public async Task RefreshBoardAsync()
+        {
+            if (SelectedSession == null) return;
+            var board = await _setup.GetBoardAsync(SelectedSession.Id);
+            var key = SelectedNode switch
+            {
+                SetupCellNode c => (c.Cell.Key.Round, c.Cell.Key.TopicOrder, c.Cell.Key.Level),
+                SetupTopicNode t => (t.Round, t.TopicOrder, 0),
+                _ => (0, 0, 0),
+            };
+            Tree.Clear();
+            for (var round = 1; round <= SessionSetupService.RoundsCount; round++)
+                Tree.Add(new SetupRoundNode(round, board.Where(c => c.Key.Round == round)));
+            FinalTree.Clear();
+            FinalTree.Add(new SetupRoundNode(CellKey.FinalRound, board.Where(c => c.Key.IsFinal)));
+
+            var topic = Tree.Concat(FinalTree).SelectMany(r => r.Topics).FirstOrDefault(t => t.Round == key.Item1 && t.TopicOrder == key.Item2);
+            if (topic != null) topic.IsExpanded = true;
+            _selectedNode = key.Item3 == 0 ? topic : topic?.Cells.FirstOrDefault(c => c.Cell.Key.Level == key.Item3);
+            SelectedNode = _selectedNode;
+        }
+
+        /// <summary>The panel for a node: replace options, Cat topics, notes or the topic's levels.</summary>
+        public async Task SelectNodeAsync(object node) => await SafeAsync(async () =>
+        {
+            SelectedNode = node;
+            IsEditingText = false;
+            QuestionOptions = null;
+            TopicOptions = null;
+            CatTopicOptions = null;
+            SelectedQuestionNotes.Clear();
+            TopicLevels = "";
+            var id = SelectedSession.Id;
+            switch (node)
+            {
+                case SetupCellNode c:
+                    QuestionOptions = await _setup.GetQuestionOptionsAsync(id, c.Cell.Key);
+                    if (!c.Cell.Key.IsFinal) CatTopicOptions = await _setup.GetCatTopicOptionsAsync(id);
+                    if (c.Cell.Question is { } q)
+                        foreach (var n in await _setup.GetQuestionNotesAsync(q.Id)) SelectedQuestionNotes.Add(n);
+                    break;
+                case SetupTopicNode t:
+                    TopicOptions = await _setup.GetTopicOptionsAsync(id, t.Round, t.TopicOrder);
+                    var levels = await _setup.GetTopicLevelCountsAsync(t.TopicId);
+                    TopicLevels = "Questions in the bank: " + string.Join(" · ", levels.OrderBy(l => l.Key).Select(l =>
+                        $"{(l.Key == CellKey.FinalLevel ? "final" : SessionSetupService.Nominal(1, l.Key).ToString())} ×{l.Value}"));
+                    break;
+            }
+        });
+
+        public Task ReplaceQuestionAsync(QuestionOptionDto option) => ChangeCellAsync(c => _setup.ReplaceQuestionAsync(SelectedSession.Id, c.Cell.Key, option.Question.Id));
+
+        public async Task ReplaceTopicAsync(TopicOptionDto option) => await SafeAsync(async () =>
+        {
+            if (SelectedTopic is not { } t) return;
+            await _setup.ReplaceTopicAsync(SelectedSession.Id, t.Round, t.TopicOrder, option.TopicId);
+            await AfterChangeAsync();
+        });
+
+        /// <summary>Swaps a topic with the one at the target place (another round or another row).</summary>
+        public async Task MoveTopicAsync(SetupTopicNode topic, int toRound, int toTopicOrder) => await SafeAsync(async () =>
+        {
+            await _setup.MoveTopicAsync(SelectedSession.Id, topic.Round, topic.TopicOrder, toRound, toTopicOrder);
+            SelectedNode = null;
+            await AfterChangeAsync();
+            await SelectNodeAsync(Tree[toRound - 1].Topics[toTopicOrder]);
+        });
+
+        /// <summary>Regular, Auction, or a Cat with a random question from a free topic and the cell's nominal as its price.</summary>
+        public Task SetSpecialAsync(CellSpecial special, bool random = false) => ChangeCellAsync(async c =>
+        {
+            if (special != CellSpecial.Cat)
+            {
+                await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, special);
+                return;
+            }
+            var question = c.Cell.Special == CellSpecial.Cat && !random ? c.Cell.Question : await _setup.RandomCatQuestionAsync(SelectedSession.Id);
+            if (question == null) throw new SetupRuleException("No free topic for a Cat in a bag: every round topic of this language is on the board or excluded.");
+            await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, CellSpecial.Cat, question.Id,
+                c.Cell.CatPrice ?? SessionSetupService.Nominal(c.Cell.Key.Round, c.Cell.Key.Level));
+        });
+
+        private Task CatFromTopicAsync(TopicOptionDto topic) => ChangeCellAsync(async c =>
+        {
+            var questions = (await _questionService.GetQuestionsByTopicAsync(topic.TopicId))?.ToList() ?? [];
+            if (questions.Count == 0) throw new SetupRuleException($"{topic.Name} has no question.");
+            await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, CellSpecial.Cat, questions[Random.Shared.Next(questions.Count)].Id,
+                c.Cell.CatPrice ?? SessionSetupService.Nominal(c.Cell.Key.Round, c.Cell.Key.Level));
+        });
+
+        private Task SetCatPriceAsync(int price) => ChangeCellAsync(c =>
+            c.Cell.Special == CellSpecial.Cat && c.Cell.Question != null
+                ? _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, CellSpecial.Cat, c.Cell.Question.Id, price)
+                : throw new SetupRuleException("Make the cell a Cat in a bag first."));
+
+        public Task SaveTextAsync() => ChangeCellAsync(async c =>
+        {
+            await _setup.SetOverrideAsync(SelectedSession.Id, c.Cell.Key,
+                PatchText == c.Cell.Question?.Text ? null : PatchText, PatchAnswer == c.Cell.Question?.Answer ? null : PatchAnswer);
+            IsEditingText = false;
+        });
+
+        public async Task ChooseFinalAsync() => await SafeAsync(async () =>
+        {
+            var order = SelectedNode switch { SetupTopicNode t => t.TopicOrder, SetupCellNode c => c.Cell.Key.TopicOrder, _ => -1 };
+            if (order < 0) return;
+            await _setup.ChooseFinalAsync(SelectedSession.Id, order);
+            await AfterChangeAsync();
+        });
+
+        /// <summary>A change to the selected cell, then the tree, the panel and the checks again.</summary>
+        private async Task ChangeCellAsync(Func<SetupCellNode, Task> change) => await SafeAsync(async () =>
+        {
+            if (SelectedCell is not { } cell) return;
+            await change(cell);
+            await AfterChangeAsync();
+        });
+
+        private async Task AfterChangeAsync()
+        {
+            await RefreshBoardAsync();
+            var message = SetupMessage;
+            if (SelectedNode != null) await SelectNodeAsync(SelectedNode);
+            SetupMessage = message;
+            await RefreshChecksAsync();
+            OnBoardChanged();
+        }
+
+        /// <summary>Hook: the game reloads a changed cell during the game (Task 10).</summary>
+        partial void OnBoardChanged();
+    }
+}

@@ -448,7 +448,108 @@ public static class Program
         var errors = (await dal.CheckAsync(id)).Where(p => p.IsError).ToList();
         Check(errors.Count == 0, $"the prepared board has no errors ({string.Join("; ", errors.Select(e => e.Text))})");
         await setup.OpenSessionAsync(id);
+        await BoardSteps(setup, dal, id);
         return author;
+    }
+
+    /// <summary>
+    /// The Board and Final steps the way the host uses them: the tree with counts, a replace from the bank, a second Cat
+    /// (a third is refused), a topic moved to another round, a text patch, the final chosen; then the window fits.
+    /// </summary>
+    private static async Task BoardSteps(QuestionsSetupViewModel setup, ISessionSetupService dal, Guid id)
+    {
+        setup.SetupStep = QuestionsSetupViewModel.BoardStep;
+        await setup.RefreshBoardAsync();
+        Check(setup.Tree.Count == 3 && setup.Tree.All(r => r.Topics.Count == 6 && r.Topics.All(t => t.Cells.Count == 5)), "the board tree has 3 rounds of 6 topics of 5 cells");
+        Check(setup.Tree[0].Counts == "🐱 1/2 · 🔨 1/2" && setup.Tree[1].Counts == "🐱 0/2 · 🔨 1/2", $"round counts of Cats and Auctions (got '{setup.Tree[0].Counts}', '{setup.Tree[1].Counts}')");
+
+        // A cell: its options are questions of the same topic and level; another one replaces it.
+        var cell = setup.Tree[0].Topics[3].Cells[2];
+        await setup.SelectNodeAsync(cell);
+        Check(setup.QuestionOptions != null && setup.QuestionOptions.Options.All(o => o.Question.TopicId == cell.Cell.TopicId && (int)o.Question.Difficulty == 3),
+            "a cell offers questions of its topic and level");
+        if (setup.QuestionOptions!.Options.FirstOrDefault(o => o.Question.Id != cell.Cell.Question!.Id) is { } other)
+        {
+            await setup.ReplaceQuestionAsync(other);
+            Check(setup.Tree[0].Topics[3].Cells[2].Cell.Question!.Id == other.Question.Id, "the tree shows the replaced question");
+        }
+
+        // A second Cat in round 1 is fine, a third is refused with the reason.
+        await setup.SelectNodeAsync(setup.Tree[0].Topics[1].Cells[1]);
+        await setup.SetSpecialAsync(SvoyaIgra.Dal.Dto.CellSpecial.Cat);
+        Check(setup.Tree[0].Counts.StartsWith("🐱 2/2"), $"a second Cat in round 1 (got '{setup.Tree[0].Counts}', '{setup.SetupMessage}')");
+        await setup.SelectNodeAsync(setup.Tree[0].Topics[2].Cells[3]);
+        await setup.SetSpecialAsync(SvoyaIgra.Dal.Dto.CellSpecial.Cat);
+        Check(setup.SetupMessage.Length > 0 && setup.Tree[0].Counts.StartsWith("🐱 2/2"), $"a third Cat is refused with a reason (got '{setup.SetupMessage}')");
+
+        // A topic moves from round 1 to round 2 (swapped with the one there).
+        var moved = setup.Tree[0].Topics[0].TopicId;
+        await setup.MoveTopicAsync(setup.Tree[0].Topics[0], 2, 0);
+        Check(setup.Tree[1].Topics[0].TopicId == moved, "the topic moved to round 2");
+
+        // A typo fixed in a cell: marked in the tree, the bank keeps its text.
+        await setup.SelectNodeAsync(setup.Tree[0].Topics[2].Cells[0]);
+        setup.PatchText = "Smoke patched text";
+        await setup.SaveTextAsync();
+        Check(setup.Tree[0].Topics[2].Cells[0].Icons.Contains('✎'), "a patched cell is marked ✎");
+
+        // The final: its topics, one chosen.
+        setup.SetupStep = QuestionsSetupViewModel.FinalStep;
+        Check(setup.SelectedNode == null, "a step starts without the selection of another step");
+        Check(setup.FinalTree.Single().Topics.All(t => t.Cells.All(c => c.PriceText == "")), "final cells show no price");
+        var finals = setup.FinalTree.Single().Topics;
+        Check(finals.Count >= 1, "the final step lists the final topics");
+        if (finals.Count >= 2)
+        {
+            await setup.SelectNodeAsync(finals[1]);
+            await setup.ChooseFinalAsync();
+            Check(setup.FinalTree.Single().Topics[1].Marks.Contains('✓'), "the chosen final is marked ✓");
+        }
+
+        // The window with the Board step: everything fits; a screenshot.
+        setup.SetupStep = QuestionsSetupViewModel.BoardStep;
+        await setup.SelectNodeAsync(setup.Tree[0].Topics[1].Cells[1]);
+        var window = new SvoyaIgra.Game.Views.Questions.QuestionsSetupWindow { Width = 1280, Height = 860 };
+        window.Show();
+        await Step(1500);
+        var clipped = ClippedIn(window);
+        Check(clipped.Count == 0, $"Question setup: every button and text fits (cut: {string.Join(", ", clipped)})");
+        SaveScreenshot("QuestionsSetupWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-setup.png"));
+        setup.SetupStep = QuestionsSetupViewModel.FinalStep;
+        await Step(800);
+        SaveScreenshot("QuestionsSetupWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-setup-final.png"));
+        window.Close();
+        Check((await dal.CheckAsync(id)).All(p => !p.IsError), "the board is still without errors");
+    }
+
+    /// <summary>Visible buttons and texts of a window that are cut by its right or bottom edge.</summary>
+    private static List<string> ClippedIn(Window window)
+    {
+        var root = (FrameworkElement)window.Content;
+        var clipped = new List<string>();
+        foreach (var e in VisibleIn(root).Where(e => e is ButtonBase or TextBlock or Label))
+        {
+            if (HasScrollingAncestor(e, root)) continue; // inside a list or a scroll viewer: scrolled, not cut
+            var r = e.TransformToAncestor(root).TransformBounds(new Rect(e.RenderSize));
+            if (r.Right > root.ActualWidth + 1 || r.Bottom > root.ActualHeight + 1)
+                clipped.Add(e is ContentControl { Content: string s } ? $"'{s}'" : e is TextBlock t ? $"'{t.Text}'" : e.GetType().Name);
+        }
+        return clipped;
+
+        static bool HasScrollingAncestor(DependencyObject e, DependencyObject root)
+        {
+            for (var p = VisualTreeHelper.GetParent(e); p != null && p != root; p = VisualTreeHelper.GetParent(p))
+                if (p is ScrollViewer) return true;
+            return false;
+        }
+
+        static IEnumerable<FrameworkElement> VisibleIn(DependencyObject d)
+        {
+            if (d is FrameworkElement { IsVisible: false } or ScrollBar) yield break;
+            if (d is FrameworkElement fe) yield return fe;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+                foreach (var c in VisibleIn(VisualTreeHelper.GetChild(d, i))) yield return c;
+        }
     }
 
     /// <summary>The game got the board of the session: no topic of the player in Red, the specials where they were put, team names.</summary>
@@ -460,11 +561,11 @@ public static class Program
         await using (var db = await factory.CreateDbContextAsync())
         {
             var topics = board.Select(c => c.TopicId).Distinct().ToList();
-            var cat = board.Single(c => c.Special == CellSpecial.Cat).Question!.TopicId;
-            Check(!await db.Set<SvoyaIgra.Dal.Bo.Question>().AnyAsync(q => q.AuthorId == playingAuthor && (topics.Contains(q.TopicId) || q.TopicId == cat)),
+            var cats = board.Where(c => c.Special == CellSpecial.Cat).Select(c => c.Question!.TopicId).ToList();
+            Check(!await db.Set<SvoyaIgra.Dal.Bo.Question>().AnyAsync(q => q.AuthorId == playingAuthor && (topics.Contains(q.TopicId) || cats.Contains(q.TopicId))),
                 "the player's author has no question in any board or Cat topic");
         }
-        var catCell = board.Single(c => c.Special == CellSpecial.Cat);
+        var catCell = board.Single(c => c.Key == new CellKey(1, 5, 1));
         var catQuestion = vm.AllRoundsQuestions[0][5].Questions[0];
         Check(catQuestion.SpecialityType == SpecialityTypesEnum.Cat && catQuestion.SpecialityCatPrice == 100 && catQuestion.TopicName == catCell.SourceTopicName,
             $"the Cat is where the setup put it, with its own topic and price (got {catQuestion.SpecialityType} {catQuestion.TopicName} {catQuestion.SpecialityCatPrice})");
@@ -474,6 +575,11 @@ public static class Program
             "every round question knows its cell and question");
         Check(vm.AllRoundsQuestions[2][3].Questions[4].Price == 1500, "prices are level x 100 x round");
         Check(vm.Players[0].Name == "Smoke Red", $"team names become the player names (got '{vm.Players[0].Name}')");
+        Check(vm.AllRoundsQuestions[0][2].Questions[0].QuestionText == "Smoke patched text", "the game gets the patched text, not the bank's");
+        Check(vm.AllRoundsQuestions[0][1].Questions[1].SpecialityType == SpecialityTypesEnum.Cat, "the second Cat set in the tree is in the game");
+        var chosen = board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).FirstOrDefault(c => c.IsChosen);
+        if (chosen != null)
+            Check(vm.FinalQuestion?.TopicName == chosen.TopicName, $"the chosen final is the game's final (got '{vm.FinalQuestion?.TopicName}')");
     }
 
     /// <summary>

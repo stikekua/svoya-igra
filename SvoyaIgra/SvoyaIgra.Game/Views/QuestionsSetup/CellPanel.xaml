@@ -1,0 +1,129 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.QuestionsSetup.CellPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers">
+    <!-- The selected cell: its question, special, Cat, replace from the bank, text patch, notes. DataContext: QuestionsSetupViewModel. -->
+    <UserControl.Resources>
+        <helpers:NullToCollapsedConverter x:Key="NullToCollapsed"/>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <Style TargetType="TextBlock" x:Key="Head">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="0 10 0 4"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="10 3"/>
+            <Setter Property="Margin" Value="0 0 6 4"/>
+        </Style>
+        <Style TargetType="WrapPanel" x:Key="Editable">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsReadOnly}" Value="True"><Setter Property="IsEnabled" Value="False"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <StackPanel Visibility="{Binding SelectedCell, Converter={StaticResource NullToCollapsed}}">
+        <TextBlock Text="{Binding SelectedCell.Cell.Question.Text}" TextWrapping="Wrap" FontSize="14"/>
+        <TextBlock Text="{Binding SelectedCell.Cell.TextOverride, StringFormat='✎ Patched: {0}'}" TextWrapping="Wrap" Foreground="#1565C0"
+                   Visibility="{Binding SelectedCell.Cell.TextOverride, Converter={StaticResource NullToCollapsed}}"/>
+        <TextBlock Text="{Binding SelectedCell.Cell.Question.Answer, StringFormat='Answer: {0}'}" TextWrapping="Wrap" FontStyle="Italic" Margin="0 4 0 0"/>
+        <TextBlock Text="{Binding SelectedCell.Cell.AnswerOverride, StringFormat='✎ Patched answer: {0}'}" TextWrapping="Wrap" Foreground="#1565C0"
+                   Visibility="{Binding SelectedCell.Cell.AnswerOverride, Converter={StaticResource NullToCollapsed}}"/>
+        <WrapPanel Margin="0 4 0 0">
+            <TextBlock Text="{Binding SelectedCell.Cell.Question.Type, StringFormat='Type: {0}'}" Margin="0 0 16 0"/>
+            <TextBlock Text="{Binding SelectedCell.Cell.AuthorName, StringFormat='Author: {0}'}" Margin="0 0 16 0"/>
+            <TextBlock Text="{Binding SelectedCell.Cell.Question.MultimediaId, StringFormat='Media: {0}'}" Foreground="#777"/>
+        </WrapPanel>
+        <TextBlock Text="⚠ Empty cell, or its question was deleted from the bank: choose one below." Foreground="#C62828" TextWrapping="Wrap"
+                   Visibility="{Binding SelectedCell.Cell.Question, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}"/>
+        <TextBlock Text="⛔ A person who plays today wrote a question in this topic: replace the topic." Foreground="#C62828" TextWrapping="Wrap"
+                   Visibility="{Binding SelectedCell.Cell.AuthorPlays, Converter={StaticResource BoolToVisibility}}"/>
+        <TextBlock Text="✔ Played in this game: it cannot change any more." Foreground="#2E7D32"
+                   Visibility="{Binding SelectedCell.Cell.PlayedAt, Converter={StaticResource NullToCollapsed}}"/>
+
+        <!-- Special: rounds 1-3 only -->
+        <StackPanel Visibility="{Binding CatTopicOptions, Converter={StaticResource NullToCollapsed}}">
+            <TextBlock Style="{StaticResource Head}" Text="{Binding SelectedCell.Cell.Special, StringFormat='Special: {0}'}"/>
+            <WrapPanel Style="{StaticResource Editable}">
+                <Button Content="Regular" Command="{Binding SetSpecialCommand}" CommandParameter="0"/>
+                <Button Content="🐱 Cat in a bag" Command="{Binding SetSpecialCommand}" CommandParameter="1"
+                        ToolTip="At most 1 per topic, 2 per round; the question comes from a topic off the board"/>
+                <Button Content="🔨 Auction" Command="{Binding SetSpecialCommand}" CommandParameter="2" ToolTip="At most 1 per topic, 2 per round"/>
+            </WrapPanel>
+            <StackPanel Visibility="{Binding SelectedCell.Cell.SourceTopicName, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Text="{Binding SelectedCell.Cell.SourceTopicName, StringFormat='Cat from: {0}'}" Margin="0 4 0 2"/>
+                <WrapPanel>
+                    <TextBlock Text="Price:" VerticalAlignment="Center" Margin="0 0 6 4"/>
+                    <ItemsControl ItemsSource="{Binding CatPrices}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding}" Command="{Binding DataContext.SetCatPriceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding SelectedCell.Cell.CatPrice, StringFormat='now {0}'}" VerticalAlignment="Center" Margin="6 0 0 4" FontWeight="Bold"/>
+                </WrapPanel>
+                <Button Content="Another random Cat" Command="{Binding RandomCatCommand}" HorizontalAlignment="Left"/>
+                <TextBlock Text="Or a Cat from:" Margin="0 4 0 2"/>
+                <ListBox ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding CatTopicOptions.Options}" MaxHeight="120" DisplayMemberPath="Name"
+                         MouseDoubleClick="CatTopic_DoubleClick" ToolTip="Double-click: a random question of this topic"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Replace from the bank -->
+        <TextBlock Style="{StaticResource Head}" Text="Replace with (same topic and level)"/>
+        <ListBox ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding QuestionOptions.Options}" MaxHeight="220" HorizontalContentAlignment="Stretch">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Use" Margin="6 0 0 0"
+                                Command="{Binding DataContext.ReplaceQuestionCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"/>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Question.Text}" TextTrimming="CharacterEllipsis"/>
+                            <WrapPanel>
+                                <TextBlock Text="{Binding AuthorName, StringFormat='by {0}'}" Foreground="#666" Margin="0 0 10 0"/>
+                                <ItemsControl ItemsSource="{Binding PlayedBefore}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Foreground="#B45309">
+                                                <Run Text="🕘"/><Run Text="{Binding StartedAt, StringFormat=d, ConverterCulture=ru-RU, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </WrapPanel>
+                        </StackPanel>
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Text="{Binding QuestionOptions.HiddenCount, StringFormat='hidden {0}: their author plays today'}" Foreground="#888"
+                   Visibility="{Binding QuestionOptions.HiddenCount, Converter={StaticResource NullToCollapsed}}"/>
+
+        <!-- A typo: patch the text of this cell only -->
+        <Button Content="✎ Edit text" Command="{Binding EditTextCommand}" HorizontalAlignment="Left" Margin="0 10 0 4"
+                ToolTip="Fixes a typo for this game; the bank keeps its text (fix it in QuestionTool)"/>
+        <StackPanel Visibility="{Binding IsEditingText, Converter={StaticResource BoolToVisibility}}">
+            <TextBox Text="{Binding PatchText, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="50"/>
+            <TextBox Text="{Binding PatchAnswer, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" Margin="0 4 0 0"/>
+            <Button Content="Save text" Command="{Binding SaveTextCommand}" HorizontalAlignment="Left" Margin="0 4 0 0"/>
+        </StackPanel>
+
+        <!-- Final: which one is played -->
+        <Button Content="✓ Play this as the final" Command="{Binding ChooseFinalCommand}" HorizontalAlignment="Left" Margin="0 10 0 0"
+                Visibility="{Binding SelectedCell.Cell.Key.IsFinal, Converter={StaticResource BoolToVisibility}}"/>
+
+        <TextBlock Style="{StaticResource Head}" Text="Notes about this question"
+                   Visibility="{Binding SelectedQuestionNotes.Count, Converter={StaticResource NullToCollapsed}}"/>
+        <ItemsControl ItemsSource="{Binding SelectedQuestionNotes}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock TextWrapping="Wrap">
+                        <Run Text="{Binding At, StringFormat=d, ConverterCulture=ru-RU, Mode=OneWay}" Foreground="#888"/>
+                        <Run Text="{Binding Text, Mode=OneWay}"/>
+                    </TextBlock>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>
