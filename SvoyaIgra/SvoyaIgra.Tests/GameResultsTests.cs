@@ -145,6 +145,51 @@ public sealed class GameResultsTests : IDisposable
     }
 
     [Fact]
+    public void A_format_1_file_loads_without_cell_keys()
+    {
+        Directory.CreateDirectory(_folder);
+        var path = Path.Combine(_folder, "old.json");
+        File.WriteAllText(path, """
+            {
+              "format": 1,
+              "sessionId": "6f1c0d4e-8a59-4d5e-9e43-0b6f1d3a2c11",
+              "startedAt": "2026-11-05T18:00:00Z",
+              "players": [ { "index": 0, "name": "A", "color": "#FF0000" }, { "index": 1, "name": "B", "color": "#00FF00" } ],
+              "events": [
+                { "seq": 1, "at": "2026-11-05T18:05:00Z", "kind": "score", "round": 1, "player": 0, "delta": 100, "scoreAfter": 100,
+                  "question": { "topic": "Films", "price": 100, "type": "Text", "special": "NotSpecial" } },
+                { "seq": 2, "at": "2026-11-05T18:06:00Z", "kind": "questionClosed", "round": 1,
+                  "question": { "topic": "Films", "price": 100, "type": "Text", "special": "NotSpecial" } }
+              ]
+            }
+            """);
+
+        var results = GameResultsStore.Load(path);
+
+        Assert.Equal(1, results.Format);
+        Assert.Null(results.Events[0].Question!.TopicOrder);
+        Assert.Empty(results.PlayedCells());
+        Assert.Equal(100, GameStatistics.From(results).Timeline[^1].Scores[0]);
+    }
+
+    [Fact]
+    public void Cell_keys_survive_save_and_load()
+    {
+        var game = SampleGame();
+        game.Events[0].Question!.TopicOrder = 3;
+        game.Events[0].Question!.Level = 1;
+        game.Events[1].Question = new ResultsQuestion { Topic = "Topic 1", Price = 100, Type = "Text", Special = "NotSpecial", TopicOrder = 3, Level = 1 };
+        game.Events[^1].Question!.TopicOrder = 2;
+        game.Events[^1].Question!.Level = 6;
+
+        var loaded = GameResultsStore.Load(GameResultsStore.Save(_folder, game));
+
+        Assert.Equal(GameResultsFile.CurrentFormat, loaded.Format);
+        Assert.Equal(2, GameResultsFile.CurrentFormat);
+        Assert.Equal([(1, 3, 1), (GameResultsFile.FinalRound, 2, 6)], loaded.PlayedCells().Order());
+    }
+
+    [Fact]
     public void A_file_of_a_newer_format_is_refused()
     {
         var game = SampleGame();

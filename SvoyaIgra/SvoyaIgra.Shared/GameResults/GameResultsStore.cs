@@ -40,6 +40,13 @@ public static class GameResultsStore
         return results;
     }
 
+    /// <summary>Board cells (round, topic row, level) of every question in the file that has its cell; none for format 1.</summary>
+    public static IEnumerable<(int Round, int TopicOrder, int Level)> PlayedCells(this GameResultsFile results) =>
+        results.Events
+            .Where(e => e.Question is { TopicOrder: not null, Level: not null })
+            .Select(e => (e.Round, e.Question!.TopicOrder!.Value, e.Question.Level!.Value))
+            .Distinct();
+
     /// <summary>The newest results file of a session in the folder, or null.</summary>
     public static GameResultsFile? FindSession(string folder, Guid sessionId)
     {

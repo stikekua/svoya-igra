@@ -9,7 +9,8 @@ namespace SvoyaIgra.Shared.GameResults;
 /// </summary>
 public sealed class GameResultsFile
 {
-    public const int CurrentFormat = 1;
+    /// <summary>2: questions carry their board cell (<see cref="ResultsQuestion.TopicOrder"/>, <see cref="ResultsQuestion.Level"/>). 1 is still read.</summary>
+    public const int CurrentFormat = 2;
 
     /// <summary>Round number of the final in <see cref="ResultsEvent.Round"/>; 1–3 are the normal rounds, 0 is before the first.</summary>
     public const int FinalRound = 4;
@@ -60,4 +61,10 @@ public sealed class ResultsQuestion
     public int Price { get; set; }
     public string Type { get; set; } = "";
     public string Special { get; set; } = "";
+
+    /// <summary>With the event's round, the board cell of the question: topic row 0-5 (final: 0-N) …</summary>
+    public int? TopicOrder { get; set; }
+
+    /// <summary>… and level 1-5 (final: 6). Null in format 1 files and for questions not from the board.</summary>
+    public int? Level { get; set; }
 }
