@@ -442,6 +442,7 @@ public static partial class Program
         setup.GetTestQuestionsCommand.Execute(null);
         await Step(800);
         Check(vm.SessionId == Guid.Empty, "test questions are not the session's game: no start, names or played cells go to it");
+        await AwayExport(setup);
     }
 
     /// <summary>

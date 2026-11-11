@@ -201,6 +201,11 @@
                         Command="{Binding ToggleHistoryCommand}"
                         Margin="20 2 0 0" HorizontalAlignment="Left" Padding="10 0"
                         Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Results}}"/>
+                <!-- Away game: take the results home (offline mode only; the command is off at home). -->
+                <Button Content="Export results…"
+                        Command="{Binding Source={StaticResource Locator}, Path=QuestionsSetupViewModel.ExportResultsCommand}"
+                        Margin="8 2 0 0" HorizontalAlignment="Left" Padding="10 0"
+                        Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.Results}}"/>
             </WrapPanel>
             </DockPanel>
         </GroupBox>

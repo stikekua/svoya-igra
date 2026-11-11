@@ -51,14 +51,20 @@ namespace SvoyaIgra.Game.ViewModels
                 OnPropertyChanged(nameof(IsReadOnly));
                 OnPropertyChanged(nameof(SessionTitle));
                 RaiseSessionCommands();
+                RaiseAwayCommands();
             }
         }
 
-        /// <summary>A started or played session: only text patches and replaces of unplayed cells.</summary>
-        public bool IsReadOnly => SelectedSession != null && SelectedSession.Status != SessionStatus.Prepared;
+        /// <summary>
+        /// A started or played session: only text patches and replaces of unplayed cells. Also away: at home a frozen
+        /// session, on the away PC every game (only text patches there).
+        /// </summary>
+        public bool IsReadOnly => IsOffline ||
+            SelectedSession != null && (SelectedSession.Status != SessionStatus.Prepared || SelectedSession.AwayPackageId != null);
 
         public string SessionTitle => SelectedSession == null ? "No game selected"
-            : $"{SelectedSession.Name ?? SelectedSession.CreatedAt.ToLocalTime().ToString("g")} · {SelectedSession.Lang} · {SelectedSession.Status}";
+            : $"{SelectedSession.Name ?? SelectedSession.CreatedAt.ToLocalTime().ToString("g")} · {SelectedSession.Lang} · {SelectedSession.Status}"
+              + (IsAway ? " · away" : "");
 
         private string _newSessionName = "";
         public string NewSessionName
@@ -137,9 +143,10 @@ namespace SvoyaIgra.Game.ViewModels
             OpenSessionCommand = new RelayCommand(async p => await SafeAsync(() => OpenSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id)),
                 p => (p as SessionSummaryDto ?? SelectedSession) != null);
             ContinueSessionCommand = new RelayCommand(async p => await SafeAsync(() => ContinueSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id)),
-                p => (p as SessionSummaryDto ?? SelectedSession) is { Status: SessionStatus.Playing });
+                p => (p as SessionSummaryDto ?? SelectedSession) is { Status: SessionStatus.Playing } s && (IsOffline || s.AwayPackageId == null));
             CreatePersonCommand = new RelayCommand(async _ => await SafeAsync(CreatePersonAsync), _ => !string.IsNullOrWhiteSpace(NewPersonName));
-            LoadIntoGameCommand = new RelayCommand(async _ => await SafeAsync(LoadIntoGameAsync), _ => SelectedSession != null && !_hasErrors);
+            LoadIntoGameCommand = new RelayCommand(async _ => await SafeAsync(LoadIntoGameAsync),
+                _ => SelectedSession != null && !_hasErrors && (IsOffline || SelectedSession.AwayPackageId == null));
             RefreshChecksCommand = new RelayCommand(async _ => await SafeAsync(RefreshChecksAsync), _ => SelectedSession != null);
             InitBoardSteps();
         }
@@ -149,6 +156,7 @@ namespace SvoyaIgra.Game.ViewModels
             OpenSessionCommand?.RaiseCanExecuteChanged();
             ContinueSessionCommand?.RaiseCanExecuteChanged();
             LoadIntoGameCommand?.RaiseCanExecuteChanged();
+            RaiseAwayCommands();
             foreach (var t in Teams) { t.AddMemberCommand.RaiseCanExecuteChanged(); t.RemoveMemberCommand.RaiseCanExecuteChanged(); }
         }
 
@@ -177,7 +185,7 @@ namespace SvoyaIgra.Game.ViewModels
             var people = await _setup.GetPeopleAsync();
             People.Clear();
             foreach (var p in people) People.Add(p);
-            if (Authors.Count == 0)
+            if (Authors.Count == 0 && _authors != null)
                 foreach (var a in (await _authors.GetAllAuthorsAsync()).OrderBy(a => a.Name)) Authors.Add(a);
         }
 
@@ -286,7 +294,8 @@ namespace SvoyaIgra.Game.ViewModels
             _hasErrors = problems.Any(p => p.IsError);
             var board = await _setup.GetBoardAsync(id);
             var onBoard = board.Where(c => c.AuthorPlays).Select(c => (c.Key.Round, c.Key.TopicOrder)).Distinct().Count();
-            var hidden = (await _setup.GetTopicOptionsAsync(id, 1, 0)).HiddenCount + (await _setup.GetTopicOptionsAsync(id, 4, 0)).HiddenCount;
+            var hidden = IsOffline || SelectedSession.AwayPackageId != null ? 0
+                : (await _setup.GetTopicOptionsAsync(id, 1, 0)).HiddenCount + (await _setup.GetTopicOptionsAsync(id, 4, 0)).HiddenCount;
             ExcludedSummary = $"{hidden + onBoard} topics excluded: a player wrote questions in them" + (onBoard > 0 ? $" ({onBoard} on the board — replace them)" : "");
             OnSetupChecked(problems);
             RaiseSessionCommands();

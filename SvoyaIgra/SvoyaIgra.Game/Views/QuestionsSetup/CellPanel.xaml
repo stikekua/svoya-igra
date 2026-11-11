@@ -71,7 +71,8 @@
         </StackPanel>
 
         <!-- Replace from the bank -->
-        <TextBlock Style="{StaticResource Head}" Text="Replace with (same topic and level)"/>
+        <TextBlock Style="{StaticResource Head}" Text="Replace with (same topic and level)"
+                   Visibility="{Binding QuestionOptions, Converter={StaticResource NullToCollapsed}}"/>
         <ListBox ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding QuestionOptions.Options}" MaxHeight="220" HorizontalContentAlignment="Stretch">
             <ListBox.ItemTemplate>
                 <DataTemplate>

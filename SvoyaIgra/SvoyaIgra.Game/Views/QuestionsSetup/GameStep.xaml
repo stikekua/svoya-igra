@@ -4,6 +4,29 @@
     <!-- Step 1 Game: the list of sessions, a new one, open / continue / view. DataContext: QuestionsSetupViewModel. -->
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0 0 0 10">
+            <!-- Away PC (offline mode): games come from packages made at home. -->
+            <StackPanel Orientation="Horizontal" Margin="0 0 16 0">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsOffline}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <Button Content="Open package…" Command="{Binding OpenPackageCommand}" Padding="14 4"
+                        ToolTip="A .sgpack file exported at home: the board, the teams and the media"/>
+                <Button Content="Export results…" Command="{Binding ExportResultsCommand}" Padding="14 4" Margin="8 0 0 0"
+                        ToolTip="Everything this game wrote, in one .sgresult file to import at home"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsOffline}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
             <TextBlock Text="New game:" VerticalAlignment="Center" FontWeight="Bold" Margin="0 0 8 0"/>
             <TextBox Text="{Binding NewSessionName, UpdateSourceTrigger=PropertyChanged}" Width="220" VerticalContentAlignment="Center"
                      ToolTip="Name of the game (optional; the date by default)"/>
@@ -11,6 +34,9 @@
             <Button Content="New" Command="{Binding NewSessionCommand}" Padding="14 4"/>
             <Button Content="Random game now" Command="{Binding CreateGameCommand}" Padding="14 4" Margin="8 0 0 0"
                     ToolTip="A new game with a random board, straight to the Check step"/>
+            <Button Content="Import results…" Command="{Binding ImportResultsCommand}" Padding="14 4" Margin="8 0 0 0"
+                    ToolTip="An .sgresult file brought back from an away game"/>
+            </StackPanel>
             <Button Content="Refresh" Command="{Binding RefreshSessionsCommand}" Padding="10 4" Margin="24 0 0 0"/>
             <Button Content="Test questions" Command="{Binding GetTestQuestionsCommand}" Padding="10 4" Margin="8 0 0 0"
                     ToolTip="Made-up questions without the database, for trying the game"/>
@@ -27,6 +53,21 @@
                     <GridViewColumn Header="Name" Width="180" DisplayMemberBinding="{Binding Name}"/>
                     <GridViewColumn Header="Lang" Width="45" DisplayMemberBinding="{Binding Lang}"/>
                     <GridViewColumn Header="Status" Width="80" DisplayMemberBinding="{Binding Status}"/>
+                    <GridViewColumn Header="Away" Width="50">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="away" ToolTip="A package was exported: the game is frozen here until its results are imported">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding AwayPackageId}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
                     <GridViewColumn Header="Host" Width="120" DisplayMemberBinding="{Binding Host.Name}"/>
                     <GridViewColumn Header="Teams" Width="360">
                         <GridViewColumn.CellTemplate>

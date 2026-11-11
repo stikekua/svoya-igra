@@ -8,12 +8,60 @@ using SvoyaIgra.Dal.Offline;
 using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Game;
 using SvoyaIgra.Game.ViewModels;
+using SvoyaIgra.Shared.Offline;
 
 namespace SvoyaIgra.GameSmoke;
 
 public static partial class Program
 {
     private static readonly string OfflineRoot = Path.Combine(Path.GetTempPath(), $"svoyaigra-smoke-offline-{Guid.NewGuid():N}");
+    private static readonly string AwayFolder = Path.Combine(Path.GetTempPath(), $"svoyaigra-smoke-away-{Guid.NewGuid():N}");
+
+    /// <summary>
+    /// Home side of an away game: a second prepared session goes out as a package and is frozen; Cancel away unfreezes
+    /// it; a new export is a new package. Returns the session and the package of the last export (still away).
+    /// </summary>
+    private static async Task<(Guid SessionId, string Package)> AwayExport(QuestionsSetupViewModel setup)
+    {
+        Directory.CreateDirectory(AwayFolder);
+        var package = Path.Combine(AwayFolder, "away" + GamePackageFile.Extension);
+        string? askedName = null;
+        setup.SaveFileAsk = (name, extension) => { askedName = name; return extension == GamePackageFile.Extension ? package : null; };
+
+        await setup.NewSessionAsync($"Smoke away {DateTime.Now:HHmm}");
+        var id = setup.SelectedSession.Id;
+        setup.SetupStep = QuestionsSetupViewModel.BoardStep;
+        setup.Confirm = _ => true;
+        setup.FillRandomCommand.Execute(false);
+        await Step(3000);
+        setup.SetupStep = QuestionsSetupViewModel.CheckStep;
+        await setup.RefreshChecksAsync();
+        Check(setup.ExportPackageCommand.CanExecute(null), $"away: Export package is on for a checked board ({setup.SetupMessage})");
+
+        await setup.ExportPackageAsync();
+        Check(File.Exists(package) && askedName?.EndsWith(GamePackageFile.Extension) == true,
+            $"away: the package is saved where the host chose ({setup.SetupMessage})");
+        if (!File.Exists(package)) return (id, package);
+        var (manifest, game) = GamePackageFile.Open(package);
+        var board = await App.ServiceProvider.GetRequiredService<ISessionSetupService>().GetBoardAsync(id);
+        Check(manifest.SessionId == id && game.Cells.Count == board.Count, $"away: the package has the board ({game.Cells.Count} of {board.Count} cells)");
+        Check(manifest.Files.Count(f => f.Path.StartsWith("media/")) > 0 || game.Cells.All(c => c.MultimediaId == "00000000-0000-0000-0000-000000000000"),
+            "away: the package carries the media");
+        Check(setup.SelectedSession.AwayPackageId == manifest.PackageId && setup.Sessions.Single(s => s.Id == id).AwayPackageId == manifest.PackageId,
+            "away: the session and the list show it away with this package");
+        Check(!setup.LoadIntoGameCommand.CanExecute(null) && !setup.ExportPackageCommand.CanExecute(null) && setup.CancelAwayCommand.CanExecute(null),
+            "away: at home no Load into game and no new export, only Cancel away");
+        await setup.RenameTeamAsync(setup.Teams[0], "Renamed at home");
+        Check(setup.SetupMessage.Contains("away"), $"away: a change at home is refused with the reason (got '{setup.SetupMessage}')");
+
+        await setup.CancelAwayAsync();
+        Check(setup.SelectedSession.AwayPackageId == null && setup.LoadIntoGameCommand.CanExecute(null), $"away: Cancel away unfreezes ({setup.SetupMessage})");
+        await setup.ExportPackageAsync();
+        var (again, _) = GamePackageFile.Open(package);
+        Check(again.PackageId != manifest.PackageId && setup.SelectedSession.AwayPackageId == again.PackageId,
+            "away: an export after Cancel away is a new package");
+        return (id, package);
+    }
 
     private static int RunOffline(Options options)
     {

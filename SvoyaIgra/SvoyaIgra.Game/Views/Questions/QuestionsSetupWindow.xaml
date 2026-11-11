@@ -42,7 +42,15 @@
                 </Style>
             </ListBox.ItemContainerStyle>
             <ListBoxItem Content="1 Game"/>
-            <ListBoxItem Content="2 People"/>
+            <ListBoxItem Content="2 People">
+                <ListBoxItem.Style>
+                    <Style TargetType="ListBoxItem">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsOffline}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBoxItem.Style>
+            </ListBoxItem>
             <ListBoxItem Content="3 Board"/>
             <ListBoxItem Content="4 Final"/>
             <ListBoxItem Content="5 Check"/>

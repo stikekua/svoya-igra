@@ -1,4 +1,7 @@
-﻿using SvoyaIgra.Dal.Offline;
+﻿using Microsoft.Extensions.Options;
+using SvoyaIgra.Dal.Offline;
+using SvoyaIgra.Game.Services;
+using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.ViewModels.Helpers;
@@ -369,8 +372,9 @@ namespace SvoyaIgra.Game.ViewModels
         /// mode) has no database and registers only <paramref name="offlineGames"/>; at home it is the other way round.
         /// </summary>
         public QuestionsSetupViewModel(IMultimediaService multimediaService, ISessionSetupService sessionSetup,
+            GameResultsRecorder results, IOptions<MultimediaStoreOptions> mediaOptions,
             ITopicService topicService = null, IQuestionService questionService = null, IGameService gameService = null,
-            IAuthorService authorService = null, IAwayService away = null, OfflineGames offlineGames = null)
+            IAuthorService authorService = null, IAwayService away = null, OfflineGames offlineGames = null, AwayExporter exporter = null)
         {
             _away = away;
             _offlineGames = offlineGames;
@@ -391,6 +395,7 @@ namespace SvoyaIgra.Game.ViewModels
             ClearNewQuestionFieldsCommand = new RelayCommand(ClearNewQuestionFieldsMethod);
             RefreshQuestionCommand = new RelayCommand(RefreshQuestionMethod);
             InitSessionSteps(sessionSetup, authorService);
+            InitAway(exporter, results, mediaOptions.Value.RootPath);
         }
 
         #region Methods
@@ -447,7 +452,7 @@ namespace SvoyaIgra.Game.ViewModels
 
         private bool CreateGame_CanExecute(object obj)
         {
-            return true;
+            return !IsOffline;
             //TODO prevent multiple game creation
         }
 

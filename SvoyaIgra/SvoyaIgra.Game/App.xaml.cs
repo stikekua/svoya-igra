@@ -50,7 +50,11 @@ namespace SvoyaIgra.Game
             host = Host.CreateDefaultBuilder().ConfigureServices((hostContext, services) =>
             {
                 if (offline.Enabled) services.AddOfflineGame(offline);
-                else services.AddSvoyaIgraDb(_config);
+                else
+                {
+                    services.AddSvoyaIgraDb(_config);
+                    services.AddSingleton<Services.AwayExporter>();
+                }
 
                 services.ConfigureAppOptions(_config);
                 services.AddDiRegistration(_config);

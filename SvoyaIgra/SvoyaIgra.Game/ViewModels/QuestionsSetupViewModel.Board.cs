@@ -186,6 +186,9 @@ namespace SvoyaIgra.Game.ViewModels
         }
 
         /// <summary>The panel for a node: replace options, Cat topics, notes or the topic's levels.</summary>
+        /// <summary>No bank here: the away PC, or a session frozen at home while it is away.</summary>
+        private bool IsFrozen => IsOffline || SelectedSession?.AwayPackageId != null;
+
         public async Task SelectNodeAsync(object node) => await SafeAsync(async () =>
         {
             SelectedNode = node;
@@ -199,12 +202,15 @@ namespace SvoyaIgra.Game.ViewModels
             switch (node)
             {
                 case SetupCellNode c:
-                    QuestionOptions = await _setup.GetQuestionOptionsAsync(id, c.Cell.Key);
-                    if (!c.Cell.Key.IsFinal) CatTopicOptions = await _setup.GetCatTopicOptionsAsync(id);
+                    if (!IsFrozen)
+                    {
+                        QuestionOptions = await _setup.GetQuestionOptionsAsync(id, c.Cell.Key);
+                        if (!c.Cell.Key.IsFinal) CatTopicOptions = await _setup.GetCatTopicOptionsAsync(id);
+                    }
                     if (c.Cell.Question is { } q)
                         foreach (var n in await _setup.GetQuestionNotesAsync(q.Id)) SelectedQuestionNotes.Add(n);
                     break;
-                case SetupTopicNode t:
+                case SetupTopicNode t when !IsFrozen:
                     TopicOptions = await _setup.GetTopicOptionsAsync(id, t.Round, t.TopicOrder);
                     var levels = await _setup.GetTopicLevelCountsAsync(t.TopicId);
                     TopicLevels = "Questions in the bank: " + string.Join(" · ", levels.OrderBy(l => l.Key).Select(l =>

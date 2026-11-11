@@ -6,6 +6,19 @@
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0 0 0 8">
             <Button Content="Check again" Command="{Binding RefreshChecksCommand}" Padding="10 4"/>
+            <StackPanel Orientation="Horizontal" Margin="12 0 0 0">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsOffline}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <Button Content="Export package…" Command="{Binding ExportPackageCommand}" Padding="10 4"
+                        ToolTip="For an away game without the database: one .sgpack file with the board and the media. The game is frozen here until its results are imported."/>
+                <Button Content="Cancel away" Command="{Binding CancelAwayCommand}" Padding="10 4" Margin="6 0 0 0"
+                        ToolTip="The game can change here again; the package exported before can no longer be imported"/>
+            </StackPanel>
             <TextBlock Text="Errors keep the board out of the game; warnings are for a look. Double-click a line to go to its cell."
                        Foreground="#666" VerticalAlignment="Center" Margin="12 0 0 0" TextWrapping="Wrap"/>
         </StackPanel>
