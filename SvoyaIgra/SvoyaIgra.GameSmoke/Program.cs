@@ -5,6 +5,7 @@
 //
 //   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- [--connection "<cs>"] [--provider SqlServer]
 //                                                          [--lang ru|en] [--allow-azure] [--stuck-after 60]
+//   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --offline-startup     (Offline.cs: no database)
 //
 // Default connection: LocalDB database SvoyaIgra. Creates one game session per run in that database.
 // Media come from the store the Game is configured with; for S3 set MultimediaStore__Provider=S3 and
@@ -37,7 +38,7 @@ using SvoyaIgra.WebSocketProvider.Server;
 
 namespace SvoyaIgra.GameSmoke;
 
-public static class Program
+public static partial class Program
 {
     private const string DefaultConnection = @"Server=(localDb)\MSSQLLocalDB;Database=SvoyaIgra;Trusted_Connection=True;MultipleActiveResultSets=True";
 
@@ -57,24 +58,14 @@ public static class Program
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         var options = ParseArgs(args);
         if (options == null) return 3;
+        if (options.Mode != "") return RunOffline(options);
         Environment.SetEnvironmentVariable("Logging__LogLevel__Default", "Warning"); // no EF command log
 
         // Real environment variables win over .env (DotNetEnv NoClobber), so this pins the database.
         Environment.SetEnvironmentVariable("ConnectionStrings__SvoyaIgraDbContext", options.Connection);
         Environment.SetEnvironmentVariable("Database__Provider", options.Provider);
         Environment.SetEnvironmentVariable("GameResults__Path", ResultsFolder);
-
-        // The Game reads appsettings.json and its Resources folder relative to the working
-        // directory, which must be the Game's own output folder (bin/<config>/<tfm>).
-        var gameBin = AppContext.BaseDirectory.Replace(
-            $"{Path.DirectorySeparatorChar}SvoyaIgra.GameSmoke{Path.DirectorySeparatorChar}",
-            $"{Path.DirectorySeparatorChar}SvoyaIgra.Game{Path.DirectorySeparatorChar}");
-        if (!File.Exists(Path.Combine(gameBin, "appsettings.json")))
-        {
-            Console.Error.WriteLine($"Game output not found at {gameBin}; build SvoyaIgra.Game first.");
-            return 3;
-        }
-        Environment.CurrentDirectory = gameBin;
+        if (!UseGameBin()) return 3;
 
         var server = StartButtonServer();
         StartWatchdog();
@@ -95,7 +86,29 @@ public static class Program
         app.Run();
         server.Stop();
         if (Directory.Exists(ResultsFolder)) Directory.Delete(ResultsFolder, recursive: true);
+        return Report();
+    }
 
+    /// <summary>
+    /// The Game reads appsettings.json and its Resources folder relative to the working directory, which must be the
+    /// Game's own output folder (bin/&lt;config&gt;/&lt;tfm&gt;).
+    /// </summary>
+    private static bool UseGameBin()
+    {
+        var gameBin = AppContext.BaseDirectory.Replace(
+            $"{Path.DirectorySeparatorChar}SvoyaIgra.GameSmoke{Path.DirectorySeparatorChar}",
+            $"{Path.DirectorySeparatorChar}SvoyaIgra.Game{Path.DirectorySeparatorChar}");
+        if (!File.Exists(Path.Combine(gameBin, "appsettings.json")))
+        {
+            Console.Error.WriteLine($"Game output not found at {gameBin}; build SvoyaIgra.Game first.");
+            return false;
+        }
+        Environment.CurrentDirectory = gameBin;
+        return true;
+    }
+
+    private static int Report()
+    {
         foreach (var w in Warnings) Console.WriteLine($"data warning: {w}");
         Console.WriteLine(Failures.Count == 0 ? "SMOKE PASSED" : $"SMOKE FAILED ({Failures.Count}):");
         lock (Failures) Failures.ForEach(f => Console.WriteLine($"  - {f}"));
@@ -1400,12 +1413,14 @@ public static class Program
 
     private static void Log(string s) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {s}");
 
-    private sealed record Options(string Connection, string Provider, string Lang);
+    /// <summary>Mode: "" the whole game on a database, "offline-startup" (Offline.cs).</summary>
+    private sealed record Options(string Connection, string Provider, string Lang, string Mode = "");
 
     private static Options? ParseArgs(string[] args)
     {
         string connection = DefaultConnection, provider = "SqlServer", lang = "ru";
         var allowAzure = false;
+        var mode = "";
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -1414,9 +1429,10 @@ public static class Program
                 case "--provider" when i + 1 < args.Length: provider = args[++i]; break;
                 case "--lang" when i + 1 < args.Length: lang = args[++i]; break;
                 case "--allow-azure": allowAzure = true; break;
+                case "--offline-startup": mode = "offline-startup"; break;
                 case "--stuck-after" when i + 1 < args.Length: _stuckAfter = TimeSpan.FromSeconds(int.Parse(args[++i])); break;
                 default:
-                    Console.Error.WriteLine($"Unknown argument {args[i]}. Use --connection, --provider, --lang, --allow-azure, --stuck-after <seconds>.");
+                    Console.Error.WriteLine($"Unknown argument {args[i]}. Use --connection, --provider, --lang, --allow-azure, --stuck-after <seconds>, --offline-startup.");
                     return null;
             }
         }
@@ -1425,6 +1441,6 @@ public static class Program
             Console.Error.WriteLine("Refusing to run against Azure SQL (the run creates a game session). Pass --allow-azure to override.");
             return null;
         }
-        return new Options(connection, provider, lang);
+        return new Options(connection, provider, lang, mode);
     }
 }

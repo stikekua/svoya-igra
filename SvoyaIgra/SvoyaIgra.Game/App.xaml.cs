@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using SvoyaIgra.Dal;
+using SvoyaIgra.Dal.Offline;
 using SvoyaIgra.Game.ViewModels;
 using SvoyaIgra.Game.Views;
 using SvoyaIgra.Game.Views.Questions;
@@ -38,9 +39,18 @@ namespace SvoyaIgra.Game
                 .AddEnvironmentVariables();
             _config = builder.Build();
 
+            // Offline (an away game, Offline:Enabled): no database at all, and the media are the package's local files.
+            var offline = _config.GetSection(OfflineOptions.Section).Get<OfflineOptions>() ?? new OfflineOptions();
+            if (offline.Enabled)
+                _config = new ConfigurationBuilder()
+                    .AddConfiguration(_config)
+                    .AddInMemoryCollection(new Dictionary<string, string> { ["MultimediaStore:Provider"] = "Local" })
+                    .Build();
+
             host = Host.CreateDefaultBuilder().ConfigureServices((hostContext, services) =>
             {
-                services.AddSvoyaIgraDb(_config);
+                if (offline.Enabled) services.AddOfflineGame(offline);
+                else services.AddSvoyaIgraDb(_config);
 
                 services.ConfigureAppOptions(_config);
                 services.AddDiRegistration(_config);

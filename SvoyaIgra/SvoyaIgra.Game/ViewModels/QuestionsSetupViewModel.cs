@@ -1,4 +1,5 @@
-﻿using SvoyaIgra.Dal.Services;
+﻿using SvoyaIgra.Dal.Offline;
+using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using System;
@@ -20,6 +21,11 @@ namespace SvoyaIgra.Game.ViewModels
         private readonly IQuestionService _questionService;
         private readonly IGameService _gameService;
         private readonly IMultimediaService _multimediaService;
+        private readonly IAwayService _away;
+        private readonly OfflineGames _offlineGames;
+
+        /// <summary>An away game (offline mode): the games come from packages, preparing and the bank are not here.</summary>
+        public bool IsOffline => _offlineGames != null;
 
         public ViewModelLocator ViewModelLocator { get; set; }
 
@@ -358,9 +364,16 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
-        public QuestionsSetupViewModel(ITopicService topicService, IQuestionService questionService, IGameService gameService, IMultimediaService multimediaService,
-            ISessionSetupService sessionSetup, IAuthorService authorService)
+        /// <summary>
+        /// The bank services, <paramref name="away"/> and <paramref name="offlineGames"/> are optional: an away PC (offline
+        /// mode) has no database and registers only <paramref name="offlineGames"/>; at home it is the other way round.
+        /// </summary>
+        public QuestionsSetupViewModel(IMultimediaService multimediaService, ISessionSetupService sessionSetup,
+            ITopicService topicService = null, IQuestionService questionService = null, IGameService gameService = null,
+            IAuthorService authorService = null, IAwayService away = null, OfflineGames offlineGames = null)
         {
+            _away = away;
+            _offlineGames = offlineGames;
             ViewModelLocator = new ViewModelLocator();
 
             _topicService = topicService;
