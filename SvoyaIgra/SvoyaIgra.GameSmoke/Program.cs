@@ -298,8 +298,8 @@ public static partial class Program
                 vm.NextPhaseCommand.Execute(null);
                 await Step(1500);
                 Check(vm.GamePhase == (int)GamePhaseEnum.Results && !Views().Contains("TextQuestion"), "no empty final on the play screen");
-                // The strikes need at least two topics: made up in memory if the database has fewer.
-                if (topics.Count < 2)
+                // The strike order needs at least three topics: made up in memory if the database has fewer.
+                if (topics.Count < 3)
                     topics = Enumerable.Range(0, 3).Select(i => new Question($"Smoke final {i + 1}", $"Final text {i + 1}", $"Final answer {i + 1}", 0) { Round = 4, TopicOrder = i, Level = 6 }).ToList();
                 vm.SetFinalTopics(topics);
                 vm.BackPhaseCommand.Execute(null); // with final topics back: the strike screen, Back once more
@@ -845,6 +845,7 @@ public static partial class Program
         var lowest = vm.Players.Select((p, i) => (p, i)).OrderBy(x => x.p.Score).ThenBy(x => x.i).First().p;
         Check(vm.StrikeTurn == lowest && vm.StrikeHint.Contains(lowest.Name), $"the lowest score strikes first (got {vm.StrikeTurn?.Name}, '{vm.StrikeHint}')");
 
+        var order = vm.Players.Select((p, i) => (p, i)).OrderBy(x => x.p.Score).ThenBy(x => x.i).Select(x => x.p).ToList();
         var first = vm.FinalTopics[0];
         vm.StrikeTopicCommand.Execute(first);
         await Step(300);
@@ -853,6 +854,17 @@ public static partial class Program
         vm.UndoStrikeCommand.Execute(null);
         await Step(300);
         Check(!first.IsStruck && vm.StrikeTurn == lowest, "Undo brings the topic back and the turn too");
+        if (count >= 3)
+        {
+            vm.StrikeTopicCommand.Execute(first);
+            var lowestIndex = vm.Players.IndexOf(lowest);
+            Correct(vm, lowestIndex, 5000); // the first striker now leads: the order of the strikes stays
+            await Step(300);
+            Check(vm.StrikeTurn == order[1] && vm.StrikeHint.Contains(order[1].Name),
+                $"a correction during the strikes keeps the order and the hint follows (got {vm.StrikeTurn?.Name}, '{vm.StrikeHint}')");
+            Correct(vm, lowestIndex, -5000);
+            vm.UndoStrikeCommand.Execute(null);
+        }
         while (vm.FinalTopicsLeft > 1)
         {
             vm.StrikeTopicCommand.Execute(vm.FinalTopics.First(t => !t.IsStruck));

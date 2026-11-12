@@ -54,7 +54,7 @@ public class SetupTopicNode : ViewModelBase
             cells.Any(c => c.AuthorPlays) ? "⛔" : "",
             cells.Any(c => c.PlayedBefore.Count > 0) ? "🕘" : "",
             cells.Any(c => c.TextOverride != null || c.AnswerOverride != null) ? "✎" : "",
-            cells.Any(c => c.IsChosen) ? "✓" : "");
+            cells.Any(c => c.Key.IsFinal && c.PlayedAt != null) ? "✔" : "");
     }
 }
 
@@ -79,7 +79,7 @@ public class SetupCellNode : ViewModelBase
                 QuestionType.Picture => "🖼", QuestionType.PictureSeries => "🖼🖼", QuestionType.Musical => "🎵", QuestionType.Video => "🎬", _ => "",
             },
             cell.Question == null ? "⚠" : "", cell.AuthorPlays ? "⛔" : "", cell.PlayedBefore.Count > 0 ? "🕘" : "",
-            cell.TextOverride != null || cell.AnswerOverride != null ? "✎" : "", cell.PlayedAt != null ? "✔" : "", cell.IsChosen ? "✓" : "");
+            cell.TextOverride != null || cell.AnswerOverride != null ? "✎" : "", cell.PlayedAt != null ? "✔" : "");
         var text = cell.TextOverride ?? cell.Question?.Text ?? "(empty)";
         Preview = text.Length > 70 ? text[..70] + "…" : text;
     }

@@ -18,13 +18,17 @@ public static class ButtonMessageDecoder
     }
 
     /// <summary>
-    /// Players in the order they pressed, and the 1-based position of the one selected now. A button above the
-    /// game's players (a spare button in a 2- or 3-player game) is left out.
+    /// Players in the order they pressed, and the 1-based position in that list of the one selected now (0: nobody).
+    /// A button above the game's players (a spare button in a 2- or 3-player game) is left out; when the server has
+    /// selected it, nobody is selected.
     /// </summary>
     public static (IReadOnlyList<PlayerIndexEnum> Players, int Selected) GetQueue(string message, int playerCount)
     {
         var (queue, selected) = Parse(message);
-        return (queue.Select(b => ToPlayer(b, playerCount)).Where(p => p != PlayerIndexEnum.Nobody).ToList(), selected);
+        var all = queue.Select(b => ToPlayer(b, playerCount)).ToList();
+        var current = selected >= 1 && selected <= all.Count ? all[selected - 1] : PlayerIndexEnum.Nobody;
+        var players = all.Where(p => p != PlayerIndexEnum.Nobody).ToList();
+        return (players, current == PlayerIndexEnum.Nobody ? 0 : players.IndexOf(current) + 1);
     }
 
     private static (ButtonEnum[] Queue, int Selected) Parse(string message)

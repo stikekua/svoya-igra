@@ -201,6 +201,8 @@ public static partial class Program
         var id = manifest.SessionId;
         Check(setup.SelectedSession?.Id == id && setup.Sessions.Any(s => s.Id == id), $"offline: the opened package is listed ({setup.SetupMessage})");
         Check(setup.LoadIntoGameCommand.CanExecute(null), "offline: Load into game is on");
+        vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
+        vm.SelectPlayerCommand.Execute(3); // Yellow selected in the 4-player game before
         await setup.LoadIntoGameAsync();
         await Step(1500);
         Check(vm.SessionId == id, $"offline: the package is the game ({setup.SetupMessage})");
@@ -213,6 +215,7 @@ public static partial class Program
             "offline: the team names are the player names");
         Check(game.Teams.Count == 3 && vm.Players.Count == 3 && vm.QueueSlots.Count == 3,
             $"offline: a 3-player game has 3 players and 3 queue lamps (got {vm.Players.Count})");
+        Check(vm.SelectedPlayerIndex == -1 && vm.SelectedPlayer.Name == "None", $"offline: fewer players drop the selection (got {vm.SelectedPlayerIndex})");
 
         // The spare Yellow button of a 3-player game queues nobody.
         vm.PlayerSelectionMode = PlayerSelectionModeEnum.Auto;
@@ -223,6 +226,13 @@ public static partial class Program
         await Step(300);
         Check(vm.AnswerQueue.Select(e => e.Name).SequenceEqual([vm.Players[0].Name]) && vm.Players[0].isInQueue,
             $"offline: Red after the spare button is queued (got {string.Join(", ", vm.AnswerQueue.Select(e => e.Name))})");
+        Check(vm.AnswerQueue.All(e => !e.IsCurrent) && vm.SelectedPlayerIndex == -1, "offline: the spare button selected by the server lights no lamp");
+        vm.ButtonsMessageText = "2;8;1;0;0";
+        await Step(300);
+        Check(vm.AnswerQueue.Single().IsCurrent && vm.SelectedPlayerIndex == 0, "offline: Red selected by the server after the spare button is lit");
+        vm.ButtonsMessageText = "2;1;8;2;0";
+        await Step(300);
+        Check(vm.AnswerQueue.All(e => !e.IsCurrent) && vm.SelectedPlayerIndex == -1, "offline: the spare button selected after Red lights no lamp, not Green's");
         vm.ButtonsMessageText = ButtonMessageDecoder.EmptyMessage;
         vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
         var mediaRoot = Environment.GetEnvironmentVariable("MultimediaStore__RootPath")!;

@@ -1775,6 +1775,8 @@ namespace SvoyaIgra.Game.ViewModels
             var names = DefaultPlayers.GetNames();
             count = Math.Clamp(count, 1, colors.Length);
             if (Players.Count == count) return;
+            SelectedPlayerIndex = -1;
+            CorrectionPlayerIndex = -1;
             Players.Clear();
             for (var i = 0; i < count; i++) Players.Add(new Player($"Player {names[i]}", colors[i]));
             AnswerQueue = [];
@@ -2203,6 +2205,7 @@ namespace SvoyaIgra.Game.ViewModels
         private void RecordScoreChange(int player, int delta, ResultsQuestion question, string logSuffix)
         {
             if (delta == 0) return;
+            NotifyFinal(); // the strike order follows the scores until the first strike
             _results.RecordScore(_resultsRound, player, delta, Players[player].Score, question, Players);
             Log($"{(delta > 0 ? "+" : "−")}{Math.Abs(delta)} ({Players[player].Score}){logSuffix}", player);
         }

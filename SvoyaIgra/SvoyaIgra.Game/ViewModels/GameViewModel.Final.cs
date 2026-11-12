@@ -55,6 +55,9 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>The final question was opened (or played before a crash): the strikes cannot change any more.</summary>
         private bool _finalOpened;
 
+        /// <summary>The order of the strikes, fixed at the first one: a correction meanwhile does not change whose turn it is.</summary>
+        private List<Player> _strikeOrder;
+
         public bool HasFinalTopics => FinalTopics.Count > 0;
         public bool IsFinalStrikePhase => GamePhase == (int)GamePhaseEnum.FinalRound;
         public int FinalTopicsLeft => FinalTopics.Count(t => !t.IsStruck);
@@ -67,10 +70,13 @@ namespace SvoyaIgra.Game.ViewModels
             get
             {
                 if (!CanStrike || Players.Count == 0) return null;
-                var order = Players.Select((p, i) => (p, i)).OrderBy(x => x.p.Score).ThenBy(x => x.i).Select(x => x.p).ToList();
+                var order = _strikeOrder ?? StrikeOrder();
                 return order[_strikes.Count % order.Count];
             }
         }
+
+        private List<Player> StrikeOrder() =>
+            Players.Select((p, i) => (p, i)).OrderBy(x => x.p.Score).ThenBy(x => x.i).Select(x => x.p).ToList();
 
         public string StrikeHint =>
             !HasFinalTopics ? "The final has no topics."
@@ -93,6 +99,7 @@ namespace SvoyaIgra.Game.ViewModels
         public void ResetFinal()
         {
             _strikes.Clear();
+            _strikeOrder = null;
             _finalOpened = false;
             FinalTopics.Clear();
             NotifyFinal();
@@ -123,6 +130,7 @@ namespace SvoyaIgra.Game.ViewModels
         public void StrikeTopic(int topicOrder)
         {
             if (!CanStrike || FinalTopics.FirstOrDefault(t => t.TopicOrder == topicOrder && !t.IsStruck) is not { } topic) return;
+            if (_strikes.Count == 0) _strikeOrder = StrikeOrder();
             var by = StrikeTurn;
             topic.IsStruck = true;
             topic.StruckBy = by?.Name;
@@ -137,6 +145,7 @@ namespace SvoyaIgra.Game.ViewModels
             if (_finalOpened || _strikes.Count == 0) return;
             var order = _strikes[^1];
             _strikes.RemoveAt(_strikes.Count - 1);
+            if (_strikes.Count == 0) _strikeOrder = null;
             if (FinalTopics.FirstOrDefault(t => t.TopicOrder == order) is { } topic)
             {
                 topic.IsStruck = false;
