@@ -1,4 +1,4 @@
-// Offline modes of the smoke: the Game as it runs on an away PC, with no database at all.
+﻿// Offline modes of the smoke: the Game as it runs on an away PC, with no database at all.
 //
 //   --offline-startup                 the Game starts in offline mode; any database access fails the run
 //   --offline-game <p> --results-out <r>  plays the package <p> away and saves its results to <r>; the online run
@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Offline;
 using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Game.Helpers;
 using SvoyaIgra.Shared.GameResults;
 using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Game;
@@ -36,6 +37,12 @@ public static partial class Program
 
         await setup.NewSessionAsync($"Smoke away {DateTime.Now:HHmm}");
         var id = setup.SelectedSession.Id;
+        // The away game has 3 players: Red, Green, Blue; the final gets one topic more (as far as the bank has them).
+        setup.SetupStep = QuestionsSetupViewModel.PeopleStep;
+        Check(setup.CanChangeTeamCount && setup.TeamCounts.SequenceEqual([2, 3, 4]), "away: the player count can be chosen, 2 to 4");
+        await setup.SetTeamCountAsync(3);
+        Check(setup.TeamCount == 3 && setup.Teams.Select(t => t.Name).SequenceEqual(["Red", "Green", "Blue"]),
+            $"away: 3 players are the teams Red, Green, Blue ({setup.SetupMessage})");
         setup.SetupStep = QuestionsSetupViewModel.BoardStep;
         setup.Confirm = _ => true;
         setup.FillRandomCommand.Execute(false);
@@ -160,6 +167,9 @@ public static partial class Program
         var notes = await dal.GetNotesAsync(sessionId);
         Check(session.Status == SessionStatus.Played, $"import: the session is played (got {session.Status})");
         Check(board.Count(c => c.PlayedAt != null) >= 1, "import: the played cells are marked");
+        if (board.Any(c => c.Key.IsFinal))
+            Check(board.Count(c => c.Key.IsFinal && c.PlayedAt != null) == 1, "import: the final opened away is marked played");
+        Check(session.Teams.Count == 3, $"import: the session still has 3 teams (got {session.Teams.Count})");
         Check(notes.Any(n => n.Text == "Smoke away note" && n.Kind == NoteKind.Host) && notes.Any(n => n.Kind == NoteKind.Auto && n.Text.EndsWith("text patched")),
             $"import: the host note and the patch note are there ({string.Join(" | ", notes.Select(n => n.Text))})");
         Check(board.Any(c => c.TextOverride == "Smoke away patch"), "import: the text patch is on its cell");
@@ -201,6 +211,20 @@ public static partial class Program
             $"offline: the board is the package's (got {first.TopicName} {first.Price})");
         Check(vm.Players.Select(p => p.Name).Take(game.Teams.Count).SequenceEqual(game.Teams.OrderBy(t => t.Index).Select(t => t.Name)),
             "offline: the team names are the player names");
+        Check(game.Teams.Count == 3 && vm.Players.Count == 3 && vm.QueueSlots.Count == 3,
+            $"offline: a 3-player game has 3 players and 3 queue lamps (got {vm.Players.Count})");
+
+        // The spare Yellow button of a 3-player game queues nobody.
+        vm.PlayerSelectionMode = PlayerSelectionModeEnum.Auto;
+        vm.ButtonsMessageText = "1;8;0;0;0";
+        await Step(300);
+        Check(vm.AnswerQueue.Count == 0 && vm.Players.All(p => !p.isInQueue && !p.isSelected), "offline: a press of the spare Yellow button queues nobody");
+        vm.ButtonsMessageText = "1;8;1;0;0";
+        await Step(300);
+        Check(vm.AnswerQueue.Select(e => e.Name).SequenceEqual([vm.Players[0].Name]) && vm.Players[0].isInQueue,
+            $"offline: Red after the spare button is queued (got {string.Join(", ", vm.AnswerQueue.Select(e => e.Name))})");
+        vm.ButtonsMessageText = ButtonMessageDecoder.EmptyMessage;
+        vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
         var mediaRoot = Environment.GetEnvironmentVariable("MultimediaStore__RootPath")!;
         var withMedia = game.Cells.FirstOrDefault(c => c.MultimediaId != "00000000-0000-0000-0000-000000000000");
         if (withMedia != null)
@@ -233,6 +257,25 @@ public static partial class Program
         await Step(1000);
         Check(vm.AllRoundsQuestions[1][0].Questions[0].QuestionText == "Smoke away patch", $"offline: a text patch reaches the game ({setup.SetupMessage})");
 
+        // The final of 3 players: strike to one topic and open it (its cell goes to the journal as played).
+        int? finalOrder = null;
+        if (vm.HasFinalTopics)
+        {
+            vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRound);
+            await Step(1500);
+            Check(vm.IsFinalStrikePhase && vm.FinalTopics.Count == game.Cells.Count(c => c.Round == 4),
+                $"offline: the strike screen has the package's final topics ({vm.FinalTopics.Count})");
+            while (vm.FinalTopicsLeft > 1)
+            {
+                vm.StrikeTopicCommand.Execute(vm.FinalTopics.First(t => !t.IsStruck));
+                await Step(200);
+            }
+            finalOrder = vm.FinalTopics.Single(t => !t.IsStruck).TopicOrder;
+            vm.OpenFinalQuestionCommand.Execute(null);
+            await Step(1500);
+            Check(vm.IsFinalQuestionOpen && vm.FinalBets.Count == 3, $"offline: the final opens with a bets row per player (got {vm.FinalBets.Count})");
+        }
+
         // "Crash": a fresh service reads the journal, then Continue loads the game again.
         var fresh = new OfflineSessionSetupService(services.GetRequiredService<OfflineGames>());
         var journalBoard = await fresh.GetBoardAsync(id);
@@ -243,6 +286,12 @@ public static partial class Program
         await Step(1500);
         Check(!vm.AllRoundsQuestions[0][1].Questions[0].NotYetAsked && vm.Players.Select(p => p.Score).SequenceEqual(scores),
             $"offline: Continue brings back the played cell and the scores ({setup.SetupMessage})");
+        if (finalOrder != null)
+        {
+            Check(journalBoard.Single(c => c.Key.IsFinal && c.Key.TopicOrder == finalOrder).PlayedAt != null, "offline: the opened final is played in the journal");
+            Check(vm.FinalQuestion?.TopicOrder == finalOrder && !vm.CanStrike && vm.CanOpenFinal,
+                $"offline: Continue keeps the final that was opened (got topic {vm.FinalQuestion?.TopicOrder})");
+        }
 
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.Results);
         await Step(1500);
@@ -255,6 +304,7 @@ public static partial class Program
         Check(results.Journal.StartedAt != null && results.Journal.FinishedAt != null && results.Journal.Notes.Count >= 2 && results.Journal.Patches.Count == 1,
             "offline: the results package has the journal");
         Check(results.Results?.Events.Count > 0 && results.Log?.Contains("Smoke away note") == true, "offline: the results package has the scores and the log");
+        Check(results.Results?.Players.Count == 3, $"offline: the results file has the 3 players (got {results.Results?.Players.Count})");
     }
 
     private static Task OfflineStartup()

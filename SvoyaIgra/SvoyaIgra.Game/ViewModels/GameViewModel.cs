@@ -106,7 +106,7 @@ namespace SvoyaIgra.Game.ViewModels
                     }
                     else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto)
                     {
-                        SelectPlayerMethod((int)ButtonMessageDecoder.GetSelectedPlayerIndex(ButtonsMessageText));
+                        SelectPlayerMethod((int)ButtonMessageDecoder.GetSelectedPlayerIndex(ButtonsMessageText, Players.Count));
                         PlayerInQueueDetector(ButtonsMessageText);
                         UpdateAnswerQueue();
                     }
@@ -423,6 +423,18 @@ namespace SvoyaIgra.Game.ViewModels
 
         private static bool CanApplyFinalBet(object obj) => obj is FinalBetRow { IsPlaying: true, IsLocked: false, IsBetValid: true };
 
+        /// <summary>The final question on the play screen: bets, manual selection, no auto close.</summary>
+        private void EnterFinalQuestion()
+        {
+            CurrentQuestion = FinalQuestion;
+            IsTextAnswerShown = false;
+            BuildFinalBets();
+            AutoCloseuestionOnPositiveAnswer = false;
+            AutoNextPLayerOnNegativeAnswer = false;
+            PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
+            GamePhase = (int)GamePhaseEnum.Question;
+        }
+
         /// <summary>Rows locked from the results file (a final Score with the question), so a reload keeps them locked.</summary>
         private void BuildFinalBets()
         {
@@ -482,9 +494,9 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>A lamp of the queue: a player in press order, or an empty place.</summary>
         public sealed record QueueSlot(string Label, string ColorCode, bool IsCurrent, bool IsEmpty);
 
-        /// <summary>The four lamps: the queue in press order, then empty places.</summary>
+        /// <summary>A lamp per player: the queue in press order, then empty places.</summary>
         public IReadOnlyList<QueueSlot> QueueSlots =>
-            Enumerable.Range(0, 4).Select(i => i < AnswerQueue.Count
+            Enumerable.Range(0, Players.Count).Select(i => i < AnswerQueue.Count
                     ? new QueueSlot($"{AnswerQueue[i].Position}. {AnswerQueue[i].Name}", AnswerQueue[i].ColorCode, AnswerQueue[i].IsCurrent, false)
                     : new QueueSlot("—", "#D4D4D8", false, true))
                 .ToList();
@@ -651,7 +663,9 @@ namespace SvoyaIgra.Game.ViewModels
 
         public GamePhaseEnum? NextPhase => StepPhase(+1);
         public GamePhaseEnum? BackPhase => StepPhase(-1);
-        public string NextPhaseLabel => NextPhase is { } p ? $"Next: {PhaseName(p)} ▶" : "Next ▶";
+        public string NextPhaseLabel =>
+            IsFinalStrikePhase && NextPhase == GamePhaseEnum.Question ? "Next: Final question ▶"
+            : NextPhase is { } p ? $"Next: {PhaseName(p)} ▶" : "Next ▶";
         public string BackPhaseLabel => BackPhase is { } p ? $"◀ Back: {PhaseName(p)}" : "◀ Back";
 
         public RelayCommand NextPhaseCommand { get; set; }
@@ -659,14 +673,16 @@ namespace SvoyaIgra.Game.ViewModels
 
         private GamePhaseEnum? StepPhase(int direction)
         {
-            if (IsFinalQuestionOpen) return direction > 0 ? GamePhaseEnum.Results : GamePhaseEnum.FinalRoundIntro;
+            if (IsFinalQuestionOpen) return direction > 0 ? GamePhaseEnum.Results : GamePhaseEnum.FinalRound;
             if (IsQuestion) return null; // close the round question first
+            // Strikes first: Next opens the final question once one topic is left.
+            if (IsFinalStrikePhase) return direction > 0 ? (CanOpenFinal ? GamePhaseEnum.Question : null) : GamePhaseEnum.FinalRoundIntro;
             var order = (IList<GamePhaseEnum>)PhaseOrder;
             var i = order.IndexOf((GamePhaseEnum)GamePhase);
             if (i < 0) return null;
             for (i += direction; i >= 0 && i < order.Count; i += direction)
             {
-                if (order[i] == GamePhaseEnum.FinalRound && !HasFinalQuestion) continue; // no empty final on the play screen
+                if (order[i] == GamePhaseEnum.FinalRound && !HasFinalTopics) continue; // no empty final on the play screen
                 return order[i];
             }
             return null;
@@ -675,6 +691,7 @@ namespace SvoyaIgra.Game.ViewModels
         private void NotifyPhaseNavigation()
         {
             OnPropertyChanged(nameof(IsFinalQuestionOpen));
+            OnPropertyChanged(nameof(IsFinalStrikePhase));
             OnPropertyChanged(nameof(CheckedPhase));
             OnPropertyChanged(nameof(NextPhase));
             OnPropertyChanged(nameof(BackPhase));
@@ -685,6 +702,11 @@ namespace SvoyaIgra.Game.ViewModels
         private void NextPhaseMethod(object obj)
         {
             if (NextPhase is not { } next) return;
+            if (IsFinalStrikePhase)
+            {
+                OpenFinalQuestion();
+                return;
+            }
             // The final has no Close question: Next records its close, once per game file.
             if (IsFinalQuestionOpen && _results.Current?.Events.Any(e =>
                     e.Kind == ResultsEventKind.QuestionClosed && e.Round == GameResultsFile.FinalRound) != true)
@@ -1240,6 +1262,7 @@ namespace SvoyaIgra.Game.ViewModels
 
             ChangeGamePhaseCommand = new RelayCommand(ChangeGamePhaseMethod);
             NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
+            InitFinalCommands();
             FinalBetCorrectCommand = new RelayCommand(r => ApplyFinalBet(r, +1), CanApplyFinalBet);
             FinalBetWrongCommand = new RelayCommand(r => ApplyFinalBet(r, -1), CanApplyFinalBet);
             ShowScoreCorrectionCommand = new RelayCommand(ShowScoreCorrectionMethod, _ => CanShowScoreCorrection);
@@ -1492,19 +1515,13 @@ namespace SvoyaIgra.Game.ViewModels
                         break;
 
                     case (int)GamePhaseEnum.FinalRound:
-                        // Also reached by its radio (e.g. after a reload): no empty final, and always the final question.
-                        if (!HasFinalQuestion)
+                        // The strike screen (also by its radio, e.g. after a reload); no empty final on the play screen.
+                        if (!HasFinalTopics)
                         {
                             GamePhase = (int)GamePhaseEnum.Results;
                             break;
                         }
-                        CurrentQuestion = FinalQuestion;
-                        IsTextAnswerShown = false;
-                        BuildFinalBets();
-                        AutoCloseuestionOnPositiveAnswer = false;
-                        AutoNextPLayerOnNegativeAnswer = false;
-                        PlayerSelectionMode = PlayerSelectionModeEnum.Manual;                   
-                        GamePhase = (int)GamePhaseEnum.Question;
+                        NotifyFinal();
                         break;
 
                     case (int)GamePhaseEnum.Question:
@@ -1746,22 +1763,23 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region Players
 
-        private void GetPlayers()
-        {
-            try
-            {
-                var colors = DefaultPlayers.GetColors();
-                var names = DefaultPlayers.GetNames();
+        private void GetPlayers() => SetPlayerCount(DefaultPlayers.GetNames().Length);
 
-                for (var i = 0; i < 4; i++)
-                {
-                    Players.Add(new Player($"Player {names[i]}", colors[i]));
-                }
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in GetPlayers, message:{e.Message}");
-            }
+        /// <summary>
+        /// The game plays with this many players (2..4; a loaded session has one per team): player i plays button i
+        /// (Red, Green, Blue, Yellow). A different count starts over with the default names and zero scores.
+        /// </summary>
+        public void SetPlayerCount(int count)
+        {
+            var colors = DefaultPlayers.GetColors();
+            var names = DefaultPlayers.GetNames();
+            count = Math.Clamp(count, 1, colors.Length);
+            if (Players.Count == count) return;
+            Players.Clear();
+            for (var i = 0; i < count; i++) Players.Add(new Player($"Player {names[i]}", colors[i]));
+            AnswerQueue = [];
+            OnPropertyChanged(nameof(Players));
+            OnPropertyChanged(nameof(QueueSlots));
         }
 
         private void ChangePlayerScoreMethod(object obj)
@@ -1841,63 +1859,14 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
+        /// <summary>Marks who is in the queue; a spare button above the game's players marks nobody.</summary>
         void PlayerInQueueDetector(string message)
         {
             try
             {
-                if (Players != null)
-                {
-
-                    char[] separator = ";".ToCharArray();
-                    string[] buttonsIndexes = message.Split(separator);
-                    int qIndex = Convert.ToInt32(buttonsIndexes[0]);
-
-                    List<int> queue = new List<int>()
-                    {
-                        Convert.ToInt32(buttonsIndexes[1]),
-                        Convert.ToInt32(buttonsIndexes[2]),
-                        Convert.ToInt32(buttonsIndexes[3]),
-                        Convert.ToInt32(buttonsIndexes[4])
-                    };
-
-
-                    if (Players != null)
-                    {
-                        for (int i = 0; i < Players.Count; i++)
-                        {
-                            Players[i].isInQueue = false;
-                        }
-                        OnPropertyChanged(nameof(Players));
-                    }
-
-                    for (int i = 0; i < queue.Count; i++)
-                    {
-
-                        if (queue[i] != 0)
-                        {
-                            switch (queue[i])
-                            {
-                                case (int)ButtonEnum.Red://1
-                                    Players[(int)PlayerIndexEnum.Red].isInQueue = true;
-                                    break;
-                                case (int)ButtonEnum.Green://2
-                                    Players[(int)PlayerIndexEnum.Green].isInQueue = true;
-                                    break;
-                                case (int)ButtonEnum.Blue://4
-                                    Players[(int)PlayerIndexEnum.Blue].isInQueue = true;
-                                    break;
-                                case (int)ButtonEnum.Yellow://8
-                                    Players[(int)PlayerIndexEnum.Yellow].isInQueue = true;
-                                    break;
-
-                                default:
-                                    break;
-                            }
-                        }
-                    }
-
-                    OnPropertyChanged(nameof(Players));
-                }
+                foreach (var player in Players) player.isInQueue = false;
+                foreach (var p in ButtonMessageDecoder.GetQueue(message, Players.Count).Players) Players[(int)p].isInQueue = true;
+                OnPropertyChanged(nameof(Players));
             }
             catch (Exception e)
             {
@@ -2288,7 +2257,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                var (pressed, selected) = ButtonMessageDecoder.GetQueue(ButtonsMessageText);
+                var (pressed, selected) = ButtonMessageDecoder.GetQueue(ButtonsMessageText, Players.Count);
                 AnswerQueue = pressed
                     .Select((p, i) => new AnswerQueueEntry(i + 1, Players[(int)p].Name, Players[(int)p].ColorCode, i + 1 == selected))
                     .ToList();

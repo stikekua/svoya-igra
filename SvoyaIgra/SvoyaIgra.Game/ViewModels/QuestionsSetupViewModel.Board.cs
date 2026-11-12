@@ -334,9 +334,9 @@ namespace SvoyaIgra.Game.ViewModels
             var board = await _setup.GetBoardAsync(SelectedSession.Id);
             if (!game.IsFinalQuestionOpen)
             {
-                var finalCells = board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).ToList();
-                FinalQuestions = finalCells.Select(QuestionOf).ToList();
-                if (FinalQuestions.Count > 0) FinalQuestionSetup = FinalQuestions[Math.Max(0, finalCells.FindIndex(c => c.IsChosen))];
+                // Strikes of topic rows still there are kept; a replaced topic comes back unstruck only if it was never struck.
+                FinalQuestions = FinalQuestionsOf(board, game.ResultsPlayedCells());
+                game.SetFinalTopics(FinalQuestions);
             }
             var notes = await _setup.GetNotesAsync(SelectedSession.Id);
             var fresh = notes.Where(n => n.Kind == NoteKind.Auto && n.Seq > _lastNoteSeen).Select(n => n.Text).ToList();

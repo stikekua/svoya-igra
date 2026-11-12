@@ -64,49 +64,26 @@
                     </Style>
                 </StackPanel.Resources>
 
-                <Border Style="{StaticResource WholePlayerBorder}" 
-                        Background="{Binding Players[0].ColorCode}"
-                        Visibility="{Binding Players[0].isActive, Converter={StaticResource visibilityCollapsedConverter}}">
-                    <StackPanel>
-                        <Border Style="{StaticResource PlayerNameBorder}">
-                            <helpers:OutlinedTextBlock Text="{Binding Players[0].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
-                        </Border>
-                        <helpers:OutlinedTextBlock Text="{Binding Players[0].Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource WholePlayerBorder}" 
-                        Background="{Binding Players[1].ColorCode}"
-                        Visibility="{Binding Players[1].isActive, Converter={StaticResource visibilityCollapsedConverter}}">
-                    <StackPanel>
-                        <Border Style="{StaticResource PlayerNameBorder}">
-                            <helpers:OutlinedTextBlock Text="{Binding Players[1].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
-                        </Border>
-                        <helpers:OutlinedTextBlock Text="{Binding Players[1].Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource WholePlayerBorder}" 
-                        Background="{Binding Players[2].ColorCode}"
-                        Visibility="{Binding Players[2].isActive, Converter={StaticResource visibilityCollapsedConverter}}">
-                    <StackPanel>
-                        <Border Style="{StaticResource PlayerNameBorder}">
-                            <helpers:OutlinedTextBlock Text="{Binding Players[2].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
-                        </Border>
-                        <helpers:OutlinedTextBlock Text="{Binding Players[2].Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Style="{StaticResource WholePlayerBorder}" 
-                        Background="{Binding Players[3].ColorCode}"
-                        Visibility="{Binding Players[3].isActive, Converter={StaticResource visibilityCollapsedConverter}}">
-                    <StackPanel>
-                        <Border Style="{StaticResource PlayerNameBorder}">
-                            <helpers:OutlinedTextBlock Text="{Binding Players[3].Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
-                        </Border>
-                        <helpers:OutlinedTextBlock Text="{Binding Players[3].Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
-                    </StackPanel>
-                </Border>
+                <!-- One block per player of the game (2..4). -->
+                <ItemsControl ItemsSource="{Binding Players}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource WholePlayerBorder}" 
+                                    Background="{Binding ColorCode}"
+                                    Visibility="{Binding isActive, Converter={StaticResource visibilityCollapsedConverter}}">
+                                <StackPanel>
+                                    <Border Style="{StaticResource PlayerNameBorder}">
+                                        <helpers:OutlinedTextBlock Text="{Binding Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}"/>
+                                    </Border>
+                                    <helpers:OutlinedTextBlock Text="{Binding Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
 
                 <DataGrid x:Name="mainDatagrid"
                           Visibility="Collapsed"

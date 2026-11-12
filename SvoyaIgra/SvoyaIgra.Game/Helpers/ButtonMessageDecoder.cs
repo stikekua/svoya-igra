@@ -10,17 +10,21 @@ public static class ButtonMessageDecoder
 {
     public const string EmptyMessage = "1;0;0;0;0";
 
-    public static PlayerIndexEnum GetSelectedPlayerIndex(string message)
+    /// <summary>The player of the selected slot; Nobody for an empty slot or a button above the game's players.</summary>
+    public static PlayerIndexEnum GetSelectedPlayerIndex(string message, int playerCount)
     {
         var (queue, selected) = Parse(message);
-        return ToPlayer(queue[selected - 1]);
+        return ToPlayer(queue[selected - 1], playerCount);
     }
 
-    /// <summary>Players in the order they pressed, and the 1-based position of the one selected now.</summary>
-    public static (IReadOnlyList<PlayerIndexEnum> Players, int Selected) GetQueue(string message)
+    /// <summary>
+    /// Players in the order they pressed, and the 1-based position of the one selected now. A button above the
+    /// game's players (a spare button in a 2- or 3-player game) is left out.
+    /// </summary>
+    public static (IReadOnlyList<PlayerIndexEnum> Players, int Selected) GetQueue(string message, int playerCount)
     {
         var (queue, selected) = Parse(message);
-        return (queue.Select(ToPlayer).Where(p => p != PlayerIndexEnum.Nobody).ToList(), selected);
+        return (queue.Select(b => ToPlayer(b, playerCount)).Where(p => p != PlayerIndexEnum.Nobody).ToList(), selected);
     }
 
     private static (ButtonEnum[] Queue, int Selected) Parse(string message)
@@ -36,12 +40,16 @@ public static class ButtonMessageDecoder
         return (queue, qIndex);
     }
 
-    private static PlayerIndexEnum ToPlayer(ButtonEnum button) => button switch
+    private static PlayerIndexEnum ToPlayer(ButtonEnum button, int playerCount)
     {
-        ButtonEnum.Red => PlayerIndexEnum.Red,
-        ButtonEnum.Green => PlayerIndexEnum.Green,
-        ButtonEnum.Blue => PlayerIndexEnum.Blue,
-        ButtonEnum.Yellow => PlayerIndexEnum.Yellow,
-        _ => PlayerIndexEnum.Nobody,
-    };
+        var player = button switch
+        {
+            ButtonEnum.Red => PlayerIndexEnum.Red,
+            ButtonEnum.Green => PlayerIndexEnum.Green,
+            ButtonEnum.Blue => PlayerIndexEnum.Blue,
+            ButtonEnum.Yellow => PlayerIndexEnum.Yellow,
+            _ => PlayerIndexEnum.Nobody,
+        };
+        return (int)player < playerCount ? player : PlayerIndexEnum.Nobody;
+    }
 }

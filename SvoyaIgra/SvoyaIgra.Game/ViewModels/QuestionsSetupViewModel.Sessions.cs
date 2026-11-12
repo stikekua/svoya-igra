@@ -50,6 +50,8 @@ namespace SvoyaIgra.Game.ViewModels
                 OnPropertyChanged(nameof(SelectedSession));
                 OnPropertyChanged(nameof(IsReadOnly));
                 OnPropertyChanged(nameof(SessionTitle));
+                OnPropertyChanged(nameof(TeamCount));
+                OnPropertyChanged(nameof(CanChangeTeamCount));
                 RaiseSessionCommands();
                 RaiseAwayCommands();
             }
@@ -76,6 +78,24 @@ namespace SvoyaIgra.Game.ViewModels
         public ObservableCollection<PersonDto> People { get; } = [];
         public ObservableCollection<AuthorDto> Authors { get; } = [];
         public ObservableCollection<TeamSetup> Teams { get; } = [];
+
+        /// <summary>The choices of the player count (step 2): one team per player.</summary>
+        public IReadOnlyList<int> TeamCounts { get; } =
+            Enumerable.Range(SessionSetupService.MinTeams, SessionSetupService.MaxTeams - SessionSetupService.MinTeams + 1).ToList();
+
+        /// <summary>Only a session being prepared at home: not after the start, not away.</summary>
+        public bool CanChangeTeamCount => SelectedSession != null && !IsReadOnly;
+
+        /// <summary>How many players (teams) the selected session has; choosing another count changes the session.</summary>
+        public int TeamCount
+        {
+            get => SelectedSession?.Teams.Count ?? SessionSetupService.MaxTeams;
+            set
+            {
+                if (SelectedSession == null || value == TeamCount || _loadingSession) return;
+                _ = SetTeamCountAsync(value);
+            }
+        }
 
         private PersonDto _host;
         public PersonDto Host
@@ -249,6 +269,27 @@ namespace SvoyaIgra.Game.ViewModels
             await ReloadSessionAsync();
         });
 
+        /// <summary>Fewer players drop the last teams with their people and the extra final topics; more add default teams.</summary>
+        public async Task SetTeamCountAsync(int count)
+        {
+            await SafeAsync(async () =>
+            {
+                await _setup.SetTeamCountAsync(SelectedSession.Id, count);
+                var session = await _setup.GetSessionAsync(SelectedSession.Id);
+                _loadingSession = true;
+                try
+                {
+                    SelectedSession = session;
+                    Teams.Clear();
+                    foreach (var t in session.Teams) Teams.Add(new TeamSetup(this, t));
+                }
+                finally { _loadingSession = false; }
+                await RefreshBoardAsync();
+                await RefreshChecksAsync();
+            });
+            OnPropertyChanged(nameof(TeamCount)); // also puts the box back after a refusal
+        }
+
         public Task RenameTeamAsync(TeamSetup team, string name) => SafeAsync(async () =>
         {
             await _setup.RenameTeamAsync(SelectedSession.Id, team.Index, name);
@@ -329,8 +370,8 @@ namespace SvoyaIgra.Game.ViewModels
                     topics.Add(new Topic(row.OrderBy(c => c.Key.Level).Select(QuestionOf).ToList(), row.First().TopicName));
                 rounds.Add(topics);
             }
-            var final = board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).Select(QuestionOf).ToList();
 
+            game.SetPlayerCount(SelectedSession.Teams.Count);
             foreach (var team in SelectedSession.Teams.Where(t => t.Index < game.Players.Count))
                 game.Players[team.Index].Name = team.Name;
             game.SessionId = id;
@@ -342,11 +383,22 @@ namespace SvoyaIgra.Game.ViewModels
                     q.NotYetAsked = false;
 
             AllRoundsQuestions = rounds;
-            FinalQuestions = final;
-            FinalQuestionSetup = final.Count == 0 ? new Question()
-                : final[Math.Max(0, board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).ToList().FindIndex(c => c.IsChosen))];
+            FinalQuestions = FinalQuestionsOf(board, fromFile);
+            game.ResetFinal();
+            game.SetFinalTopics(FinalQuestions);
             RefreshQuestionMethod(null);
             await PrefetchMediaAsync();
+        }
+
+        /// <summary>The final's questions in topic order; one played (opened before a crash) is marked as asked.</summary>
+        private static List<Question> FinalQuestionsOf(IReadOnlyList<BoardCellDto> board, IReadOnlySet<(int Round, int TopicOrder, int Level)> fromFile)
+        {
+            var final = board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).ToList();
+            var questions = final.Select(QuestionOf).ToList();
+            for (var i = 0; i < final.Count; i++)
+                if (final[i].PlayedAt != null || fromFile.Contains((final[i].Key.Round, final[i].Key.TopicOrder, final[i].Key.Level)))
+                    questions[i].NotYetAsked = false;
+            return questions;
         }
 
         private static Question QuestionOf(BoardCellDto c)

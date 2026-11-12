@@ -55,8 +55,20 @@ namespace SvoyaIgra.Game.Metadata
         }
         public string ColorCode { get; set; }
         public bool isActive { get; set; } = true;
-        public bool isInQueue { get; set; } = true;
-        public bool isSelected { get; set; } = false;
+
+        bool _isInQueue = true;
+        public bool isInQueue
+        {
+            get => _isInQueue;
+            set { if (value == _isInQueue) return; _isInQueue = value; OnPropertyChanged(nameof(isInQueue)); }
+        }
+
+        bool _isSelected;
+        public bool isSelected
+        {
+            get => _isSelected;
+            set { if (value == _isSelected) return; _isSelected = value; OnPropertyChanged(nameof(isSelected)); }
+        }
 
         public Player(string name, string colorCode)
         {

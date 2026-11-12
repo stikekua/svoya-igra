@@ -227,9 +227,10 @@
                                       ItemsSource="{Binding Source={StaticResource PlayerSelectionModeEnum}}"
                                       SelectedValue="{Binding PlayerSelectionMode,Mode=TwoWay}"/>
                         </StackPanel>
-                        <UniformGrid Rows="1" Margin="0 4">
-                            <UniformGrid.Style>
-                                <Style TargetType="UniformGrid">
+                        <!-- One button per player of the game (2..4). -->
+                        <ItemsControl ItemsSource="{Binding Players}" AlternationCount="4" Margin="0 4">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
                                     <Setter Property="IsEnabled" Value="False"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding PlayerSelectionMode, UpdateSourceTrigger=PropertyChanged}" Value="{x:Static enums:PlayerSelectionModeEnum.Manual}">
@@ -237,55 +238,26 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </UniformGrid.Style>
-                            <ToggleButton Margin="5" Background="{Binding Players[0].ColorCode}" 
-                                  IsChecked="{Binding Players[0].isSelected, Mode=OneWay}"
-                                  Command="{Binding SelectPlayerCommand}"
-                                  CommandParameter="0">
-                                <Border Background="#99000000" CornerRadius="3" Padding="6 2">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Players[0].Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding Players[0].Score}" Foreground="White"/>
-                                    </StackPanel>
-                                </Border>
-                            </ToggleButton>
-
-                            <ToggleButton Margin="5" Background="{Binding Players[1].ColorCode}" 
-                                  IsChecked="{Binding Players[1].isSelected, Mode=OneWay}" 
-                                  Command="{Binding SelectPlayerCommand}"
-                                  CommandParameter="1">
-                                <Border Background="#99000000" CornerRadius="3" Padding="6 2">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Players[1].Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding Players[1].Score}" Foreground="White"/>
-                                    </StackPanel>
-                                </Border>
-                            </ToggleButton>
-
-                            <ToggleButton Margin="5" Background="{Binding Players[2].ColorCode}" 
-                                  IsChecked="{Binding Players[2].isSelected, Mode=OneWay}" 
-                                  Command="{Binding SelectPlayerCommand}"
-                                  CommandParameter="2">
-                                <Border Background="#99000000" CornerRadius="3" Padding="6 2">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Players[2].Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding Players[2].Score}" Foreground="White"/>
-                                    </StackPanel>
-                                </Border>
-                            </ToggleButton>
-
-                            <ToggleButton Margin="5" Background="{Binding Players[3].ColorCode}" 
-                                  IsChecked="{Binding Players[3].isSelected, Mode=OneWay}" 
-                                  Command="{Binding SelectPlayerCommand}"
-                                  CommandParameter="3">
-                                <Border Background="#99000000" CornerRadius="3" Padding="6 2">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Players[3].Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding Players[3].Score}" Foreground="White"/>
-                                    </StackPanel>
-                                </Border>
-                            </ToggleButton>
-                        </UniformGrid>
+                            </ItemsControl.Style>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ToggleButton Margin="5" Background="{Binding ColorCode}"
+                                                  IsChecked="{Binding isSelected, Mode=OneWay}"
+                                                  Command="{Binding DataContext.SelectPlayerCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                  CommandParameter="{Binding (ItemsControl.AlternationIndex), RelativeSource={RelativeSource TemplatedParent}}">
+                                        <Border Background="#99000000" CornerRadius="3" Padding="6 2">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Score}" Foreground="White"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </ToggleButton>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </GroupBox>
                 <!-- Round board: question type and special by icon, legend below; enabled on the round boards only. -->
@@ -513,6 +485,8 @@
                             CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
                         </StackPanel>
                     </GroupBox>
+                    <cockpit:FinalStrikePanel Margin="0 6 0 0"
+                                              Visibility="{Binding IsFinalStrikePhase, Converter={StaticResource BoolToVisibilityConverter}}"/>
                     <GroupBox Header="Final round music" Margin="0 6 0 0" Visibility="{Binding IsFinalQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Margin="4">
                             <Button Content="Play"
