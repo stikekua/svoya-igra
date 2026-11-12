@@ -110,10 +110,6 @@
             <Button Content="Save text" Command="{Binding SaveTextCommand}" HorizontalAlignment="Left" Margin="0 4 0 0"/>
         </StackPanel>
 
-        <!-- Final: which one is played -->
-        <Button Content="✓ Play this as the final" Command="{Binding ChooseFinalCommand}" HorizontalAlignment="Left" Margin="0 10 0 0"
-                Visibility="{Binding SelectedCell.Cell.Key.IsFinal, Converter={StaticResource BoolToVisibility}}"/>
-
         <TextBlock Style="{StaticResource Head}" Text="Notes about this question"
                    Visibility="{Binding SelectedQuestionNotes.Count, Converter={StaticResource NullToCollapsed}}"/>
         <ItemsControl ItemsSource="{Binding SelectedQuestionNotes}">

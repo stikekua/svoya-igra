@@ -541,18 +541,13 @@ public static partial class Program
         await setup.SaveTextAsync();
         Check(setup.Tree[0].Topics[2].Cells[0].Icons.Contains('✎'), "a patched cell is marked ✎");
 
-        // The final: its topics, one chosen.
+        // The final: its topics; which one is played is struck out in the game.
         setup.SetupStep = QuestionsSetupViewModel.FinalStep;
         Check(setup.SelectedNode == null, "a step starts without the selection of another step");
         Check(setup.FinalTree.Single().Topics.All(t => t.Cells.All(c => c.PriceText == "")), "final cells show no price");
         var finals = setup.FinalTree.Single().Topics;
         Check(finals.Count >= 1, "the final step lists the final topics");
-        if (finals.Count >= 2)
-        {
-            await setup.SelectNodeAsync(finals[1]);
-            await setup.ChooseFinalAsync();
-            Check(setup.FinalTree.Single().Topics[1].Marks.Contains('✓'), "the chosen final is marked ✓");
-        }
+        Check(finals.Count == 5, $"the final of 4 players has 5 topics (got {finals.Count})");
 
         // The window with the Board step: everything fits; a screenshot.
         setup.SetupStep = QuestionsSetupViewModel.BoardStep;
@@ -661,9 +656,6 @@ public static partial class Program
         await Step(1000);
         Check(vm.AllRoundsQuestions[0][2].Questions[0].QuestionText == "Smoke patched text", "the game gets the patched text, not the bank's");
         Check(vm.AllRoundsQuestions[0][1].Questions[1].SpecialityType == SpecialityTypesEnum.Cat, "the second Cat set in the tree is in the game");
-        var chosen = board.Where(c => c.Key.IsFinal).OrderBy(c => c.Key.TopicOrder).FirstOrDefault(c => c.IsChosen);
-        if (chosen != null)
-            Check(vm.FinalQuestion?.TopicName == chosen.TopicName, $"the chosen final is the game's final (got '{vm.FinalQuestion?.TopicName}')");
     }
 
     /// <summary>

@@ -114,7 +114,6 @@ namespace SvoyaIgra.Game.ViewModels
         public RelayCommand SetCatPriceCommand { get; private set; }
         public RelayCommand EditTextCommand { get; private set; }
         public RelayCommand SaveTextCommand { get; private set; }
-        public RelayCommand ChooseFinalCommand { get; private set; }
 
         private void InitBoardSteps()
         {
@@ -147,7 +146,6 @@ namespace SvoyaIgra.Game.ViewModels
                 IsEditingText = true;
             }, _ => SelectedCell is { Cell.PlayedAt: null });
             SaveTextCommand = new RelayCommand(async _ => await SaveTextAsync());
-            ChooseFinalCommand = new RelayCommand(async _ => await ChooseFinalAsync(), _ => !IsReadOnly);
             GoToProblemCommand = new RelayCommand(async p => await GoToProblemAsync(p as SetupProblemDto));
         }
 
@@ -269,14 +267,6 @@ namespace SvoyaIgra.Game.ViewModels
             await _setup.SetOverrideAsync(SelectedSession.Id, c.Cell.Key,
                 PatchText == c.Cell.Question?.Text ? null : PatchText, PatchAnswer == c.Cell.Question?.Answer ? null : PatchAnswer);
             IsEditingText = false;
-        });
-
-        public async Task ChooseFinalAsync() => await SafeAsync(async () =>
-        {
-            var order = SelectedNode switch { SetupTopicNode t => t.TopicOrder, SetupCellNode c => c.Cell.Key.TopicOrder, _ => -1 };
-            if (order < 0) return;
-            await _setup.ChooseFinalAsync(SelectedSession.Id, order);
-            await AfterChangeAsync();
         });
 
         /// <summary>A change to the selected cell, then the tree, the panel and the checks again.</summary>

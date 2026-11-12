@@ -31,6 +31,12 @@ public interface ISessionSetupService
     /// <summary>A team's name is cosmetic: it can change at any time, also during the game.</summary>
     Task RenameTeamAsync(Guid sessionId, int index, string name);
 
+    /// <summary>
+    /// The number of players (teams), 2..4: fewer drops the last teams with their people and the final topics above
+    /// teams + 1; more adds teams with the default names. Refused after the start.
+    /// </summary>
+    Task SetTeamCountAsync(Guid sessionId, int count);
+
     /// <summary>Every cell, ordered by round, topic order and level.</summary>
     Task<IReadOnlyList<BoardCellDto>> GetBoardAsync(Guid sessionId);
 
@@ -70,9 +76,6 @@ public interface ISessionSetupService
 
     /// <summary>A random question for a Cat, or null when no topic is free.</summary>
     Task<QuestionDto?> RandomCatQuestionAsync(Guid sessionId);
-
-    /// <summary>The final question that is played.</summary>
-    Task ChooseFinalAsync(Guid sessionId, int topicOrder);
 
     /// <summary>The game left PreGame: the board is locked from now on. Only the first call counts.</summary>
     Task MarkStartedAsync(Guid sessionId);

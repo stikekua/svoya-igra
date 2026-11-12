@@ -27,17 +27,6 @@
         </StackPanel>
         <TextBlock Text="Moving swaps it with the last topic of that round. Its Cats and Auctions go with it." Foreground="#888" TextWrapping="Wrap"/>
 
-        <Button Content="✓ Play this as the final" Command="{Binding ChooseFinalCommand}" HorizontalAlignment="Left" Margin="0 10 0 0">
-            <Button.Style>
-                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                    <Setter Property="Visibility" Value="Collapsed"/>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedTopic.Round}" Value="4"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Button.Style>
-        </Button>
-
         <TextBlock Text="Replace the whole topic with" FontWeight="Bold" Margin="0 12 0 4"/>
         <ListBox ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding TopicOptions.Options}" MaxHeight="300" HorizontalContentAlignment="Stretch">
             <ListBox.ItemTemplate>

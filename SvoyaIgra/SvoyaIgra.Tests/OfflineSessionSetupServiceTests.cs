@@ -123,6 +123,7 @@ public sealed class OfflineSessionSetupServiceTests : IDisposable
         await Assert.ThrowsAsync<SetupLockedException>(() => service.ReplaceQuestionAsync(id, new CellKey(1, 0, 1), 5));
         await Assert.ThrowsAsync<SetupLockedException>(() => service.CreateSessionAsync("ru", null));
         await Assert.ThrowsAsync<SetupLockedException>(() => service.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Auction));
+        await Assert.ThrowsAsync<SetupLockedException>(() => service.SetTeamCountAsync(id, 3));
     }
 
     [Fact]

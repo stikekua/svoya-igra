@@ -11,6 +11,9 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     /// <summary>Team slots follow the buttons: 0 = Red … 3 = Yellow.</summary>
     public static readonly IReadOnlyList<string> DefaultTeamNames = ["Red", "Green", "Blue", "Yellow"];
 
+    public const int MinTeams = 2;
+    public const int MaxTeams = 4;
+
     // ---- sessions, people, teams ----
 
     public async Task<IReadOnlyList<SessionSummaryDto>> GetSessionsAsync()
@@ -98,6 +101,24 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await db.SaveChangesAsync();
     }
 
+    public async Task SetTeamCountAsync(Guid sessionId, int count)
+    {
+        if (count is < MinTeams or > MaxTeams) throw new SetupRuleException($"A game has {MinTeams} to {MaxTeams} players.");
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var session = await WritableSessionAsync(db, sessionId);
+        if (session.StartedAt != null) throw new SetupLockedException("The game has started: teams cannot change.");
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Set<GameSessionTeamMember>().Where(m => m.SessionId == sessionId && m.Index >= count).ExecuteDeleteAsync();
+        await db.Set<GameSessionTeam>().Where(t => t.SessionId == sessionId && t.Index >= count).ExecuteDeleteAsync();
+        await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == CellKey.FinalRound && c.TopicOrder > count)
+            .ExecuteDeleteAsync();
+        var have = await db.Set<GameSessionTeam>().Where(t => t.SessionId == sessionId).Select(t => t.Index).ToListAsync();
+        db.AddRange(Enumerable.Range(0, count).Except(have)
+            .Select(i => new GameSessionTeam { SessionId = sessionId, Index = i, Name = DefaultTeamNames[i] }));
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+    }
+
     // ---- board ----
 
     public const int RoundsCount = 3;
@@ -168,8 +189,6 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                     cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = row.Key.Round, TopicOrder = row.Key.TopicOrder, Level = level, TopicId = row.First().TopicId }));
 
         await FillQuestionsAsync(db, cells.Where(c => c.QuestionId == null && c.Special != (int)CellSpecial.Cat).ToList());
-        var final = cells.Where(c => c.Round == CellKey.FinalRound).ToList();
-        if (final.Count > 0 && !final.Any(c => c.IsChosen)) final.OrderBy(c => c.TopicOrder).First().IsChosen = true;
         await db.SaveChangesAsync();
     }
 
@@ -388,16 +407,6 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var question = await db.Set<Question>().AsNoTracking().Where(q => q.TopicId == topicId)
             .OrderBy(x => Guid.NewGuid()).FirstOrDefaultAsync();
         return question?.ToDto();
-    }
-
-    public async Task ChooseFinalAsync(Guid sessionId, int topicOrder)
-    {
-        await using var db = await dbContextFactory.CreateDbContextAsync();
-        EnsureNotStarted(await WritableSessionAsync(db, sessionId));
-        var final = await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == CellKey.FinalRound).ToListAsync();
-        if (final.All(c => c.TopicOrder != topicOrder)) throw new SetupRuleException($"The final has no topic {topicOrder + 1}.");
-        foreach (var c in final) c.IsChosen = c.TopicOrder == topicOrder;
-        await db.SaveChangesAsync();
     }
 
     /// <summary>Round topics of the language with at least one question: where a Cat can come from.</summary>
@@ -635,7 +644,6 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var finalNeeded = session.Teams.Count + 1;
         if (final.Count == 0) Error(null, "The final has no topic.");
         else if (final.Count != finalNeeded) Warning(null, $"The final should have {finalNeeded} topics (one more than teams), it has {final.Count}.");
-        if (final.Count > 0 && final.Count(c => c.IsChosen) != 1) Error(null, "Choose the final question that is played.");
 
         if (session.Host == null) Warning(null, "No host is set.");
         foreach (var team in session.Teams)

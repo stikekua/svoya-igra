@@ -145,7 +145,7 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         Assert.Equal(5, final.Count);
         Assert.All(final, c => Assert.Equal(6, c.Key.Level));
         Assert.Equal([0, 1, 2, 3, 4], final.Select(c => c.Key.TopicOrder));
-        Assert.Equal(0, final.Single(c => c.IsChosen).Key.TopicOrder);
+        Assert.DoesNotContain(final, c => c.IsChosen);
         Assert.Equal(95, board.Count);
     }
 
@@ -455,15 +455,87 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
     }
 
     [Fact]
-    public async Task Choosing_a_final_keeps_one_chosen()
+    public async Task A_final_cell_cannot_be_special()
     {
         var id = await SessionWithBoardAsync();
 
-        await Dal.Setup.ChooseFinalAsync(id, 3);
-
         var final = (await Dal.Setup.GetBoardAsync(id)).Where(c => c.Key.IsFinal).ToList();
-        Assert.Equal(3, final.Single(c => c.IsChosen).Key.TopicOrder);
+
         await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, final[0].Key, CellSpecial.Auction));
+    }
+
+    // ---- player count ----
+
+    [Fact]
+    public async Task Fewer_teams_drop_the_last_teams_their_people_and_extra_final_topics()
+    {
+        var id = await SessionWithBoardAsync();
+        var anna = await Seed.PersonAsync("Анна");
+        var boris = await Seed.PersonAsync("Борис");
+        await Dal.Setup.SetTeamMembersAsync(id, 1, [anna]);
+        await Dal.Setup.SetTeamMembersAsync(id, 3, [boris]);
+
+        await Dal.Setup.SetTeamCountAsync(id, 3);
+
+        var session = (await Dal.Setup.GetSessionAsync(id))!;
+        Assert.Equal(["Red", "Green", "Blue"], session.Teams.Select(t => t.Name));
+        Assert.Equal(["Анна"], session.Teams[1].Members.Select(m => m.Name));
+        var final = (await Dal.Setup.GetBoardAsync(id)).Where(c => c.Key.IsFinal).ToList();
+        Assert.Equal([0, 1, 2, 3], final.Select(c => c.Key.TopicOrder));
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(id), p => p.Cell == null && p.Text.Contains("final", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task More_teams_add_default_teams_and_fill_adds_the_missing_final_topic()
+    {
+        var id = await SessionWithBoardAsync();
+        await Dal.Setup.SetTeamCountAsync(id, 2);
+
+        await Dal.Setup.SetTeamCountAsync(id, 3);
+
+        var session = (await Dal.Setup.GetSessionAsync(id))!;
+        Assert.Equal(["Red", "Green", "Blue"], session.Teams.Select(t => t.Name));
+        Assert.Equal([0, 1, 2], session.Teams.Select(t => t.Index));
+        Assert.Contains(await Dal.Setup.CheckAsync(id), p => p.Text.Contains("should have 4 topics"));
+        await Dal.Setup.FillRandomAsync(id, onlyEmpty: true);
+        Assert.Equal(4, (await Dal.Setup.GetBoardAsync(id)).Count(c => c.Key.IsFinal));
+    }
+
+    [Fact]
+    public async Task Removing_a_team_frees_the_topics_its_author_excluded()
+    {
+        var id = await SessionWithBoardAsync();
+        var board = await Dal.Setup.GetBoardAsync(id);
+        var topic = board.First(c => c.Key == new CellKey(1, 0, 1));
+        var author = await Seed.AuthorAsync("Автор");
+        await Seed.QuestionAsync(topic.TopicId, 1, author, "Вопрос автора");
+        var person = await Seed.PersonAsync("Автор", author);
+        await Dal.Setup.SetTeamMembersAsync(id, 3, [person]);
+        Assert.Contains(await Dal.Setup.CheckAsync(id), p => p.IsError && p.Cell?.Round == 1 && p.Cell?.TopicOrder == 0);
+
+        await Dal.Setup.SetTeamCountAsync(id, 3);
+
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(id), p => p.IsError && p.Cell?.Round == 1 && p.Cell?.TopicOrder == 0);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public async Task A_team_count_outside_two_to_four_is_refused(int count)
+    {
+        var id = await Dal.Setup.CreateSessionAsync("ru", null);
+
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetTeamCountAsync(id, count));
+        Assert.Equal(4, (await Dal.Setup.GetSessionAsync(id))!.Teams.Count);
+    }
+
+    [Fact]
+    public async Task The_team_count_cannot_change_after_the_start()
+    {
+        var id = await Dal.Setup.CreateSessionAsync("ru", null);
+        await Dal.Setup.MarkStartedAsync(id);
+
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.SetTeamCountAsync(id, 3));
     }
 
     // ---- lock, played cells, text patches, notes, check ----
@@ -479,7 +551,6 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.FillRandomAsync(id, onlyEmpty: true));
         var options = await Dal.Setup.GetTopicOptionsAsync(id, 1, 0);
         await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.ReplaceTopicAsync(id, 1, 0, options.Options[0].TopicId));
-        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.ChooseFinalAsync(id, 2));
         Assert.Equal(SessionStatus.Playing, (await Dal.Setup.GetSessionAsync(id))!.Status);
     }
 
@@ -680,7 +751,7 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
             () => Dal.Setup.ReplaceTopicAsync(id, 1, 0, topic),
             () => Dal.Setup.MoveTopicAsync(id, 1, 0, 2, 0),
             () => Dal.Setup.SetSpecialAsync(id, cell.Key, CellSpecial.Auction),
-            () => Dal.Setup.ChooseFinalAsync(id, 2),
+            () => Dal.Setup.SetTeamCountAsync(id, 3),
             () => Dal.Setup.SetOverrideAsync(id, cell.Key, "x", null),
             () => Dal.Setup.AddNoteAsync(id, "note"),
             () => Dal.Setup.MarkStartedAsync(id),

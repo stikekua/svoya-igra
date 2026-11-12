@@ -119,7 +119,7 @@ public sealed class OfflineSessionSetupService(OfflineGames games) : ISessionSet
     public Task SetSpecialAsync(Guid sessionId, CellKey cell, CellSpecial special, int? catQuestionId = null, int? catPrice = null) => Refused();
     public Task<OptionsDto<TopicOptionDto>> GetCatTopicOptionsAsync(Guid sessionId) => Refused<OptionsDto<TopicOptionDto>>();
     public Task<QuestionDto?> RandomCatQuestionAsync(Guid sessionId) => Refused<QuestionDto?>();
-    public Task ChooseFinalAsync(Guid sessionId, int topicOrder) => Refused();
+    public Task SetTeamCountAsync(Guid sessionId, int count) => Refused();
 
     // ---- helpers ----
 
