@@ -1,12 +1,11 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers">
+                    xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers"
+                    xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen">
 
     <BooleanToVisibilityConverter           x:Key="visibilityCollapsedConverter"/>
     <helpers:VisibilityHiddenConverter      x:Key="visibilityHiddenConverter"/>
     <helpers:VisibilityParameterConverter   x:Key="visibilityParameterConverter"/>
-
-    <FontFamily x:Key="PlayscreenFont">Segoe UI</FontFamily>
 
     <!-- Cockpit: one entry of GameViewModel.AnswerQueue (question panel, button test); the current one framed. -->
     <ItemsPanelTemplate x:Key="HorizontalItems">
@@ -32,11 +31,77 @@
         </Border>
     </DataTemplate>
 
-    <!-- Topic names on the play screen (round table, topics preview). Dynamic: Colors.xaml is merged after this file. -->
-    <Style TargetType="TextBlock" x:Key="TopicTextBlockStyle">
-        <Setter Property="Foreground" Value="{DynamicResource QuestionsFontColor}"/>
-        <Setter Property="FontFamily" Value="{StaticResource PlayscreenFont}"/>
+    <!-- Play screen. Every Play* key is the theme of the window (Views/PlayScreen/ThemeResources), so always Dynamic. -->
+    <!-- A cell: lines, or a tile with its gap and border inside the cell. -->
+    <Style TargetType="play:BoardCell">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="play:BoardCell">
+                    <Grid>
+                        <Border BorderBrush="{DynamicResource PlayGridLine}" BorderThickness="{DynamicResource PlayGridLineThickness}"/>
+                        <Border Margin="{DynamicResource PlayTileMargin}" Background="{DynamicResource PlayTile}"
+                                BorderBrush="{DynamicResource PlayTileBorder}" BorderThickness="{DynamicResource PlayTileBorderThickness}">
+                            <Border BorderBrush="{DynamicResource PlayTileInnerBorder}" BorderThickness="{DynamicResource PlayTileBorderThickness}"/>
+                        </Border>
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <!-- The place of the board while a question is open: one large tile, or nothing in a theme without tiles. -->
+    <Style TargetType="ContentControl" x:Key="QuestionPanel">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Width" Value="1840"/>
+        <Setter Property="Height" Value="870"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Grid>
+                        <Border Background="{DynamicResource PlayBoard}" Margin="-14"/>
+                        <Border Background="{DynamicResource PlayTile}"
+                                BorderBrush="{DynamicResource PlayTileBorder}" BorderThickness="{DynamicResource PlayTileBorderThickness}">
+                            <Border BorderBrush="{DynamicResource PlayTileInnerBorder}" BorderThickness="{DynamicResource PlayTileBorderThickness}"/>
+                        </Border>
+                        <ContentPresenter/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A player's plate: the colour of the button, so white text with a dark edge in every theme. -->
+    <Style TargetType="Border" x:Key="PlayerPlate">
+        <Setter Property="BorderBrush" Value="{DynamicResource PlayPlayerEdge}"/>
+        <Setter Property="BorderThickness" Value="2"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Margin" Value="12 0"/>
+        <Setter Property="MinWidth" Value="180"/>
+    </Style>
+    <Style TargetType="helpers:OutlinedTextBlock" x:Key="PlayerPlateLine">
+        <Setter Property="FontFamily" Value="{DynamicResource PlayQuestionFont}"/>
         <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Fill" Value="White"/>
+        <Setter Property="Stroke" Value="Black"/>
+        <Setter Property="StrokeThickness" Value="5"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <DataTemplate x:Key="PlayerPlateText">
+        <StackPanel Margin="16 4">
+            <Viewbox StretchDirection="DownOnly" MaxWidth="380"><!-- a long name shrinks instead of widening the row -->
+                <helpers:OutlinedTextBlock Text="{Binding Name}" FontSize="38" Style="{StaticResource PlayerPlateLine}"/>
+            </Viewbox>
+            <helpers:OutlinedTextBlock Text="{Binding Score}" FontSize="50" Style="{StaticResource PlayerPlateLine}"/>
+        </StackPanel>
+    </DataTemplate>
+
+    <!-- Topic names and titles straight on the background. -->
+    <Style TargetType="TextBlock" x:Key="TopicTextBlockStyle">
+        <Setter Property="Foreground" Value="{DynamicResource PlayText}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource PlayBoardFont}"/>
+        <Setter Property="FontWeight" Value="{DynamicResource PlayBoardWeight}"/>
         <Setter Property="FontSize" Value="40"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="HorizontalAlignment" Value="Center"/>

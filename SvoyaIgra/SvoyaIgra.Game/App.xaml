@@ -11,7 +11,6 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/SvoyaIgra.Game;component/Views/Dictionaries/Styles.xaml"/>
                 <ResourceDictionary Source="/SvoyaIgra.Game;component/Views/Dictionaries/Converters.xaml"/>
-                <ResourceDictionary Source="/SvoyaIgra.Game;component/Views/Dictionaries/Colors.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

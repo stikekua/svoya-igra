@@ -1,0 +1,153 @@
+// The play screen in every theme, on test questions without a database (about a minute):
+//
+//   --themes    checks and a screenshot of every screen per theme, in %TEMP%\svoyaigra-smoke-themes
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Extensions.DependencyInjection;
+using SvoyaIgra.Game;
+using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Game.Metadata;
+using SvoyaIgra.Game.Services;
+using SvoyaIgra.Game.ViewModels;
+using SvoyaIgra.Game.Views.PlayScreen;
+using SvoyaIgra.Shared.Themes;
+
+namespace SvoyaIgra.GameSmoke;
+
+public static partial class Program
+{
+    private static readonly string ThemeShots = Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-themes");
+
+    private const string LongTopic = "Персонаж русской классической литературы по очень подробному описанию внешности";
+    private const string LongQuestion = "Этот город был основан в 1703 году, сменил название трижды, а столицей Российской империи "
+        + "стал в 1712 году; назовите его и реку, на которой он стоит, а также царя, при котором его заложили";
+
+    private static async Task Themes()
+    {
+        Directory.CreateDirectory(ThemeShots);
+        var vm = App.ServiceProvider.GetRequiredService<GameViewModel>();
+        var setup = App.ServiceProvider.GetRequiredService<QuestionsSetupViewModel>();
+        setup.ViewModelLocator ??= new ViewModelLocator();
+        vm.OpenPresentScreenCommand.Execute(null);
+        setup.GetTestQuestionsCommand.Execute(null);
+        vm.QuestionIntroSeconds = 0;
+        string[] names = ["Фильмы", LongTopic, "50 на 50", "Пути-дороги", "Памятники и статуи", "От Я до А"];
+        foreach (var round in vm.AllRoundsQuestions)
+            for (var t = 0; t < round.Count; t++)
+            {
+                round[t].Name = names[t];
+                foreach (var q in round[t].Questions) q.TopicName = names[t];
+            }
+        vm.Players[0].Name = "Анна"; vm.Players[1].Name = "Борис"; vm.Players[2].Name = "Вера"; vm.Players[3].Name = "Константин-Александр";
+        vm.StartGameCommand.Execute(null);
+        await Step(300);
+
+        var text = vm.AllRoundsQuestions[0][1].Questions.First(q => q.QuestionType == QuestionTypeEnum.Text);
+        text.QuestionText = LongQuestion;
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+        // Some history: scores and closed questions.
+        foreach (var (player, delta) in new[] { (0, 300), (1, 500), (2, -200), (3, 100), (0, 900), (1, -400) })
+        {
+            vm.OpenQuestionCommand.Execute(vm.CurrentRoundQuestions[3].Questions[0]);
+            vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
+            vm.SelectPlayerCommand.Execute(player);
+            vm.ScoreBoardText = Math.Abs(delta).ToString();
+            vm.AutoCloseuestionOnPositiveAnswer = false;
+            vm.ChangePlayerScoreCommand.Execute(delta < 0 ? "-" : "+");
+            vm.CloseQuestionCommand.Execute(null);
+        }
+        foreach (var topic in vm.FinalTopics) topic.Question.TopicName = $"Финальная тема {topic.TopicOrder + 1}";
+        var themes = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>();
+        foreach (var theme in PlayScreenThemes.Ready)
+        {
+            themes.Select(theme.Name);
+            await ThemeScreens(vm, text, theme.Name);
+        }
+        CheckFonts();
+    }
+
+    /// <summary>
+    /// The cells never float: six rows of a 640x145 topic and five 240x145 prices on the 1920x1080 stage, at the same
+    /// places whatever is in them, and every text stays inside its cell.
+    /// </summary>
+    private static void CheckCells(string where)
+    {
+        var stage = Descendants<Grid>(PlayScreen()).First(g => g.IsVisible && g is { ActualWidth: 1920, ActualHeight: 1080 });
+        var cells = Descendants<BoardCell>(stage).Where(c => c.IsVisible).ToList();
+        Check(cells.Count == 36, $"{where}: 36 cells (got {cells.Count})");
+        var wrong = cells.Select((c, i) =>
+        {
+            var (row, column) = (i / 6, i % 6);
+            var at = c.TransformToAncestor(stage).Transform(new Point());
+            var expected = new Rect(column == 0 ? 40 : 440 + 240 * column, 170 + 145 * row, column == 0 ? 640 : 240, 145);
+            var outside = Descendants<TextBlock>(c).Where(t => t.ActualWidth > c.ActualWidth || t.ActualHeight > c.ActualHeight).Any();
+            return new Rect(at, new Size(c.ActualWidth, c.ActualHeight)) == expected && !outside ? null : $"row {row + 1} column {column + 1}: {at} {c.ActualWidth}x{c.ActualHeight}{(outside ? ", text outside" : "")}";
+        }).Where(w => w != null).ToList();
+        Check(wrong.Count == 0, $"{where}: every cell has its size and place ({string.Join("; ", wrong)})");
+    }
+
+    /// <summary>The fonts of the themes come out of the program, not from Windows, and have every letter a question needs.</summary>
+    private static void CheckFonts()
+    {
+        const string letters = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+            + "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789«»„“—–−№…!?.,:;()%+-/'\"";
+        foreach (var font in Enum.GetValues<ThemeFont>().Where(f => f != ThemeFont.SegoeUi))
+        {
+            GlyphTypeface? glyphs = null;
+            Check(ThemeResources.FontOf(font).GetTypefaces().Any(t => t.TryGetGlyphTypeface(out glyphs)) && glyphs!.FontUri.ToString().Contains("resources/fonts/", StringComparison.OrdinalIgnoreCase),
+                $"{font} is embedded (got {glyphs?.FontUri})");
+            var missing = glyphs == null ? letters : string.Concat(letters.Where(c => !glyphs.CharacterToGlyphMap.ContainsKey(c)));
+            Check(missing == "", $"{font} has every letter (missing '{missing}')");
+        }
+    }
+
+    private static Window PlayScreen() => Application.Current.Windows.Cast<Window>().Single(w => w.GetType().Name == "PlayScreenWindow");
+
+    private static IEnumerable<T> Descendants<T>(DependencyObject d) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+        {
+            var child = VisualTreeHelper.GetChild(d, i);
+            if (child is T hit) yield return hit;
+            foreach (var deeper in Descendants<T>(child)) yield return deeper;
+        }
+    }
+
+    private static async Task ThemeScreens(GameViewModel vm, Question text, string theme)
+    {
+        async Task Shot(string screen)
+        {
+            await Step(350);
+            SaveScreenshot("PlayScreenWindow", Path.Combine(ThemeShots, $"{theme}-{screen}.png"));
+        }
+        void Go(GamePhaseEnum phase) => vm.ChangeGamePhaseCommand.Execute(phase);
+
+        Go(GamePhaseEnum.PreGame); await Shot("pregame");
+        Go(GamePhaseEnum.FirstRound); await Shot("board");
+        CheckCells($"{theme}, round 1");
+        Go(GamePhaseEnum.ThirdRound); await Shot("board3");
+        CheckCells($"{theme}, round 3");
+        Go(GamePhaseEnum.FirstRound);
+        vm.QuestionIntroSeconds = 1;
+        vm.OpenQuestionCommand.Execute(text); await Shot("intro");
+        await WaitFor(() => !vm.IsQuestionIntroShown, "the topic and price give way to the question");
+        await Shot("question");
+        vm.SetReadyForAnswersCommand.Execute(null); await Shot("ready");
+        vm.CloseQuestionCommand.Execute(null);
+        vm.QuestionIntroSeconds = 0;
+        text.NotYetAsked = true;
+        Go(GamePhaseEnum.TopicsPreview); await Step(3500); await Shot("preview");
+        Go(GamePhaseEnum.FinalRound);
+        if (vm.FinalTopics.All(t => !t.IsStruck)) vm.StrikeTopic(1);
+        await Shot("strike");
+        Go(GamePhaseEnum.Results); await Shot("results");
+        vm.ToggleHistoryCommand.Execute(null); await Shot("history");
+        vm.ToggleHistoryCommand.Execute(null);
+        Go(GamePhaseEnum.FirstRound);
+        vm.StartButtonTestCommand.Execute(null); await Shot("buttontest");
+        vm.EndButtonTestCommand.Execute(null);
+        await Step(200);
+    }
+}

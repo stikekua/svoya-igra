@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              mc:Ignorable="d"
+             FontFamily="{DynamicResource PlayQuestionFont}"
              d:DesignHeight="450" d:DesignWidth="800">
 
     <!-- Results phase, History: the score of every player after each question with round boundaries,
@@ -25,7 +26,7 @@
             <Grid x:Name="Table" Grid.Row="2" Margin="40 10 40 0"/>
 
             <TextBlock Grid.Row="3" Text="{Binding HistorySummary}" Style="{StaticResource TopicTextBlockStyle}"
-                       FontSize="32" FontWeight="Normal" Margin="40 0 40 0" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/>
+                       FontSize="32" FontFamily="{DynamicResource PlayQuestionFont}" FontWeight="{DynamicResource PlayQuestionWeight}" Margin="40 0 40 0" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/>
         </Grid>
     </Viewbox>
 </UserControl>

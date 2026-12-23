@@ -103,6 +103,7 @@ public static partial class Program
         Environment.SetEnvironmentVariable("MultimediaStore__Provider", "S3");
         Environment.SetEnvironmentVariable("MultimediaStore__RootPath", Path.Combine(OfflineRoot, "Media"));
         Environment.SetEnvironmentVariable("GameResults__Path", Path.Combine(OfflineRoot, "Results"));
+        Environment.SetEnvironmentVariable("Theme__Path", Path.Combine(OfflineRoot, "theme.json"));
         if (!UseGameBin()) return 3;
         StartWatchdog();
 
@@ -128,6 +129,7 @@ public static partial class Program
             {
                 await Task.Delay(1500);
                 if (options.Mode == "offline-game") await OfflineGame(options.Package!, options.ResultsOut!);
+                else if (options.Mode == "themes") await Themes();
                 else await OfflineStartup();
             }
             catch (Exception ex) { Fail($"offline smoke crashed: {ex}"); }

@@ -10,38 +10,6 @@
              d:DesignHeight="1080" d:DesignWidth="1920">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top">
             <StackPanel.Resources>
-                <Style TargetType="helpers:OutlinedTextBlock" x:Key="PlayerNameOutlinedTextBlock">
-                    <Setter Property="FontSize" Value="30"/>
-                    <Setter Property="HorizontalAlignment" Value="Center"/>
-                    <Setter Property="VerticalAlignment" Value="Center"/>
-                    <Setter Property="Fill"  Value="{StaticResource QuestionsFontColor}"/>
-                    <Setter Property="FontWeight" Value="Bold"/>
-                    <Setter Property="Stroke" Value="Black"/>
-                    <Setter Property="StrokeThickness" Value="2"/>
-                    <Setter Property="Margin" Value="5,0,5,0"/>
-            </Style>
-                <Style TargetType="helpers:OutlinedTextBlock" x:Key="PlayerScoreOutlinedTextBlock">
-                    <Setter Property="FontSize" Value="40"/>
-                    <Setter Property="HorizontalAlignment" Value="Center"/>
-                    <Setter Property="Fill"  Value="{StaticResource QuestionsFontColor}"/>
-                    <Setter Property="FontWeight" Value="Bold"/>
-                    <Setter Property="Stroke" Value="Black"/>
-                    <Setter Property="StrokeThickness" Value="2"/>
-                </Style>
-
-                <Style TargetType="Border" x:Key="WholePlayerBorder">
-                    <Setter Property="BorderBrush" Value="Black"/>
-                    <Setter Property="BorderThickness" Value="2"/>
-                    <Setter Property="CornerRadius" Value="5"/>
-                    <Setter Property="Width" Value="auto"/>
-                    <Setter Property="Margin" Value="10,0,10,0"/>
-                </Style>
-                <Style TargetType="Border" x:Key="PlayerNameBorder">
-                    <Setter Property="BorderBrush" Value="Black"/>
-                    <Setter Property="BorderThickness" Value="2"/>
-                    <Setter Property="CornerRadius" Value="7"/>
-                    <Setter Property="Margin" Value="-2"/>
-                </Style>
             <Storyboard x:Key="AnimateFlicker" RepeatBehavior="Forever">
                 <DoubleAnimation Storyboard.TargetProperty="Opacity"
                      From="0"
@@ -68,38 +36,34 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border         
-                                    Visibility="{Binding isActive, Converter={StaticResource visibilityCollapsedConverter}}">
-
-                        <StackPanel>
-                            <Border Style="{StaticResource PlayerNameBorder}" >
-                                <Viewbox StretchDirection="DownOnly" MaxWidth="380"><!-- a long name shrinks instead of widening the board -->
-                                    <helpers:OutlinedTextBlock Text="{Binding Name}" Style="{StaticResource PlayerNameOutlinedTextBlock}" />
-                                </Viewbox>
+                    <Border Visibility="{Binding isActive, Converter={StaticResource visibilityCollapsedConverter}}">
+                        <Grid>
+                            <!-- Only the colour fades: pale before Ready, half while the buttons are live, full for who pressed.
+                                 The name and the score are always readable. -->
+                            <Border Background="{Binding ColorCode}" CornerRadius="6">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Opacity" Value="0.25"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DataContext.ReadyToCollectAnswers, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                <Setter Property="Opacity" Value="0.55"/>
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding isInQueue}" Value="True"/>
+                                                    <Condition Binding="{Binding DataContext.ReadyToCollectAnswers, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Opacity" Value="1"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
                             </Border>
-                            <helpers:OutlinedTextBlock Text="{Binding Score}" Style="{StaticResource PlayerScoreOutlinedTextBlock}"/>
-                        </StackPanel>
+                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource PlayerPlateText}"/>
+                        </Grid>
                         <Border.Style>
-                            <Style TargetType="Border" BasedOn="{StaticResource WholePlayerBorder}">
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="Opacity" Value="0.5"/>
-                                <Style.Triggers>                        
-                                    <DataTrigger Binding="{Binding DataContext.ReadyToCollectAnswers, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
-                                        <Setter Property="Background" Value="{Binding ColorCode}" />
-                                    </DataTrigger>    
-
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding isInQueue}" Value="True"/>
-                                            <Condition Binding="{Binding DataContext.ReadyToCollectAnswers, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True"/>
-                                        </MultiDataTrigger.Conditions>
-                                        <MultiDataTrigger.Setters>
-                                            <Setter Property="Opacity" Value="1"/>
-                                        </MultiDataTrigger.Setters>
-                                    </MultiDataTrigger>
-                                    <DataTrigger Binding="{Binding isInQueue}" Value="False">
-                            
-                                    </DataTrigger>
+                            <Style TargetType="Border" BasedOn="{StaticResource PlayerPlate}">
+                                <Style.Triggers>
                                     <MultiDataTrigger>
                                         <MultiDataTrigger.Conditions>
                                             <Condition Binding="{Binding isSelected}" Value="True"/>

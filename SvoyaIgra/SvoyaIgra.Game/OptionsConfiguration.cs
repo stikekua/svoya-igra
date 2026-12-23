@@ -12,6 +12,7 @@ static class OptionsConfiguration
     {
         services.Configure<MultimediaStoreOptions>(config.GetSection("MultimediaStore"));
         services.Configure<GameResultsOptions>(config.GetSection("GameResults"));
+        services.Configure<PlayScreenThemeOptions>(config.GetSection("Theme"));
         return services;
     }
 }

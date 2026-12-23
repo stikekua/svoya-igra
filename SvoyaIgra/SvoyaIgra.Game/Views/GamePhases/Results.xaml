@@ -11,9 +11,7 @@
     <Grid>
     <Viewbox Visibility="{Binding IsScoreBarsShown, Converter={StaticResource visibilityCollapsedConverter}}">
         <StackPanel>
-            <Label Content="Results" Margin="10"
-                   VerticalAlignment="Center" HorizontalAlignment="Center" 
-                   Foreground="{StaticResource QuestionsFontColor}"/>
+            <TextBlock Text="Results" Margin="10" Style="{StaticResource TopicTextBlockStyle}" FontSize="14"/>
 
             <StackPanel Orientation="Horizontal" Margin="0 10" VerticalAlignment="Bottom">
                 <StackPanel.Resources>
@@ -21,7 +19,9 @@
                         <Setter Property="HorizontalAlignment" Value="Center"/>
                         <Setter Property="VerticalAlignment" Value="Center"/>
                         <Setter Property="Margin" Value="5 0"/>
-                        <Setter Property="Fill"  Value="{StaticResource QuestionsFontColor}"/>
+                        <Setter Property="Fill" Value="White"/>
+                        <Setter Property="FontFamily" Value="{DynamicResource PlayQuestionFont}"/>
+                        <Setter Property="StrokeThickness" Value="2"/>
                         <Setter Property="FontWeight" Value="Bold"/>
                         <Setter Property="Stroke" Value="Black"/>
                     </Style>
@@ -50,7 +50,9 @@
                         <Setter Property="HorizontalAlignment" Value="Center"/>
                         <Setter Property="VerticalAlignment" Value="Center"/>
                         <Setter Property="Margin" Value="5 0"/>
-                        <Setter Property="Fill"  Value="{StaticResource QuestionsFontColor}"/>
+                        <Setter Property="Fill" Value="White"/>
+                        <Setter Property="FontFamily" Value="{DynamicResource PlayQuestionFont}"/>
+                        <Setter Property="StrokeThickness" Value="2"/>
                         <Setter Property="FontWeight" Value="Bold"/>
                         <Setter Property="Stroke" Value="Black"/>
                     </Style>
@@ -61,7 +63,7 @@
                 </StackPanel.Resources>
                                 <helpers:OutlinedTextBlock Text="{Binding Name}"/>
                                 <helpers:OutlinedTextBlock Text="{Binding Score}"/>
-                                <Rectangle Fill="{Binding ColorCode}">
+                                <Rectangle Fill="{Binding ColorCode}" Stroke="{DynamicResource PlayPlayerEdge}" StrokeThickness="0.5">
                                     <Rectangle.Height>
                                         <MultiBinding Converter="{StaticResource scoreRelativeConverter}" ConverterParameter="150">
                                             <Binding Path="Score"/>

@@ -12,6 +12,8 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using SvoyaIgra.Game.Services;
+using SvoyaIgra.Game.Views.PlayScreen;
 
 namespace SvoyaIgra.Game.Views
 {
@@ -20,9 +22,13 @@ namespace SvoyaIgra.Game.Views
     /// </summary>
     public partial class PlayScreenWindow : Window
     {
-        public PlayScreenWindow()
+        public PlayScreenWindow(PlayScreenThemeService themes)
         {
             InitializeComponent();
+            void Apply() => ThemeResources.Apply(this, themes.Current);
+            Apply();
+            themes.Changed += Apply;
+            Closed += (_, _) => themes.Changed -= Apply;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)

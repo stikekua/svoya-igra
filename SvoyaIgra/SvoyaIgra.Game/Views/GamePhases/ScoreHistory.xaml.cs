@@ -20,11 +20,16 @@ namespace SvoyaIgra.Game.Views.GamePhases
         private const double Left = 110, Right = 30, Top = 56, Bottom = 20;
         private const double LabelWidth = 330;
 
+        /// <summary>The theme's text colour; every change of the theme sets it anew and redraws the chart, which is drawn in code.</summary>
+        private static readonly DependencyProperty ThemeTextProperty = DependencyProperty.Register(
+            "ThemeText", typeof(Brush), typeof(ScoreHistory), new PropertyMetadata(Brushes.White, (d, _) => ((ScoreHistory)d).Redraw()));
+
         private GameViewModel? _viewModel;
 
         public ScoreHistory()
         {
             InitializeComponent();
+            SetResourceReference(ThemeTextProperty, "PlayText");
             DataContextChanged += (_, _) =>
             {
                 if (_viewModel != null) _viewModel.PropertyChanged -= OnViewModelChanged;
@@ -47,7 +52,7 @@ namespace SvoyaIgra.Game.Views.GamePhases
             Table.ColumnDefinitions.Clear();
             if (_viewModel is not { IsHistoryShown: true, History: { } results, HistoryStats: { } stats }) return;
 
-            var text = (Brush)(TryFindResource("QuestionsFontColor") ?? Brushes.Yellow);
+            var text = (Brush)GetValue(ThemeTextProperty);
             var players = results.Players.Where(p => p.Index >= 0 && p.Index < stats.Players.Count).ToList();
             DrawChart(stats, players, text);
             DrawTable(stats, players, text);
@@ -65,7 +70,7 @@ namespace SvoyaIgra.Game.Views.GamePhases
             double Y(int score) => Top + (max - score) * (Chart.Height - Top - Bottom) / (max - min);
 
             // Axis: zero, top and bottom values.
-            AddLine(Left, Y(0), Chart.Width - Right, Y(0), Brushes.White, dashed: false); // not yellow: a player is yellow
+            AddLine(Left, Y(0), Chart.Width - Right, Y(0), (Brush)(TryFindResource("PlayAxis") ?? Brushes.White), dashed: false); // not the text colour: a player is yellow
             foreach (var value in new[] { max, min, 0 }.Distinct())
                 AddLabel(value.ToString(), 0, Y(value) - 20, text, 30, Left - 15, TextAlignment.Right);
 
@@ -81,11 +86,12 @@ namespace SvoyaIgra.Game.Views.GamePhases
                 start = i;
             }
 
+            var edge = (Brush)(TryFindResource("PlayPlayerEdge") ?? Brushes.Black);
             foreach (var player in players)
             {
                 var path = new PointCollection(points.Select((p, i) => new Point(X(i), Y(p.Scores[player.Index]))));
-                // A dark edge under each line keeps a blue player readable on the blue background.
-                Chart.Children.Add(new Polyline { Points = path, Stroke = Brushes.Black, StrokeThickness = 11, StrokeLineJoin = PenLineJoin.Round, Opacity = 0.45 });
+                // An edge under each line keeps a blue player readable on a blue background.
+                Chart.Children.Add(new Polyline { Points = path, Stroke = edge, StrokeThickness = 11, StrokeLineJoin = PenLineJoin.Round, Opacity = 0.45 });
                 Chart.Children.Add(new Polyline { Points = path, Stroke = ColorOf(player.Color), StrokeThickness = 7, StrokeLineJoin = PenLineJoin.Round });
             }
         }
@@ -112,7 +118,7 @@ namespace SvoyaIgra.Game.Views.GamePhases
                 var header = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
                 header.Children.Add(new Rectangle { Width = 44, Height = 14, Fill = ColorOf(player.Color), Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
                 header.Children.Add(Cell($"{player.Name} {stats.Players[player.Index].FinalScore}", text, bold: true));
-                Place(header, 0, c + 1);
+                Place(new Viewbox { Child = header, StretchDirection = StretchDirection.DownOnly }, 0, c + 1); // a long name shrinks
             }
 
             for (var r = 0; r < rows.Length; r++)

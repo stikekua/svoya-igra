@@ -1276,12 +1276,13 @@ namespace SvoyaIgra.Game.ViewModels
         
         #endregion
 
-        public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup)
+        public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup, PlayScreenThemeService themes)
         {
             WindowLocator = new WindowLocator();
             _multimediaService = multimediaService;
             _results = results;
             InitSession(sessionSetup);
+            if (themes.Error != null) Log($"Play screen theme: Classic. {themes.Error}");
 
             CloseAppCommand = new RelayCommand(CloseAppMethod);
             OpenPresentScreenCommand = new RelayCommand(OpenPresentScreenMethod);

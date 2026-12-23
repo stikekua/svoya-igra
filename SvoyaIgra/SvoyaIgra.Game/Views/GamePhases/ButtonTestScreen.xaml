@@ -1,11 +1,12 @@
 <UserControl x:Class="SvoyaIgra.Game.Views.GamePhases.ButtonTestScreen"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers">
     <!-- Play screen overlay while GameViewModel.IsButtonTestRunning: who pressed, in order, large. -->
     <Grid Background="#E6000000">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="Button test" Style="{StaticResource TopicTextBlockStyle}" FontSize="72"/>
-            <TextBlock Text="Press your button" Foreground="White" FontFamily="{StaticResource PlayscreenFont}"
+            <TextBlock Text="Button test" Style="{StaticResource TopicTextBlockStyle}" Foreground="White" FontSize="72"/>
+            <TextBlock Text="Press your button" Foreground="White" FontFamily="{DynamicResource PlayQuestionFont}"
                        FontSize="32" HorizontalAlignment="Center" Margin="0 10 0 50"/>
             <ItemsControl ItemsSource="{Binding AnswerQueue}" HorizontalAlignment="Center" MinHeight="180">
                 <ItemsControl.ItemsPanel>
@@ -18,19 +19,9 @@
                         <Border Background="{Binding ColorCode}" CornerRadius="12" Padding="24 20" Margin="16 0"
                                 BorderBrush="White" BorderThickness="4" Width="400">
                             <StackPanel>
-                                <TextBlock Text="{Binding Position}" FontFamily="{StaticResource PlayscreenFont}"
-                                           FontSize="64" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect ShadowDepth="0" BlurRadius="8" Color="Black" Opacity="1"/>
-                                    </TextBlock.Effect>
-                                </TextBlock>
+                                <helpers:OutlinedTextBlock Text="{Binding Position}" FontSize="64" Style="{StaticResource PlayerPlateLine}"/>
                                 <Viewbox StretchDirection="DownOnly" Height="54"><!-- a long name shrinks to fit -->
-                                    <TextBlock Text="{Binding Name}" FontFamily="{StaticResource PlayscreenFont}"
-                                               FontSize="40" FontWeight="Bold" Foreground="White">
-                                        <TextBlock.Effect>
-                                            <DropShadowEffect ShadowDepth="0" BlurRadius="8" Color="Black" Opacity="1"/>
-                                        </TextBlock.Effect>
-                                    </TextBlock>
+                                    <helpers:OutlinedTextBlock Text="{Binding Name}" FontSize="40" Style="{StaticResource PlayerPlateLine}"/>
                                 </Viewbox>
                             </StackPanel>
                         </Border>

@@ -11,21 +11,24 @@
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800"
              d:Background="White">
-    <Grid >
+    <!-- The same 1920x1080 stage as the board: the players stay where they were, the question takes the board's place. -->
+    <Viewbox>
+    <Grid Width="1920" Height="1080">
         <Grid.RowDefinitions>
-            <RowDefinition Height="150"/>
-            <RowDefinition Height="900"/>
+            <RowDefinition Height="170"/>
+            <RowDefinition Height="870"/>
+            <RowDefinition Height="40"/>
         </Grid.RowDefinitions>
 
         <views:ScoreBoard Grid.Row="0" 
-                          VerticalAlignment="top" Margin="0  10"
+                          VerticalAlignment="Center"
                           DataContext="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext}"/>       
 
         <questions:QuestionIntro Grid.Row="1"
                                  Visibility="{Binding IsQuestionIntroShown, Converter={StaticResource visibilityCollapsedConverter}}"/>
 
         <!-- Hidden, not Collapsed, under the topic and price: the media elements inside stay loaded -->
-        <Viewbox Grid.Row="1" Stretch="Uniform" Margin="10">
+        <Viewbox Grid.Row="1" Stretch="Uniform" Margin="40 0">
             <Viewbox.Style>
                 <Style TargetType="Viewbox">
                     <Style.Triggers>
@@ -60,5 +63,6 @@
             </StackPanel>
         </Viewbox>        
     </Grid>
+    </Viewbox>
 
 </UserControl>

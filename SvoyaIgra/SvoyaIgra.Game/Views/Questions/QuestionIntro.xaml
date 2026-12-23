@@ -1,11 +1,15 @@
 <UserControl x:Class="SvoyaIgra.Game.Views.Questions.QuestionIntro"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen">
     <!-- Play screen, while GameViewModel.IsQuestionIntroShown: the opened question's topic and price, then the question. -->
-    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-        <Viewbox StretchDirection="DownOnly" MaxWidth="1800"><!-- a long topic shrinks to fit -->
-            <TextBlock Text="{Binding CurrentQuestion.TopicName}" Style="{StaticResource TopicTextBlockStyle}" FontSize="96"/>
-        </Viewbox>
-        <TextBlock Text="{Binding CurrentQuestion.Price}" Style="{StaticResource TopicTextBlockStyle}" FontSize="240" Margin="0 30 0 0"/>
-    </StackPanel>
+    <ContentControl Style="{StaticResource QuestionPanel}">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <play:FittedTextBlock SourceText="{Binding CurrentQuestion.TopicName}" LargestSize="110" BoxWidth="1700" BoxHeight="260"
+                                  FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}"
+                                  Foreground="{DynamicResource PlayTopic}"/>
+            <TextBlock Text="{Binding CurrentQuestion.Price}" Style="{StaticResource TopicTextBlockStyle}"
+                       Foreground="{DynamicResource PlayPrice}" FontSize="260" LineStackingStrategy="BlockLineHeight" LineHeight="300" Margin="0 40 0 0"/>
+        </StackPanel>
+    </ContentControl>
 </UserControl>

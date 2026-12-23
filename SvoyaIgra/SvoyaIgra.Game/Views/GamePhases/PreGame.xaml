@@ -3,13 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers"
              xmlns:local="clr-namespace:SvoyaIgra.Game.Views.GamePhases"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800">
     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-        <Label Content="Game is about to start, get yourself comfortable and be ready" HorizontalAlignment="Center"
-               FontSize="25"
-               Foreground="{StaticResource QuestionsFontColor}"/>
+        <TextBlock Text="Game is about to start, get yourself comfortable and be ready" HorizontalAlignment="Center"
+                   FontSize="44" FontFamily="{DynamicResource PlayQuestionFont}" FontWeight="{DynamicResource PlayQuestionWeight}"
+                   Foreground="{DynamicResource PlayText}"/>
         <!-- The players, as the host types their names in the cockpit's setup -->
         <ItemsControl ItemsSource="{Binding Players}" HorizontalAlignment="Center" Margin="0 60 0 0">
             <ItemsControl.ItemsPanel>
@@ -23,12 +24,7 @@
                     <Border Background="{Binding ColorCode}" CornerRadius="12" Padding="24 18" Margin="16 0"
                             BorderBrush="White" BorderThickness="3" Width="400" Height="100">
                         <Viewbox StretchDirection="DownOnly">
-                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource PlayscreenFont}"
-                                       FontSize="40" FontWeight="Bold" Foreground="White">
-                                <TextBlock.Effect>
-                                    <DropShadowEffect ShadowDepth="0" BlurRadius="8" Color="Black" Opacity="1"/>
-                                </TextBlock.Effect>
-                            </TextBlock>
+                            <helpers:OutlinedTextBlock Text="{Binding Name}" FontSize="44" Style="{StaticResource PlayerPlateLine}"/>
                         </Viewbox>
                     </Border>
                 </DataTemplate>

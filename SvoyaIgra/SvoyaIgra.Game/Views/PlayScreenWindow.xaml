@@ -13,7 +13,7 @@
         mc:Ignorable="d"
         Title="PlayScreenWindow" 
         Height="1080" Width="1920"
-        Background="{StaticResource MainGameBackground}"
+        Background="{DynamicResource PlayBackground}"
         WindowState="{Binding PlayScreenWindowState, UpdateSourceTrigger=PropertyChanged}"
         DataContext="{Binding Source={StaticResource Locator}, Path=GameViewModel}"
         Loaded="Window_Loaded">

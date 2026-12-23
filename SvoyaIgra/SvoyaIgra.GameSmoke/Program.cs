@@ -6,6 +6,7 @@
 //   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- [--connection "<cs>"] [--provider SqlServer]
 //                                                          [--lang ru|en] [--allow-azure] [--stuck-after 60]
 //   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --offline-startup     (Offline.cs: no database)
+//   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --themes              (Themes.cs: the play screen in every theme, no database)
 //   ... -- --offline-game <package.sgpack> --results-out <results.sgresult>        (Offline.cs; the run starts it itself)
 //
 // Default connection: LocalDB database SvoyaIgra. Creates one game session per run in that database.
@@ -66,6 +67,7 @@ public static partial class Program
         Environment.SetEnvironmentVariable("ConnectionStrings__SvoyaIgraDbContext", options.Connection);
         Environment.SetEnvironmentVariable("Database__Provider", options.Provider);
         Environment.SetEnvironmentVariable("GameResults__Path", ResultsFolder);
+        Environment.SetEnvironmentVariable("Theme__Path", Path.Combine(ResultsFolder, "theme.json")); // never the theme of this PC
         if (!UseGameBin()) return 3;
 
         var server = StartButtonServer();
@@ -1502,11 +1504,12 @@ public static partial class Program
                 case "--lang" when i + 1 < args.Length: lang = args[++i]; break;
                 case "--allow-azure": allowAzure = true; break;
                 case "--offline-startup": mode = "offline-startup"; break;
+                case "--themes": mode = "themes"; break;
                 case "--offline-game" when i + 1 < args.Length: mode = "offline-game"; package = args[++i]; break;
                 case "--results-out" when i + 1 < args.Length: resultsOut = args[++i]; break;
                 case "--stuck-after" when i + 1 < args.Length: _stuckAfter = TimeSpan.FromSeconds(int.Parse(args[++i])); break;
                 default:
-                    Console.Error.WriteLine($"Unknown argument {args[i]}. Use --connection, --provider, --lang, --allow-azure, --stuck-after <seconds>, --offline-startup.");
+                    Console.Error.WriteLine($"Unknown argument {args[i]}. Use --connection, --provider, --lang, --allow-azure, --stuck-after <seconds>, --offline-startup, --themes.");
                     return null;
             }
         }

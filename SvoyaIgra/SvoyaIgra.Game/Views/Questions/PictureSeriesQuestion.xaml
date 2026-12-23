@@ -27,8 +27,8 @@
                         <Style TargetType="TextBlock">
                             <Setter Property="Opacity" Value="0.85"/>
                             <Setter Property="Margin" Value="10 5"/>
-                            <Setter Property="Foreground" Value="{StaticResource QuestionsFontColor}"/>
-                            <Setter Property="FontFamily" Value="{StaticResource PlayscreenFont}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource PlayText}"/>
+                            <Setter Property="FontFamily" Value="{DynamicResource PlayQuestionFont}"/>
                             <Setter Property="FontWeight" Value="Bold"/>
                             <Setter Property="FontSize" Value="24"/>
                             <Setter Property="HorizontalAlignment" Value="Right"/>
