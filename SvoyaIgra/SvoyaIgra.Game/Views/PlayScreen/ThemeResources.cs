@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
@@ -28,26 +29,33 @@ public static class ThemeResources
     {
         var line = t.GridLine == null ? 0 : 1; // two cells side by side: 2 px
         var border = t.TileBorder == null ? 0 : 4;
+        var onBoard = t.QuestionOnBoard && t.Board != null;
         return new ThemeDictionary
         {
             ["PlayBackground"] = Background(t),
-            ["PlayBoard"] = Brush(t.Board),
+            ["PlayBoard"] = t.Board == null ? Brushes.Transparent : Freeze(new LinearGradientBrush(Stops(t.Board), new Point(0, 0.5), new Point(1, 0.4))),
             ["PlayTile"] = Brush(t.Tile),
             ["PlayTileMargin"] = new Thickness(t.TileGap / 2),
             ["PlayTileBorder"] = Brush(t.TileBorder),
             ["PlayTileInnerBorder"] = t.TileBorder == null || t.Tile == null ? Brushes.Transparent : Freeze(new SolidColorBrush(Darker(ColorOf(t.Tile)))),
             ["PlayTileBorderThickness"] = new Thickness(border),
+            // The panel of a question: a large tile, or the board itself.
+            ["PlayQuestionTile"] = Brush(onBoard ? null : t.Tile),
+            ["PlayQuestionTileBorderThickness"] = new Thickness(onBoard ? 0 : border),
             ["PlayGridLine"] = Brush(t.GridLine),
             ["PlayGridLineThickness"] = new Thickness(line),
             ["PlayTopic"] = Brush(t.Topic),
             ["PlayPrice"] = Brush(t.Price),
             ["PlayQuestion"] = Brush(t.Question),
+            ["PlayIntroTopic"] = Brush(onBoard ? t.Question : t.Topic),
+            ["PlayIntroPrice"] = Brush(onBoard ? t.Question : t.Price),
             ["PlayText"] = Brush(t.Text),
             // The zero line of the history: not the text colour, which may be a player's yellow.
             ["PlayAxis"] = t.Background.Average(ThemeColor.Luminance) < 0.4 ? Brushes.White : Brushes.Black,
             // The edge of a player's plate, bar and history line: a blue player must not sink into a dark blue background.
             ["PlayPlayerEdge"] = t.Background.Average(ThemeColor.Luminance) < 0.12 ? Brushes.White : Brushes.Black,
             ["PlayShadowVisibility"] = t.TextShadow ? Visibility.Visible : Visibility.Collapsed,
+            ["PlayQuestionShadowVisibility"] = t.QuestionShadow ? Visibility.Visible : Visibility.Collapsed,
             ["PlayUppercaseTopics"] = t.UppercaseTopics,
             ["PlayBoardFont"] = FontOf(t.BoardFont),
             ["PlayBoardWeight"] = WeightOf(t.BoardFont, board: true),
@@ -78,11 +86,14 @@ public static class ThemeResources
     private static Brush Background(PlayScreenTheme t)
     {
         if (t.BackgroundKind == ThemeBackground.Solid || t.Background.Count == 1) return Brush(t.Background[0]);
-        var stops = new GradientStopCollection(t.Background.Select((c, i) => new GradientStop(ColorOf(c), (double)i / (t.Background.Count - 1))));
+        var stops = Stops(t.Background);
         return Freeze(t.BackgroundKind == ThemeBackground.Radial
             ? new RadialGradientBrush(stops) { RadiusX = 0.7, RadiusY = 0.7 }
             : new LinearGradientBrush(stops, new Point(0, 0), new Point(1, 0.2)));
     }
+
+    private static GradientStopCollection Stops(IReadOnlyList<string> colors) =>
+        new(colors.Select((c, i) => new GradientStop(ColorOf(c), (double)i / Math.Max(1, colors.Count - 1))));
 
     private static Brush Brush(string? color) => color == null ? Brushes.Transparent : Freeze(new SolidColorBrush(ColorOf(color)));
 

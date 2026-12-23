@@ -44,6 +44,9 @@ public sealed class PlayScreenThemeTests : IDisposable
         theme = theme with { Tile = "#000000" };
         Assert.Equal(21, theme.Contrasts().Single(c => c.What == "Topics").Ratio, 1);
         Assert.Equal(1, theme.Contrasts().Single(c => c.What == "Other text").Ratio, 1);
+
+        theme = theme with { Question = "#FFFFFF", Board = ["#000000", "#FFFFFF"], QuestionOnBoard = true };
+        Assert.Equal(1, theme.Contrasts().Single(c => c.What == "Question").Ratio, 1);
     }
 
     [Fact]
@@ -57,7 +60,8 @@ public sealed class PlayScreenThemeTests : IDisposable
         Assert.Null(error);
         Assert.Equal(PlayScreenThemes.MyTheme, settings.Current.Name);
         Assert.Equal(mine.Background, settings.Mine!.Background);
-        Assert.Equal(mine, settings.Mine with { Background = mine.Background });
+        Assert.Equal(mine.Board, settings.Mine.Board);
+        Assert.Equal(mine, settings.Mine with { Background = mine.Background, Board = mine.Board });
     }
 
     [Fact]

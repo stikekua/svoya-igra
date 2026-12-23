@@ -60,9 +60,9 @@
                 <ControlTemplate TargetType="ContentControl">
                     <Grid>
                         <Border Background="{DynamicResource PlayBoard}" Margin="-14"/>
-                        <Border Background="{DynamicResource PlayTile}"
-                                BorderBrush="{DynamicResource PlayTileBorder}" BorderThickness="{DynamicResource PlayTileBorderThickness}">
-                            <Border BorderBrush="{DynamicResource PlayTileInnerBorder}" BorderThickness="{DynamicResource PlayTileBorderThickness}"/>
+                        <Border Background="{DynamicResource PlayQuestionTile}"
+                                BorderBrush="{DynamicResource PlayTileBorder}" BorderThickness="{DynamicResource PlayQuestionTileBorderThickness}">
+                            <Border BorderBrush="{DynamicResource PlayTileInnerBorder}" BorderThickness="{DynamicResource PlayQuestionTileBorderThickness}"/>
                         </Border>
                         <ContentPresenter/>
                     </Grid>

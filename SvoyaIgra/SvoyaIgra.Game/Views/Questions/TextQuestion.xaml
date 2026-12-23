@@ -29,7 +29,7 @@
     <ContentControl Style="{StaticResource QuestionPanel}">
         <Viewbox Margin="60 40">
             <Grid>
-                <TextBlock Style="{StaticResource QuestionText}" Foreground="Black" Visibility="{DynamicResource PlayShadowVisibility}">
+                <TextBlock Style="{StaticResource QuestionText}" Foreground="Black" Visibility="{DynamicResource PlayQuestionShadowVisibility}">
                     <TextBlock.RenderTransform><TranslateTransform X="1" Y="1"/></TextBlock.RenderTransform>
                 </TextBlock>
                 <TextBlock Style="{StaticResource QuestionText}" Foreground="{DynamicResource PlayQuestion}"/>

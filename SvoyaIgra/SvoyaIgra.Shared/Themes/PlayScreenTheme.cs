@@ -17,8 +17,8 @@ public sealed record PlayScreenTheme
     /// <summary>One colour, or the stops of the gradient: from the middle to the edges, or from left to right.</summary>
     public required IReadOnlyList<string> Background { get; init; }
 
-    /// <summary>The panel behind the tiles; null: none.</summary>
-    public string? Board { get; init; }
+    /// <summary>The panel behind the tiles, one colour or a gradient from left to right; null: none.</summary>
+    public IReadOnlyList<string>? Board { get; init; }
     /// <summary>The colour of a cell and of the panel under a question; null: they lie on the background.</summary>
     public string? Tile { get; init; }
     public string? TileBorder { get; init; }
@@ -35,8 +35,12 @@ public sealed record PlayScreenTheme
 
     public ThemeFont BoardFont { get; init; }
     public ThemeFont QuestionFont { get; init; }
-    /// <summary>A hard black shadow under the text of the tiles.</summary>
+    /// <summary>A question lies straight on the board panel, not on a tile.</summary>
+    public bool QuestionOnBoard { get; init; }
+    /// <summary>A hard black shadow under the text of the board.</summary>
     public bool TextShadow { get; init; }
+    /// <summary>The same under a question.</summary>
+    public bool QuestionShadow { get; init; }
     /// <summary>Topic names on the board in capitals (a question never is: long text reads worse).</summary>
     public bool UppercaseTopics { get; init; }
 
@@ -51,7 +55,7 @@ public sealed record PlayScreenTheme
         [
             ("Topics", ThemeColor.WorstContrast(Topic, under)),
             ("Prices", ThemeColor.WorstContrast(Price, under)),
-            ("Question", ThemeColor.WorstContrast(Question, under)),
+            ("Question", ThemeColor.WorstContrast(Question, QuestionOnBoard && Board != null ? Board : under)),
             ("Other text", ThemeColor.WorstContrast(Text, Background)),
         ];
     }
@@ -61,5 +65,6 @@ public sealed record PlayScreenTheme
         Background is { Count: > 0 } && TileGap is >= 0 and <= 40
         && Enum.IsDefined(BackgroundKind) && Enum.IsDefined(BoardFont) && Enum.IsDefined(QuestionFont)
         && Background.Concat([Topic, Price, Question, Text]).All(ThemeColor.IsColor)
-        && new[] { Board, Tile, TileBorder, GridLine }.All(c => c == null || ThemeColor.IsColor(c));
+        && Board is null or { Count: > 0 } && (Board ?? []).All(ThemeColor.IsColor)
+        && new[] { Tile, TileBorder, GridLine }.All(c => c == null || ThemeColor.IsColor(c));
 }

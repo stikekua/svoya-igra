@@ -7,9 +7,9 @@
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
             <play:FittedTextBlock SourceText="{Binding CurrentQuestion.TopicName}" LargestSize="110" BoxWidth="1700" BoxHeight="260"
                                   FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}"
-                                  Foreground="{DynamicResource PlayTopic}"/>
+                                  Foreground="{DynamicResource PlayIntroTopic}"/>
             <TextBlock Text="{Binding CurrentQuestion.Price}" Style="{StaticResource TopicTextBlockStyle}"
-                       Foreground="{DynamicResource PlayPrice}" FontSize="260" LineStackingStrategy="BlockLineHeight" LineHeight="300" Margin="0 40 0 0"/>
+                       Foreground="{DynamicResource PlayIntroPrice}" FontSize="260" LineStackingStrategy="BlockLineHeight" LineHeight="300" Margin="0 40 0 0"/>
         </StackPanel>
     </ContentControl>
 </UserControl>
