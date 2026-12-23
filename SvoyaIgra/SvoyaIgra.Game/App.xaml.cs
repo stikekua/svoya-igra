@@ -62,6 +62,7 @@ namespace SvoyaIgra.Game
                 // Register all ViewModels.
                 services.AddSingleton<GameViewModel>();
                 services.AddSingleton<QuestionsSetupViewModel>();
+                services.AddSingleton<ThemeViewModel>();
 
                 // Register all the Windows of the applications.
                 services.AddTransient<CockpitWindow>();

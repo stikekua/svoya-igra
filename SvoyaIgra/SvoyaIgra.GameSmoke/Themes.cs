@@ -66,6 +66,7 @@ public static partial class Program
             await ThemeScreens(vm, text, theme.Name);
         }
         CheckFonts();
+        await MyTheme(vm, themes);
     }
 
     /// <summary>
@@ -101,6 +102,57 @@ public static partial class Program
             var missing = glyphs == null ? letters : string.Concat(letters.Where(c => !glyphs.CharacterToGlyphMap.ContainsKey(c)));
             Check(missing == "", $"{font} has every letter (missing '{missing}')");
         }
+    }
+
+    /// <summary>The Look step: choosing, My theme with good and bad colours, the file, and a play screen opened again.</summary>
+    private static async Task MyTheme(GameViewModel vm, PlayScreenThemeService themes)
+    {
+        var look = App.ServiceProvider.GetRequiredService<ThemeViewModel>();
+        string Color(string key) => PlayScreen().TryFindResource(key) is SolidColorBrush b ? $"#{b.Color.R:X2}{b.Color.G:X2}{b.Color.B:X2}" : "";
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+        vm.ShowSetupCommand.Execute(null);
+        await Step(500);
+        Check(Views().Contains("LookPanel") && Texts("SetupPanel").Contains("7. Look"), "the setup has the Look step");
+        Check(look.Names.SequenceEqual(["Classic", "TV studio", "Jeopardy", "2024"]), $"four ready themes (got {string.Join(", ", look.Names)})");
+
+        look.Selected = "Jeopardy";
+        await Step(300);
+        Check(Color("PlayPrice") == "#D69F4C", $"a theme chosen in the cockpit is on the play screen at once (got {Color("PlayPrice")})");
+        SaveScreenshot("CockpitWindow", Path.Combine(ThemeShots, "cockpit-look.png"));
+
+        look.EditCommand.Execute(null);
+        var background = look.Fields.Single(f => f.Label == "Background");
+        var topics = look.Fields.Single(f => f.Label == "Topics");
+        Check(look.Selected == PlayScreenThemes.MyTheme && look.IsEditing && look.Fields.Any(f => f.Label == "Tiles") && look.Fields.All(f => f.Label != "Lines"),
+            $"Edit makes my theme with the colours of its base ({string.Join(", ", look.Fields.Select(f => f.Label))})");
+        topics.Text = "#1B2";
+        Check(!topics.IsValid && Color("PlayTopic") == "#FFFFFF", "a colour half typed changes nothing");
+        topics.Text = "#1b2a9a";
+        background.Text = "#202020, #404040";
+        look.QuestionFont = ThemeFont.Montserrat;
+        await Step(500);
+        Check(topics.IsValid && Color("PlayTopic") == "#1B2A9A" && PlayScreen().TryFindResource("PlayBackground") is LinearGradientBrush, "good colours are on the play screen at once");
+        Check(look.Warning.Contains("topics"), $"dark on dark is warned about (got '{look.Warning}')");
+        CheckCells("my theme");
+        SaveScreenshot("CockpitWindow", Path.Combine(ThemeShots, "cockpit-my-theme.png"));
+        vm.HideSetupCommand.Execute(null);
+
+        vm.ClosePresentScreenCommand.Execute(null);
+        await Step(300);
+        vm.OpenPresentScreenCommand.Execute(null);
+        await Step(800);
+        Check(Color("PlayTopic") == "#1B2A9A", "a play screen opened again has the theme");
+        var (saved, error) = PlayScreenThemeStore.Load(Environment.GetEnvironmentVariable("Theme__Path")!);
+        Check(error == null && saved.Selected == PlayScreenThemes.MyTheme && saved.Mine is { Topic: "#1B2A9A", BasedOn: "Jeopardy", QuestionFont: ThemeFont.Montserrat }, $"my theme is in the file ({error})");
+
+        look.Selected = "Classic";
+        look.Confirm = _ => false;
+        look.EditCommand.Execute(null);
+        Check(look.Selected == "Classic" && themes.Settings.Mine?.Topic == "#1B2A9A", "my theme is not replaced without a yes");
+        look.Selected = PlayScreenThemes.MyTheme;
+        look.ResetCommand.Execute(null);
+        Check(look.Current is { Topic: "#FFFFFF", TileGap: 16, Name: PlayScreenThemes.MyTheme } && look.Warning == "", "Reset brings back the base");
+        await Step(300);
     }
 
     private static Window PlayScreen() => Application.Current.Windows.Cast<Window>().Single(w => w.GetType().Name == "PlayScreenWindow");

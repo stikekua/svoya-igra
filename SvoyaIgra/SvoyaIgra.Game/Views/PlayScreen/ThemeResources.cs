@@ -33,7 +33,7 @@ public static class ThemeResources
         return new ThemeDictionary
         {
             ["PlayBackground"] = Background(t),
-            ["PlayBoard"] = t.Board == null ? Brushes.Transparent : Freeze(new LinearGradientBrush(Stops(t.Board), new Point(0, 0.5), new Point(1, 0.4))),
+            ["PlayBoard"] = t.Board == null ? Brushes.Transparent : LeftToRight(t.Board),
             ["PlayTile"] = Brush(t.Tile),
             ["PlayTileMargin"] = new Thickness(t.TileGap / 2),
             ["PlayTileBorder"] = Brush(t.TileBorder),
@@ -91,6 +91,9 @@ public static class ThemeResources
             ? new RadialGradientBrush(stops) { RadiusX = 0.7, RadiusY = 0.7 }
             : new LinearGradientBrush(stops, new Point(0, 0), new Point(1, 0.2)));
     }
+
+    public static Brush LeftToRight(IReadOnlyList<string> colors) =>
+        colors.Count == 1 ? Brush(colors[0]) : Freeze(new LinearGradientBrush(Stops(colors), new Point(0, 0.5), new Point(1, 0.4)));
 
     private static GradientStopCollection Stops(IReadOnlyList<string> colors) =>
         new(colors.Select((c, i) => new GradientStop(ColorOf(c), (double)i / Math.Max(1, colors.Count - 1))));

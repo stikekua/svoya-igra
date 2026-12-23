@@ -1,6 +1,7 @@
 <UserControl x:Class="SvoyaIgra.Game.Views.Cockpit.SetupPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:cockpit="clr-namespace:SvoyaIgra.Game.Views.Cockpit"
              xmlns:enums="clr-namespace:SvoyaIgra.Game.Enums">
     <!-- Setup steps in order, each with its status. DataContext: GameViewModel (inherited).
          The PreGame screen of the cockpit, and the Setup overlay during the game. -->
@@ -209,7 +210,15 @@
                 </StackPanel>
             </Border>
 
-            <!-- 7. Start game: needs questions; not in the Setup overlay -->
+            <!-- 7. Look: the theme of the play screen -->
+            <Border Style="{StaticResource Step}">
+                <DockPanel>
+                    <TextBlock Text="7. Look" Style="{StaticResource StepTitle}" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0 6 0 0"/>
+                    <cockpit:LookPanel/>
+                </DockPanel>
+            </Border>
+
+            <!-- 8. Start game: needs questions; not in the Setup overlay -->
             <Border>
                 <Border.Style>
                     <Style TargetType="Border" BasedOn="{StaticResource Step}">
@@ -221,7 +230,7 @@
                     </Style>
                 </Border.Style>
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="7. Start" Style="{StaticResource StepTitle}"/>
+                    <TextBlock Text="8. Start" Style="{StaticResource StepTitle}"/>
                     <Button Content="Start game" Command="{Binding StartGameCommand}"
                             FontSize="20" FontWeight="Bold" Padding="24 10" Background="#FF9FE0A0"/>
                     <TextBlock Text="Load questions first (step 1)">

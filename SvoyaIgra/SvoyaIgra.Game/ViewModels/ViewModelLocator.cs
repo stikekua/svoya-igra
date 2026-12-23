@@ -10,4 +10,7 @@ public class ViewModelLocator
     public QuestionsSetupViewModel QuestionsSetupViewModel
         => App.ServiceProvider.GetRequiredService<QuestionsSetupViewModel>();
 
+    public ThemeViewModel ThemeViewModel
+        => App.ServiceProvider.GetRequiredService<ThemeViewModel>();
+
 }
