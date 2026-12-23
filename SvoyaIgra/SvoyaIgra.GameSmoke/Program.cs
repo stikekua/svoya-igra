@@ -1405,7 +1405,7 @@ public static partial class Program
         }
     }
 
-    /// <summary>Texts of the visible TextBlocks inside a visible view, in any window.</summary>
+    /// <summary>Texts of the visible TextBlocks and OutlinedTextBlocks inside a visible view, in any window.</summary>
     private static List<string> Texts(string view)
     {
         var texts = new List<string>();
@@ -1417,6 +1417,7 @@ public static partial class Program
             if (d is FrameworkElement { IsVisible: false }) return;
             inView |= d.GetType().Name == view;
             if (inView && d is TextBlock text) texts.Add(text.Text);
+            if (inView && d is SvoyaIgra.Game.ViewModels.Helpers.OutlinedTextBlock outlined) texts.Add(outlined.Text); // names and scores of the players
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i), inView);
         }
     }
