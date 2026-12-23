@@ -386,7 +386,12 @@ namespace SvoyaIgra.Game.ViewModels
             _multimediaService = multimediaService;
 
             ApplyQuestionChangesCommand = new RelayCommand(ApplyQuestionChangesMethod);
-            GetTestQuestionsCommand = new RelayCommand(GetTestQuestionsMethod);
+            GetTestQuestionsCommand = new RelayCommand(async p => await SafeAsync(() =>
+            {
+                RefuseWhileGameRuns();
+                GetTestQuestionsMethod(p);
+                return Task.CompletedTask;
+            }));
             CreateGameCommand = new RelayCommand(CreateGame_Execute, CreateGame_CanExecute);
             GetLastGameCommand = new RelayCommand(GetLastGame_Execute);
             GetRandomCatQuestionsCommand = new RelayCommand(GetRandomCatQuestionsMethod);
@@ -441,7 +446,12 @@ namespace SvoyaIgra.Game.ViewModels
                 SelectedSession = null;
                 ViewModelLocator.GameViewModel.SessionId = Guid.Empty;
                 ViewModelLocator.GameViewModel.BeginResults(Guid.NewGuid());
-                FinalQuestionSetup = new Question("some final question text", "some final question answer", 0, (QuestionTypeEnum)1, true, "Just Final question");
+                // Made-up final topics, one more than the players, as for a session.
+                FinalQuestions = Enumerable.Range(0, ViewModelLocator.GameViewModel.Players.Count + 1)
+                    .Select(i => new Question($"Final topic {i + 1}", $"Final topic {i + 1} question", $"answer for Final topic {i + 1}", 0) { TopicOrder = i })
+                    .ToList();
+                ViewModelLocator.GameViewModel.ResetFinal();
+                ViewModelLocator.GameViewModel.SetFinalTopics(FinalQuestions);
                 RefreshQuestionMethod(null);
             }
             catch (Exception e)

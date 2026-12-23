@@ -19,10 +19,16 @@ public sealed class OfflineSessionSetupService(OfflineGames games) : ISessionSet
     // ---- what the away game uses ----
 
     public Task<IReadOnlyList<SessionSummaryDto>> GetSessionsAsync() =>
-        Task.FromResult<IReadOnlyList<SessionSummaryDto>>(games.Games().Select(Summary).ToList());
+        Task.FromResult<IReadOnlyList<SessionSummaryDto>>(games.Games().Select(SummaryOrDamaged).ToList());
 
-    public Task<SessionSummaryDto?> GetSessionAsync(Guid sessionId) =>
-        Task.FromResult(games.Has(sessionId) ? Summary(sessionId) : null);
+    public Task<SessionSummaryDto?> GetSessionAsync(Guid sessionId)
+    {
+        try { return Task.FromResult(games.Has(sessionId) ? Summary(sessionId) : null); }
+        catch (Exception e) when (OfflineGames.IsDamage(e))
+        {
+            return Task.FromException<SessionSummaryDto?>(new SetupRuleException($"The files of this game are damaged: open its package again. ({e.Message})"));
+        }
+    }
 
     public Task<IReadOnlyList<PersonDto>> GetPeopleAsync() => Task.FromResult<IReadOnlyList<PersonDto>>([]);
 
@@ -96,7 +102,7 @@ public sealed class OfflineSessionSetupService(OfflineGames games) : ISessionSet
 
     public Task<IReadOnlyList<QuestionNoteDto>> GetQuestionNotesAsync(int questionId) =>
         Task.FromResult<IReadOnlyList<QuestionNoteDto>>(games.Games()
-            .SelectMany(id => games.Journal(id).Notes.Where(n => n.QuestionId == questionId)
+            .SelectMany(id => NotesOrNone(id).Where(n => n.QuestionId == questionId)
                 .Select(n => new QuestionNoteDto(id, n.At, (NoteKind)n.Kind, n.Text)))
             .OrderByDescending(n => n.At).ToList());
 
@@ -134,6 +140,23 @@ public sealed class OfflineSessionSetupService(OfflineGames games) : ISessionSet
         {
             return Task.FromException(e);
         }
+    }
+
+    /// <summary>One damaged game must not hide the others: it stays in the list and says what to do.</summary>
+    private SessionSummaryDto SummaryOrDamaged(Guid sessionId)
+    {
+        try { return Summary(sessionId); }
+        catch (Exception e) when (OfflineGames.IsDamage(e))
+        {
+            return new SessionSummaryDto(sessionId, Directory.GetCreationTimeUtc(games.GameFolder(sessionId)),
+                "Damaged: open its package again", "", SessionStatus.Prepared, null, [], null);
+        }
+    }
+
+    private IReadOnlyList<AwayNote> NotesOrNone(Guid sessionId)
+    {
+        try { return games.Journal(sessionId).Notes; }
+        catch (Exception e) when (OfflineGames.IsDamage(e)) { return []; }
     }
 
     private SessionSummaryDto Summary(Guid sessionId)

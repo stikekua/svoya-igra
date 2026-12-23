@@ -72,7 +72,7 @@ namespace SvoyaIgra.Game.ViewModels
             await RefreshSessionsAsync();
             await ReloadSessionAsync();
             SetupMessage = $"Package saved: {path}. The game is away now: it cannot change or be played here until its results are imported or away is cancelled."
-                           + (missing.Count > 0 ? $" No media found for: {string.Join(", ", missing)}." : "");
+                           + (missing.Count > 0 ? $" Media missing or not downloaded for: {string.Join(", ", missing)}. Check them and export again: away there is no way to get them." : "");
         });
 
         /// <summary>Home: the session can be changed again; the package made before can no longer be imported.</summary>

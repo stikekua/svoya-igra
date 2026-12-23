@@ -30,7 +30,8 @@ public sealed class OfflineGames(OfflineOptions options)
 
     /// <summary>
     /// Checks and unpacks a package; media go into <paramref name="mediaRoot"/>. Reopening the same package keeps the
-    /// journal. Another package of the same game replaces the journal before the start and is refused after it.
+    /// journal. Another package of the same game replaces the journal before the start and is refused after it. A damaged
+    /// journal is put aside and a new one started, with a note about it.
     /// </summary>
     public Guid OpenPackage(string packagePath, string mediaRoot)
     {
@@ -40,20 +41,43 @@ public sealed class OfflineGames(OfflineOptions options)
         {
             var journalPath = JournalPath(id);
             var keep = false;
-            if (File.Exists(journalPath))
+            var fresh = new AwayJournal { SessionId = id, PackageId = manifest.PackageId };
+            if (File.Exists(journalPath) && LoadOrPutAside(journalPath, fresh) is { } journal)
             {
-                var journal = AwayJournalStore.Load(journalPath);
                 if (journal.PackageId == manifest.PackageId) keep = true;
                 else if (journal.StartedAt != null)
                     throw new SetupLockedException("This game already started here with another package: finish it with that package.");
             }
             GamePackageFile.Extract(packagePath, GameFolder(id), mediaRoot);
-            if (!keep) AwayJournalStore.Save(journalPath, new AwayJournal { SessionId = id, PackageId = manifest.PackageId });
+            if (!keep) AwayJournalStore.Save(journalPath, fresh);
         }
         return id;
     }
 
-    /// <summary>Every unpacked game, newest package first.</summary>
+    private static AwayJournal? LoadOrPutAside(string journalPath, AwayJournal fresh)
+    {
+        try { return AwayJournalStore.Load(journalPath); }
+        catch (JsonException)
+        {
+            var now = DateTime.UtcNow;
+            var aside = $"{journalPath}.damaged-{now:yyyyMMddHHmmss}";
+            File.Copy(journalPath, aside, overwrite: true);
+            fresh.Notes.Add(new AwayNote(Guid.NewGuid(), now, (int)NoteKind.Auto,
+                $"The game's journal was damaged: a new one was started, the old one is kept as {Path.GetFileName(aside)}", null, null, null, null));
+            return null;
+        }
+    }
+
+    /// <summary>A file of an unpacked game is cut off, empty or gone (a power cut, a full disk).</summary>
+    public static bool IsDamage(Exception e) => e is JsonException or IOException or InvalidDataException;
+
+    private DateTime BuiltAt(Guid sessionId)
+    {
+        try { return Manifest(sessionId).BuiltAt; }
+        catch (Exception e) when (IsDamage(e)) { return DateTime.MinValue; }
+    }
+
+    /// <summary>Every unpacked game, newest package first; one with damaged files is in the list too.</summary>
     public IReadOnlyList<Guid> Games()
     {
         if (!Directory.Exists(options.Folder)) return [];
@@ -61,7 +85,7 @@ public sealed class OfflineGames(OfflineOptions options)
             .Where(d => File.Exists(Path.Combine(d, GamePackageFile.ManifestEntry)) && File.Exists(Path.Combine(d, AwayJournalStore.FileName)))
             .Select(d => Guid.TryParse(Path.GetFileName(d), out var g) ? g : Guid.Empty)
             .Where(g => g != Guid.Empty)
-            .OrderByDescending(g => Manifest(g).BuiltAt)
+            .OrderByDescending(BuiltAt)
             .ToList();
     }
 

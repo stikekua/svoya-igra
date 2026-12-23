@@ -162,13 +162,28 @@ namespace SvoyaIgra.Game.ViewModels
             NewSessionCommand = new RelayCommand(async _ => await SafeAsync(() => NewSessionAsync(NewSessionName)));
             OpenSessionCommand = new RelayCommand(async p => await SafeAsync(() => OpenSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id)),
                 p => (p as SessionSummaryDto ?? SelectedSession) != null);
-            ContinueSessionCommand = new RelayCommand(async p => await SafeAsync(() => ContinueSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id)),
+            ContinueSessionCommand = new RelayCommand(async p => await SafeAsync(async () =>
+                {
+                    RefuseWhileGameRuns();
+                    await ContinueSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id);
+                }),
                 p => (p as SessionSummaryDto ?? SelectedSession) is { Status: not SessionStatus.Prepared } s && (IsOffline || s.AwayPackageId == null));
             CreatePersonCommand = new RelayCommand(async _ => await SafeAsync(CreatePersonAsync), _ => !string.IsNullOrWhiteSpace(NewPersonName));
-            LoadIntoGameCommand = new RelayCommand(async _ => await SafeAsync(LoadIntoGameAsync),
+            LoadIntoGameCommand = new RelayCommand(async _ => await SafeAsync(async () =>
+                {
+                    RefuseWhileGameRuns();
+                    await LoadIntoGameAsync();
+                }),
                 _ => SelectedSession != null && !_hasErrors && (IsOffline || SelectedSession.AwayPackageId == null));
             RefreshChecksCommand = new RelayCommand(async _ => await SafeAsync(RefreshChecksAsync), _ => SelectedSession != null);
             InitBoardSteps();
+        }
+
+        /// <summary>Load into game, Continue and Test questions replace the whole board: not under a running game.</summary>
+        private void RefuseWhileGameRuns()
+        {
+            if (ViewModelLocator?.GameViewModel is { IsSessionGameRunning: true })
+                throw new SetupRuleException("A game is running: another board would replace it. Finish it first (phase Results). Changes of questions and texts reach the running game by themselves.");
         }
 
         private void RaiseSessionCommands()
@@ -286,6 +301,7 @@ namespace SvoyaIgra.Game.ViewModels
                 finally { _loadingSession = false; }
                 await RefreshBoardAsync();
                 await RefreshChecksAsync();
+                await ApplyToRunningGameAsync(); // loaded but not started: the game takes the new players and final topics
             });
             OnPropertyChanged(nameof(TeamCount)); // also puts the box back after a refusal
         }

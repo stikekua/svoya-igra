@@ -9,7 +9,7 @@ public sealed class OfflineSessionSetupServiceTests : IDisposable
 {
     private const string MediaId = "6f9619ff-8b86-d011-b42d-00cf4fc964ff";
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"svoyaigra-offline-{Guid.NewGuid():N}");
-    private readonly Guid _sessionId = Guid.NewGuid();
+    private Guid _sessionId = Guid.NewGuid();
     private readonly OfflineOptions _options;
 
     public OfflineSessionSetupServiceTests()
@@ -167,5 +167,37 @@ public sealed class OfflineSessionSetupServiceTests : IDisposable
         Assert.Empty(await service.GetNotesAsync(id));
         Assert.Equal(newer, (await service.GetSessionAsync(id))!.AwayPackageId);
         Assert.Equal(newer, games.SnapshotManifest(id).PackageId);
+    }
+
+    [Theory]
+    [InlineData("manifest.json", "")]
+    [InlineData("game.json", "{ \"hostName\": \"Ho")]
+    [InlineData("journal.json", "\0\0\0\0")]
+    public async Task One_damaged_game_does_not_block_the_others(string file, string content)
+    {
+        var (games, service) = New();
+        var package = Package();
+        var damaged = games.OpenPackage(package, MediaRoot);
+        await service.AddNoteAsync(damaged, "before");
+        File.WriteAllText(Path.Combine(games.GameFolder(damaged), file), content);
+
+        _sessionId = Guid.NewGuid();
+        var other = games.OpenPackage(Package(), MediaRoot);
+
+        var sessions = await service.GetSessionsAsync();
+        Assert.Equal(2, sessions.Count);
+        Assert.Equal("Friday", sessions.Single(s => s.Id == other).Name);
+        Assert.StartsWith("Damaged", sessions.Single(s => s.Id == damaged).Name);
+        await Assert.ThrowsAsync<SetupRuleException>(() => service.GetSessionAsync(damaged));
+        await service.GetQuestionNotesAsync(100);
+
+        games.OpenPackage(package, MediaRoot); // its package again repairs it
+
+        Assert.Equal("Friday", (await service.GetSessionAsync(damaged))!.Name);
+        var note = Assert.Single(await service.GetNotesAsync(damaged)).Text;
+        if (file == "journal.json") Assert.Contains("damaged", note);
+        else Assert.Equal("before", note);
+        Assert.Equal(file == "journal.json" ? 1 : 0, Directory.GetFiles(games.GameFolder(damaged), "journal.json.damaged-*").Length);
+        Assert.Empty(Directory.GetFiles(_root, "*.tmp", SearchOption.AllDirectories));
     }
 }

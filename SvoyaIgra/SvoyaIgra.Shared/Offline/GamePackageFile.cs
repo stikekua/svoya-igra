@@ -63,7 +63,8 @@ public static class GamePackageFile
         Open(path);
         Directory.CreateDirectory(gameFolder);
         using var archive = ZipFile.OpenRead(path);
-        foreach (var entry in archive.Entries.Where(e => !e.FullName.EndsWith('/')))
+        // The game's own files last: a full disk stops at the media and leaves an unpacked game as it was.
+        foreach (var entry in archive.Entries.Where(e => !e.FullName.EndsWith('/')).OrderBy(e => e.FullName is ManifestEntry or GameEntry))
         {
             string target;
             if (entry.FullName is ManifestEntry or GameEntry) target = Path.Combine(gameFolder, entry.FullName);
@@ -72,7 +73,13 @@ public static class GamePackageFile
             if (File.Exists(target) && new FileInfo(target).Length == entry.Length && Sha256(File.ReadAllBytes(target)) == Sha256(Bytes(entry)))
                 continue;
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            entry.ExtractToFile(target, overwrite: true);
+            var temp = target + ".tmp";
+            try
+            {
+                entry.ExtractToFile(temp, overwrite: true);
+                File.Move(temp, target, overwrite: true);
+            }
+            finally { File.Delete(temp); }
         }
     }
 

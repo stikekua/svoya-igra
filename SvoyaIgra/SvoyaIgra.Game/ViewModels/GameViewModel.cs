@@ -1093,6 +1093,9 @@ namespace SvoyaIgra.Game.ViewModels
         /// </summary>
         public bool IsGameStarted => _isGameStarted;
 
+        /// <summary>A started game of a session, not yet in Results: loading a board now would replace it.</summary>
+        public bool IsSessionGameRunning => IsGameStarted && SessionId != Guid.Empty && GamePhase != (int)GamePhaseEnum.Results;
+
         /// <summary>Another session is loaded: back to the setup screen, so that its own Start marks it as started.</summary>
         private void ResetGameStarted()
         {
