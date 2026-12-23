@@ -1,0 +1,49 @@
+namespace SvoyaIgra.Shared.Themes;
+
+/// <summary>The ready themes, in the order the cockpit lists them.</summary>
+public static class PlayScreenThemes
+{
+    /// <summary>The name of the host's own theme.</summary>
+    public const string MyTheme = "My theme";
+
+    /// <summary>The look of the game before themes; the default.</summary>
+    public static PlayScreenTheme Classic { get; } = new()
+    {
+        Name = "Classic",
+        Background = ["#1477DC"],
+        GridLine = "#FFF900",
+        Topic = "#FFF900", Price = "#FFF900", Question = "#FFF900", Text = "#FFF900",
+        BoardFont = ThemeFont.SegoeUi, QuestionFont = ThemeFont.SegoeUi,
+    };
+
+    public static IReadOnlyList<PlayScreenTheme> Ready { get; } =
+    [
+        Classic,
+        new()
+        {
+            Name = "TV studio",
+            BackgroundKind = ThemeBackground.Radial, Background = ["#0109AA", "#010451"],
+            GridLine = "#8F8568",
+            Topic = "#F8E49C", Price = "#F8E49C", Question = "#F8E49C", Text = "#F8E49C",
+            BoardFont = ThemeFont.FiraSansCondensed, QuestionFont = ThemeFont.FiraSansCondensed,
+        },
+        new()
+        {
+            Name = "Jeopardy",
+            Background = ["#000000"],
+            Tile = "#071277", TileGap = 16,
+            Topic = "#FFFFFF", Price = "#D69F4C", Question = "#FFFFFF", Text = "#FFFFFF",
+            BoardFont = ThemeFont.Oswald, QuestionFont = ThemeFont.FiraSansCondensed,
+            TextShadow = true, UppercaseTopics = true,
+        },
+        new()
+        {
+            Name = "2024",
+            BackgroundKind = ThemeBackground.Linear, Background = ["#00033B", "#000088", "#001EC1", "#000088", "#0051D7"],
+            Board = "#05393E", Tile = "#AD9AA3", TileBorder = "#DEB6CD", TileGap = 12,
+            Topic = "#0E0713", Price = "#0E0713", Question = "#0E0713", Text = "#FFFFFF",
+            BoardFont = ThemeFont.Montserrat, QuestionFont = ThemeFont.Montserrat,
+            UppercaseTopics = true,
+        },
+    ];
+}
