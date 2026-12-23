@@ -29,6 +29,7 @@ namespace SvoyaIgra.Game.ViewModels
                 if (_sessionId == value) return;
                 _sessionId = value;
                 OnPropertyChanged(nameof(SessionId));
+                ResetGameStarted();
             }
         }
 

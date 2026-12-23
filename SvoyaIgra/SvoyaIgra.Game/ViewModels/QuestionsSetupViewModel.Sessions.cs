@@ -163,7 +163,7 @@ namespace SvoyaIgra.Game.ViewModels
             OpenSessionCommand = new RelayCommand(async p => await SafeAsync(() => OpenSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id)),
                 p => (p as SessionSummaryDto ?? SelectedSession) != null);
             ContinueSessionCommand = new RelayCommand(async p => await SafeAsync(() => ContinueSessionAsync(((SessionSummaryDto)p ?? SelectedSession).Id)),
-                p => (p as SessionSummaryDto ?? SelectedSession) is { Status: SessionStatus.Playing } s && (IsOffline || s.AwayPackageId == null));
+                p => (p as SessionSummaryDto ?? SelectedSession) is { Status: not SessionStatus.Prepared } s && (IsOffline || s.AwayPackageId == null));
             CreatePersonCommand = new RelayCommand(async _ => await SafeAsync(CreatePersonAsync), _ => !string.IsNullOrWhiteSpace(NewPersonName));
             LoadIntoGameCommand = new RelayCommand(async _ => await SafeAsync(LoadIntoGameAsync),
                 _ => SelectedSession != null && !_hasErrors && (IsOffline || SelectedSession.AwayPackageId == null));
@@ -359,6 +359,8 @@ namespace SvoyaIgra.Game.ViewModels
                 var errors = (await _setup.CheckAsync(id)).Where(p => p.IsError).ToList();
                 if (errors.Count > 0) throw new SetupRuleException($"The board has {errors.Count} error(s): see Check.");
             }
+            // Again from the database: the cockpit's Update names may have renamed the teams since the session was opened.
+            SelectedSession = await _setup.GetSessionAsync(id) ?? throw new InvalidOperationException($"Session {id} does not exist.");
             var board = await _setup.GetBoardAsync(id);
             var game = ViewModelLocator.GameViewModel;
 

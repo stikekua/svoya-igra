@@ -43,6 +43,12 @@ namespace SvoyaIgra.WebSocketProvider.Client
             {
                 _log.Debug($"Try to connect to the server {_wsUri}");
                 _ws.Connect();
+                // WebSocketSharp does not throw when the server is not there: it only raises Closed.
+                if (_ws.ReadyState != WebSocketState.Open)
+                {
+                    _log.Error($"No connection to the server {_wsUri}");
+                    return false;
+                }
                 _log.Debug($"Connected to the server {_wsUri}");
                 return true;
             }

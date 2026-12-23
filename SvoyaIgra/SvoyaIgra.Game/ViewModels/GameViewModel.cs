@@ -267,8 +267,9 @@ namespace SvoyaIgra.Game.ViewModels
                         OnPropertyChanged(nameof(IsGameStarted));
                     }
                     if (IsQuestion) IsSetupOverlayShown = false;
-                    else { HideQuestionIntro(); StopQuestionTimer(); }
+                    else { HideQuestionIntro(); StopQuestionTimer(); RestoreSettingsAfterFinal(); }
 
+                    StopAllMedia();
                     GamePhaseUpdate();
                 }
             }
@@ -429,10 +430,23 @@ namespace SvoyaIgra.Game.ViewModels
             CurrentQuestion = FinalQuestion;
             IsTextAnswerShown = false;
             BuildFinalBets();
+            _settingsBeforeFinal ??= (PlayerSelectionMode, AutoCloseuestionOnPositiveAnswer, AutoNextPLayerOnNegativeAnswer);
             AutoCloseuestionOnPositiveAnswer = false;
             AutoNextPLayerOnNegativeAnswer = false;
             PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
             GamePhase = (int)GamePhaseEnum.Question;
+        }
+
+        (PlayerSelectionModeEnum Mode, bool AutoClose, bool AutoNext)? _settingsBeforeFinal;
+
+        /// <summary>Leaving the final brings back the host's selection mode, auto close and auto next for the rounds.</summary>
+        private void RestoreSettingsAfterFinal()
+        {
+            if (_settingsBeforeFinal is not { } before) return;
+            _settingsBeforeFinal = null;
+            PlayerSelectionMode = before.Mode;
+            AutoCloseuestionOnPositiveAnswer = before.AutoClose;
+            AutoNextPLayerOnNegativeAnswer = before.AutoNext;
         }
 
         /// <summary>Rows locked from the results file (a final Score with the question), so a reload keeps them locked.</summary>
@@ -1075,8 +1089,20 @@ namespace SvoyaIgra.Game.ViewModels
         /// Before the first phase change the setup is the cockpit's screen; after it the setup is the
         /// Setup overlay. Latched: PreGame clicked by mistake later neither brings the screen back nor
         /// reopens Questions setup (another game would swap the board and the results file).
+        /// Another session starts over from the setup screen (<see cref="ResetGameStarted"/>).
         /// </summary>
         public bool IsGameStarted => _isGameStarted;
+
+        /// <summary>Another session is loaded: back to the setup screen, so that its own Start marks it as started.</summary>
+        private void ResetGameStarted()
+        {
+            if (!_isGameStarted) return;
+            GamePhase = (int)GamePhaseEnum.PreGame;
+            IsSetupOverlayShown = false;
+            _resultsRound = 0;
+            _isGameStarted = false;
+            OnPropertyChanged(nameof(IsGameStarted));
+        }
 
         bool _isSetupOverlayShown;
         public bool IsSetupOverlayShown
@@ -1645,6 +1671,11 @@ namespace SvoyaIgra.Game.ViewModels
             try
             {
                 PlayScreenWindow = WindowLocator.PlayScreenWindow;
+                PlayScreenWindow.Closed += (_, _) =>
+                {
+                    PlayScreenWindow = null;
+                    PlayScreenLocked = false;
+                };
                 PlayScreenWindow.WindowState = WindowState.Maximized;
                 PlayScreenWindow.Show();
             }
@@ -1712,30 +1743,29 @@ namespace SvoyaIgra.Game.ViewModels
             }
 
             _pictureSeriesIndex = 0;
-            CurrentInPictureSeries = PictureSeriesBitmaps[_pictureSeriesIndex];
+            CurrentInPictureSeries = PictureSeriesBitmaps.FirstOrDefault();
+            if (CurrentInPictureSeries == null) LogMissingMedia(MultimediaForEnum.Question);
         }
+
+        /// <summary>The first question or answer file of the open question; null if it has none.</summary>
+        private (string? path, MediaType mediaType) FirstMediaFile(MultimediaForEnum mediaFor)
+        {
+            var config = _multimediaService.GetMultimediaConfig(CurrentQuestion.MediaLink);
+            var fileName = (mediaFor == MultimediaForEnum.Answer ? config.AnswerFiles : config.QuestionFiles).FirstOrDefault();
+            return fileName == null ? (null, MediaType.None) : _multimediaService.GetMultimediaPath(CurrentQuestion.MediaLink, mediaFor, fileName);
+        }
+
+        private void LogMissingMedia(MultimediaForEnum mediaFor) =>
+            Log($"No {mediaFor.ToString().ToLowerInvariant()} media file: {CurrentQuestion.TopicName} {CurrentQuestion.Price}");
 
         private void ShowPictureInQustionMethod(object obj)
         {
             try
             {
-                string multimediaId = CurrentQuestion.MediaLink;
                 MultimediaForEnum questionFor = (MultimediaForEnum)obj;
+                var mutimedia = FirstMediaFile(questionFor);
+                if (mutimedia.path == null) LogMissingMedia(questionFor);
 
-                var mutimediaCfg = _multimediaService.GetMultimediaConfig(multimediaId);
-
-                string fileName = string.Empty;
-                if ((int)questionFor == (int)MultimediaForEnum.Question)
-                {
-                    fileName = mutimediaCfg.QuestionFiles.ToList()[0];
-                }
-                else if ((int)questionFor == (int)MultimediaForEnum.Answer)
-                {
-                    fileName = mutimediaCfg.AnswerFiles.ToList()[0];
-                }
-
-                var mutimedia = _multimediaService.GetMultimediaPath(multimediaId, questionFor, fileName);
-                
                 if (mutimedia.mediaType == MediaType.Image)
                 {
                     ImageSourceQuestion = GetBitmapImage(mutimedia.path);
@@ -1809,6 +1839,8 @@ namespace SvoyaIgra.Game.ViewModels
                             RecordScoreChange(SelectedPlayerIndex, -ScoreToChange);
                             if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && AutoNextPLayerOnNegativeAnswer)
                             {
+                                // After the fourth press the server has no next one and repeats its message, so nothing would deselect.
+                                if (AnswerQueue.Count > 0 && AnswerQueue[^1].IsCurrent) SelectPlayerMethod(-1);
                                 RequestNextPlayerMethod(null);
                             }
 
@@ -1948,26 +1980,31 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
+        /// <summary>The play screen only hides its views, so whatever still plays has to be stopped on every phase change.</summary>
+        private void StopAllMedia()
+        {
+            StopMediaInQustionMethod(null);
+            StopVideo(VideoMediaElement);
+            StopVideo(SpecialtyVideoMediaElement);
+        }
+
+        private static void StopVideo(MediaElement element)
+        {
+            // Without the play screen these are placeholders that cannot be controlled (LoadedBehavior is not Manual).
+            if (element?.LoadedBehavior == MediaState.Manual) element.Stop();
+        }
+
         private void PlayMediaInQustionMethod(object obj)
         {
             try
             {
-                string Id = CurrentQuestion.MediaLink;
                 MultimediaForEnum questionFor = (MultimediaForEnum)obj;
-
-                var mutimediaCfg = _multimediaService.GetMultimediaConfig(Id);
-
-                string fileName = string.Empty;
-                if ((int)questionFor == (int)MultimediaForEnum.Question)
+                var whatToPlay = FirstMediaFile(questionFor);
+                if (whatToPlay.path == null)
                 {
-                    fileName = mutimediaCfg.QuestionFiles.ToList()[0];
+                    LogMissingMedia(questionFor);
+                    return;
                 }
-                else if ((int)questionFor == (int)MultimediaForEnum.Answer)
-                {
-                    fileName = mutimediaCfg.AnswerFiles.ToList()[0];
-                }
-
-                var whatToPlay = _multimediaService.GetMultimediaPath(Id, questionFor, fileName);
 
                 if (CurrentQuestion.QuestionType == QuestionTypeEnum.Musical)
                 {
@@ -2058,6 +2095,7 @@ namespace SvoyaIgra.Game.ViewModels
                 if (CurrentQuestion != null)
                 {
                     CurrentQuestion.SpecialIntroWasNotPlayed = false;
+                    StopVideo(SpecialtyVideoMediaElement);
                     OnPropertyChanged(nameof(CurrentQuestion));
                     OnPropertyChanged(nameof(CurrentRoundQuestions));
                 }
@@ -2175,12 +2213,19 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>
         /// Called when the questions of a database game are loaded. Recording goes to that session's file;
         /// if the file already has events (the game was restarted), names and scores come back from it.
+        /// Another session starts from zero: the scores of the game loaded before do not carry over.
         /// </summary>
         public void BeginResults(Guid sessionId)
         {
             try
             {
+                var isOtherSession = _results.Current?.SessionId != sessionId;
                 var results = _results.Begin(sessionId);
+                if (isOtherSession)
+                {
+                    foreach (var p in Players) p.Score = 0;
+                    OnPropertyChanged(nameof(Players));
+                }
                 if (results.Events.Count > 0)
                 {
                     foreach (var p in results.Players.Where(p => p.Index >= 0 && p.Index < Players.Count))
