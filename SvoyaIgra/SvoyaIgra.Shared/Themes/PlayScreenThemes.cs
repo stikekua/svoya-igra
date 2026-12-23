@@ -41,7 +41,7 @@ public static class PlayScreenThemes
             Name = "2024",
             BackgroundKind = ThemeBackground.Linear, Background = ["#00033B", "#000088", "#001EC1", "#000088", "#0051D7"],
             Board = ["#000F18", "#02404B", "#1F5563"], Tile = "#AD9AA3", TileBorder = "#DEB6CD", TileGap = 12,
-            Topic = "#0E0713", Price = "#0E0713", Question = "#FFBF67", Text = "#FFFFFF",
+            Topic = "#0E0713", Price = "#0E0713", Question = "#FFBF67", Text = "#FFFFFF", Accent = "#FF8A1E",
             BoardFont = ThemeFont.Montserrat, QuestionFont = ThemeFont.Montserrat,
             QuestionOnBoard = true, QuestionShadow = true, UppercaseTopics = true,
         },

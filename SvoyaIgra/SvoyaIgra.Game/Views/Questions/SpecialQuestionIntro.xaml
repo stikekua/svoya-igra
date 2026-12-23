@@ -6,10 +6,13 @@
              xmlns:system="clr-namespace:System;assembly=mscorlib"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:SvoyaIgra.Game.Views.Questions"
+             xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen"
+             xmlns:enums="clr-namespace:SvoyaIgra.Game.Enums"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
     <Grid>        
-        <MediaElement LoadedBehavior="Manual" Stretch="UniformToFill" UnloadedBehavior="Manual">
+        <MediaElement LoadedBehavior="Manual" Stretch="UniformToFill" UnloadedBehavior="Manual"
+                      Opacity="{DynamicResource PlaySpecialVideoOpacity}" MaxHeight="{DynamicResource PlaySpecialVideoMaxHeight}">
             <ia:Interaction.Triggers>
                 <ia:EventTrigger EventName="Loaded">
                     <ia:InvokeCommandAction Command="{Binding RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=UserControl},Path=DataContext.SpecialtyVideoMediaElementLoadedCommand}" 
@@ -17,5 +20,34 @@
                 </ia:EventTrigger>
             </ia:Interaction.Triggers>
         </MediaElement>
+
+        <!-- A theme with pictograms: the cube of the question beside the rows of the board -->
+        <ContentControl Style="{StaticResource QuestionPanel}" Visibility="{DynamicResource PlayPictogramVisibility}">
+            <play:CubeScreen CubeStyle="{StaticResource DarkCube}">
+                <play:CubeScreen.Style>
+                    <Style TargetType="play:CubeScreen" BasedOn="{StaticResource {x:Type play:CubeScreen}}">
+                        <Setter Property="Pictogram" Value="{StaticResource CatPictogram}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Auction}">
+                                <Setter Property="Pictogram" Value="{StaticResource AuctionPictogram}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </play:CubeScreen.Style>
+                <ItemsControl ItemsSource="{Binding SpecialIntroTopics}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <play:BoardCell Width="640" Height="145">
+                                <Grid>
+                                    <Border Background="{DynamicResource PlayAccent}" Width="612" Height="117"
+                                            Visibility="{Binding IsOpen, Converter={StaticResource visibilityHiddenConverter}}"/>
+                                    <play:FittedTextBlock Style="{StaticResource TopicText}" Foreground="{DynamicResource PlayTopic}"/>
+                                </Grid>
+                            </play:BoardCell>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </play:CubeScreen>
+        </ContentControl>
     </Grid>
 </UserControl>

@@ -33,6 +33,12 @@ public sealed record PlayScreenTheme
     /// <summary>Text straight on the background: topics preview, final strike, results, history.</summary>
     public required string Text { get; init; }
 
+    /// <summary>
+    /// The colour that picks out one topic (an auction's, the final). A theme with it shows pictograms on cubes: the
+    /// final, an auction, a cat in a bag and a musical question; null: the old picture and videos.
+    /// </summary>
+    public string? Accent { get; init; }
+
     public ThemeFont BoardFont { get; init; }
     public ThemeFont QuestionFont { get; init; }
     /// <summary>A question lies straight on the board panel, not on a tile.</summary>
@@ -51,12 +57,14 @@ public sealed record PlayScreenTheme
     public IReadOnlyList<(string What, double Ratio)> Contrasts()
     {
         IReadOnlyList<string> under = Tile == null ? Background : [Tile];
+        IReadOnlyList<(string, double)> accent = Accent == null ? [] : [("Topics on the accent", ThemeColor.Contrast(Topic, Accent))];
         return
         [
             ("Topics", ThemeColor.WorstContrast(Topic, under)),
             ("Prices", ThemeColor.WorstContrast(Price, under)),
             ("Question", ThemeColor.WorstContrast(Question, QuestionOnBoard && Board != null ? Board : under)),
             ("Other text", ThemeColor.WorstContrast(Text, Background)),
+            .. accent,
         ];
     }
 
@@ -66,5 +74,5 @@ public sealed record PlayScreenTheme
         && Enum.IsDefined(BackgroundKind) && Enum.IsDefined(BoardFont) && Enum.IsDefined(QuestionFont)
         && Background.Concat([Topic, Price, Question, Text]).All(ThemeColor.IsColor)
         && Board is null or { Count: > 0 } && (Board ?? []).All(ThemeColor.IsColor)
-        && new[] { Tile, TileBorder, GridLine }.All(c => c == null || ThemeColor.IsColor(c));
+        && new[] { Tile, TileBorder, GridLine, Accent }.All(c => c == null || ThemeColor.IsColor(c));
 }

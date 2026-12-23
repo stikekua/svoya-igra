@@ -42,6 +42,12 @@ public static class ThemeResources
             // The panel of a question: a large tile, or the board itself.
             ["PlayQuestionTile"] = Brush(onBoard ? null : t.Tile),
             ["PlayQuestionTileBorderThickness"] = new Thickness(onBoard ? 0 : border),
+            ["PlayAccent"] = Brush(t.Accent),
+            ["PlayPictogramVisibility"] = t.Accent == null ? Visibility.Collapsed : Visibility.Visible,
+            ["PlayPlainVisibility"] = t.Accent == null ? Visibility.Visible : Visibility.Collapsed,
+            // The video of a Cat or an Auction keeps playing for its sound under the pictogram, without a place of its own.
+            ["PlaySpecialVideoOpacity"] = t.Accent == null ? 1.0 : 0.0,
+            ["PlaySpecialVideoMaxHeight"] = t.Accent == null ? double.PositiveInfinity : 1.0,
             ["PlayGridLine"] = Brush(t.GridLine),
             ["PlayGridLineThickness"] = new Thickness(line),
             ["PlayTopic"] = Brush(t.Topic),

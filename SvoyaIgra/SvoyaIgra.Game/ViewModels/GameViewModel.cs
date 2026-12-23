@@ -782,6 +782,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {                    
                     _currentQuestion = value;
                     OnPropertyChanged(nameof(CurrentQuestion));
+                    OnPropertyChanged(nameof(SpecialIntroTopics));
                     OnPropertyChanged(nameof(IsPictureQuestion));
                     OnPropertyChanged(nameof(IsPictureSeriesQuestion));
                     OnPropertyChanged(nameof(IsMusicQuestion));
@@ -792,6 +793,19 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
         public bool IsQuestion => GamePhase == (int)GamePhaseEnum.Question;
+
+        public sealed record SpecialIntroTopic(string Name, bool IsOpen);
+
+        /// <summary>
+        /// The column of topics beside the pictogram of a special question, in the rows of the board: an auction shows its
+        /// topic, a cat shows none (its real topic is the surprise).
+        /// </summary>
+        public IReadOnlyList<SpecialIntroTopic> SpecialIntroTopics =>
+            (CurrentRoundQuestions ?? []).Select(t =>
+            {
+                var open = CurrentQuestion.SpecialityType == SpecialityTypesEnum.Auction && t.Questions.Contains(CurrentQuestion);
+                return new SpecialIntroTopic(open ? t.Name : "", open);
+            }).ToList();
 
         public bool IsPictureQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Picture;
         public bool IsPictureSeriesQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries;

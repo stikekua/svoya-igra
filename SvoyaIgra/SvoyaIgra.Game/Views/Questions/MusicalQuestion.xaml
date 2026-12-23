@@ -8,7 +8,21 @@
              d:DesignHeight="450" d:DesignWidth="800">
     <Viewbox>
         <StackPanel>
-            <Image Source="pack://application:,,,/SvoyaIgra.Game;component/Resources/Images/MusicalQuestion.png" Margin="100"/>
+            <!-- The picture as a mask: black on a light background, white on a dark one -->
+            <Rectangle Width="1600" Height="1600" Margin="100" Fill="{DynamicResource PlayPlayerEdge}" Visibility="{DynamicResource PlayPlainVisibility}">
+                <Rectangle.OpacityMask>
+                    <ImageBrush ImageSource="pack://application:,,,/SvoyaIgra.Game;component/Resources/Images/MusicalQuestion.png"/>
+                </Rectangle.OpacityMask>
+            </Rectangle>
+            <ContentControl Style="{StaticResource QuestionPanel}" Visibility="{DynamicResource PlayPictogramVisibility}">
+                <Grid>
+                    <Border Style="{StaticResource GlassLine}" Height="10" VerticalAlignment="Top" Margin="-14 285 -14 0"/>
+                    <Border Style="{StaticResource GlassLine}" Height="10" VerticalAlignment="Bottom" Margin="-14 0 -14 285"/>
+                    <ContentControl Style="{StaticResource Cube}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <ContentControl Template="{StaticResource MusicPictogram}" Foreground="Black" Background="{DynamicResource PlayTile}"/>
+                    </ContentControl>
+                </Grid>
+            </ContentControl>
             <MediaElement LoadedBehavior="Manual" UnloadedBehavior="Stop">
                 <ia:Interaction.Triggers>
                     <ia:EventTrigger EventName="Loaded">

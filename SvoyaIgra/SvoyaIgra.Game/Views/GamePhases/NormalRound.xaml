@@ -5,15 +5,6 @@
     <!-- The board of a round. A fixed 1920x1080 stage scaled by the Viewbox: six rows of 145, a topic of 640 and five
          prices of 240 each, whatever the topics, prices, players or theme are. A played cell stays empty. -->
     <UserControl.Resources>
-        <Style TargetType="play:FittedTextBlock" x:Key="TopicText">
-            <Setter Property="SourceText" Value="{Binding Name}"/>
-            <Setter Property="IsUppercase" Value="{DynamicResource PlayUppercaseTopics}"/>
-            <Setter Property="FontFamily" Value="{DynamicResource PlayBoardFont}"/>
-            <Setter Property="FontWeight" Value="{DynamicResource PlayBoardWeight}"/>
-            <Setter Property="LargestSize" Value="54"/>
-            <Setter Property="BoxWidth" Value="580"/>
-            <Setter Property="BoxHeight" Value="112"/>
-        </Style>
         <Style TargetType="TextBlock" x:Key="PriceText">
             <Setter Property="Text" Value="{Binding Price}"/>
             <Setter Property="FontFamily" Value="{DynamicResource PlayBoardFont}"/>

@@ -137,6 +137,7 @@ public class ThemeViewModel : ViewModelBase
         Add("Tiles", t.Tile == null ? null : [t.Tile], false, (x, c) => x with { Tile = c[0] });
         Add("Tile border", t.TileBorder == null ? null : [t.TileBorder], false, (x, c) => x with { TileBorder = c[0] });
         Add("Lines", t.GridLine == null ? null : [t.GridLine], false, (x, c) => x with { GridLine = c[0] });
+        Add("Accent", t.Accent == null ? null : [t.Accent], false, (x, c) => x with { Accent = c[0] });
         Add("Topics", [t.Topic], false, (x, c) => x with { Topic = c[0] });
         Add("Prices", [t.Price], false, (x, c) => x with { Price = c[0] });
         Add("Question", [t.Question], false, (x, c) => x with { Question = c[0] });

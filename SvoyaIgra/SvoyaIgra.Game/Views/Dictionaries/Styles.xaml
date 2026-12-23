@@ -71,6 +71,17 @@
         </Setter>
     </Style>
 
+    <!-- A topic in its cell of 640x145. -->
+    <Style TargetType="play:FittedTextBlock" x:Key="TopicText">
+        <Setter Property="SourceText" Value="{Binding Name}"/>
+        <Setter Property="IsUppercase" Value="{DynamicResource PlayUppercaseTopics}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource PlayBoardFont}"/>
+        <Setter Property="FontWeight" Value="{DynamicResource PlayBoardWeight}"/>
+        <Setter Property="LargestSize" Value="54"/>
+        <Setter Property="BoxWidth" Value="564"/>
+        <Setter Property="BoxHeight" Value="112"/>
+    </Style>
+
     <!-- A player's plate: the colour of the button, so white text with a dark edge in every theme. -->
     <Style TargetType="Border" x:Key="PlayerPlate">
         <Setter Property="BorderBrush" Value="{DynamicResource PlayPlayerEdge}"/>

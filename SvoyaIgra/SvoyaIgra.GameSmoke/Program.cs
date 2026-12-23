@@ -30,7 +30,9 @@ using SvoyaIgra.Btn.WSTestServer;
 using SvoyaIgra.Game;
 using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.Metadata;
+using SvoyaIgra.Game.Services;
 using SvoyaIgra.Game.ViewModels;
+using SvoyaIgra.Shared.Themes;
 using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Shared.GameResults;
@@ -212,8 +214,16 @@ public static partial class Program
             (GamePhaseEnum.Results, "Results", null),
         };
 
+        var themes = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>();
+        var themeNumber = 0;
         foreach (var (phase, view, introVideo) in phases)
         {
+            // The rounds in different themes: the look must not matter to the game.
+            if (phase is GamePhaseEnum.FirstRoundIntro or GamePhaseEnum.SecondRoundIntro or GamePhaseEnum.ThirdRoundIntro or GamePhaseEnum.FinalRoundIntro)
+            {
+                themes.Select(PlayScreenThemes.Ready[^(++themeNumber)].Name);
+                Log($"theme: {themes.Current.Name}");
+            }
             if (phase == GamePhaseEnum.FinalRound && !vm.HasFinalTopics)
             {
                 Log("final round skipped: the database has no final questions for this language");

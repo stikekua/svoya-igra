@@ -190,10 +190,32 @@ public static partial class Program
         vm.CloseQuestionCommand.Execute(null);
         vm.QuestionIntroSeconds = 0;
         text.NotYetAsked = true;
+        // Two special questions and a musical one.
+        foreach (var (special, screen, price) in new[] { (SpecialityTypesEnum.Cat, "cat", 0), (SpecialityTypesEnum.Auction, "auction", 1) })
+        {
+            var q = vm.CurrentRoundQuestions[4].Questions[price];
+            q.SpecialityType = special;
+            vm.OpenQuestionCommand.Execute(q); await Shot(screen);
+            var shown = Texts("SpecialQuestionIntro").Where(t => t != "").ToList();
+            Check(theme != "2024" ? shown.Count == 0 : special == SpecialityTypesEnum.Cat ? shown.Count == 0 : shown.Count == 1,
+                $"{theme}: a cat hides its topic, an auction shows it beside the pictogram (got {string.Join(", ", shown)})");
+            Check(vm.SpecialtyVideoMediaElement.Source != null, $"{theme}: the {screen} plays its video, at least for the sound");
+            vm.CloseQuestionCommand.Execute(null);
+            q.SpecialityType = SpecialityTypesEnum.NotSpecial;
+            q.NotYetAsked = true;
+        }
+        var music = vm.CurrentRoundQuestions[4].Questions.First(q => q.QuestionType == QuestionTypeEnum.Musical);
+        vm.OpenQuestionCommand.Execute(music); await Shot("music");
+        vm.CloseQuestionCommand.Execute(null);
+        music.NotYetAsked = true;
         Go(GamePhaseEnum.TopicsPreview); await Step(3500); await Shot("preview");
         Go(GamePhaseEnum.FinalRound);
         if (vm.FinalTopics.All(t => !t.IsStruck)) vm.StrikeTopic(1);
         await Shot("strike");
+        var struck = vm.FinalTopics.Where(t => !t.IsStruck).Skip(1).Select(t => t.TopicOrder).ToList();
+        foreach (var topic in struck) vm.StrikeTopic(topic);
+        await Shot("last");
+        foreach (var _ in struck) vm.UndoStrike();
         Go(GamePhaseEnum.Results); await Shot("results");
         vm.ToggleHistoryCommand.Execute(null); await Shot("history");
         vm.ToggleHistoryCommand.Execute(null);
