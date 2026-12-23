@@ -38,12 +38,15 @@
   <ItemGroup>
     <Resource Include="Resources\Images\MusicalQuestion.png" />
     <Resource Include="Resources\Sounds\FinalTime.wav" />
+    <!-- Play screen themes; the licenses (SIL OFL) go next to the exe with the program. -->
+    <Resource Include="Resources\Fonts\*.ttf" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Played by file path (MediaElement, SoundPlayer), so they go next to the exe. -->
     <Content Include="Resources\Videos\*.wmv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Resources\Sounds\FinalTime.wav" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Resources\Fonts\*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
