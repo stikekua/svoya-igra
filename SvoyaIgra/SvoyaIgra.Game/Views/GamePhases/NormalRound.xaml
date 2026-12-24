@@ -2,8 +2,9 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen">
-    <!-- The board of a round. A fixed 1920x1080 stage scaled by the Viewbox: six rows of 145, a topic of 640 and five
-         prices of 240 each, whatever the topics, prices, players or theme are. A played cell stays empty. -->
+    <!-- The board of a round. A fixed 1920x1080 stage scaled by the Viewbox: whatever the topics,
+         prices and players are, a cell has one size. Topics in rows: 145 high, a topic of 640 and five prices of 240.
+         Topics in columns (Jeopardy): 306 wide, a topic of 195 and five prices of 135. A played cell stays empty. -->
     <UserControl.Resources>
         <Style TargetType="TextBlock" x:Key="PriceText">
             <Setter Property="Text" Value="{Binding Price}"/>
@@ -13,6 +14,19 @@
             <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
             <Setter Property="LineHeight" Value="86"/>
         </Style>
+        <Style TargetType="play:FittedTextBlock" x:Key="ColumnTopicText" BasedOn="{StaticResource TopicText}">
+            <Setter Property="LargestSize" Value="60"/>
+            <Setter Property="BoxWidth" Value="268"/>
+            <Setter Property="BoxHeight" Value="162"/>
+        </Style>
+        <DataTemplate x:Key="PriceContent">
+            <Grid Visibility="{Binding NotYetAsked, Converter={StaticResource visibilityHiddenConverter}}">
+                <TextBlock Style="{StaticResource PriceText}" Foreground="Black" Visibility="{DynamicResource PlayShadowVisibility}">
+                    <TextBlock.RenderTransform><TranslateTransform X="5" Y="5"/></TextBlock.RenderTransform>
+                </TextBlock>
+                <TextBlock Style="{StaticResource PriceText}" Foreground="{DynamicResource PlayPrice}"/>
+            </Grid>
+        </DataTemplate>
     </UserControl.Resources>
     <Viewbox>
         <Grid Width="1920" Height="1080">
@@ -40,7 +54,7 @@
             <Grid Grid.Row="1" Width="1840" Height="870">
                 <Border Background="{DynamicResource PlayBoard}" Margin="-14"/>
                 <Border BorderBrush="{DynamicResource PlayGridLine}" BorderThickness="{DynamicResource PlayGridLineThickness}" Margin="-1"/>
-                <ItemsControl ItemsSource="{Binding CurrentRoundQuestions}">
+                <ItemsControl ItemsSource="{Binding CurrentRoundQuestions}" Visibility="{DynamicResource PlayRowsVisibility}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Orientation="Horizontal" Height="145">
@@ -59,15 +73,35 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <play:BoardCell Width="240" Height="145">
-                                                <Grid Visibility="{Binding NotYetAsked, Converter={StaticResource visibilityHiddenConverter}}">
-                                                    <TextBlock Style="{StaticResource PriceText}" Foreground="Black"
-                                                               Visibility="{DynamicResource PlayShadowVisibility}">
-                                                        <TextBlock.RenderTransform><TranslateTransform X="5" Y="5"/></TextBlock.RenderTransform>
-                                                    </TextBlock>
-                                                    <TextBlock Style="{StaticResource PriceText}" Foreground="{DynamicResource PlayPrice}"/>
-                                                </Grid>
-                                            </play:BoardCell>
+                                            <play:BoardCell Width="240" Height="145" Content="{Binding}" ContentTemplate="{StaticResource PriceContent}"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <ItemsControl ItemsSource="{Binding CurrentRoundQuestions}" Visibility="{DynamicResource PlayColumnsVisibility}" Width="1836">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Width="306">
+                                <play:BoardCell Width="306" Height="195">
+                                    <Grid>
+                                        <play:FittedTextBlock Style="{StaticResource ColumnTopicText}" Foreground="Black"
+                                                              Visibility="{DynamicResource PlayShadowVisibility}">
+                                            <play:FittedTextBlock.RenderTransform><TranslateTransform X="3" Y="3"/></play:FittedTextBlock.RenderTransform>
+                                        </play:FittedTextBlock>
+                                        <play:FittedTextBlock Style="{StaticResource ColumnTopicText}" Foreground="{DynamicResource PlayTopic}"/>
+                                    </Grid>
+                                </play:BoardCell>
+                                <ItemsControl ItemsSource="{Binding Questions}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <play:BoardCell Width="306" Height="135" Content="{Binding}" ContentTemplate="{StaticResource PriceContent}"/>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>

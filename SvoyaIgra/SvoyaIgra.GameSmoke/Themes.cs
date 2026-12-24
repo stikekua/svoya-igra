@@ -70,21 +70,25 @@ public static partial class Program
     }
 
     /// <summary>
-    /// The cells never float: six rows of a 640x145 topic and five 240x145 prices on the 1920x1080 stage, at the same
-    /// places whatever is in them, and every text stays inside its cell.
+    /// The cells never float: on the 1920x1080 stage a topic is a row (640x145 and five prices of 240x145) or, in Jeopardy,
+    /// a column (306x195 and five prices of 306x135), at the same places whatever is in them; every text stays inside.
     /// </summary>
     private static void CheckCells(string where)
     {
         var stage = Descendants<Grid>(PlayScreen()).First(g => g.IsVisible && g is { ActualWidth: 1920, ActualHeight: 1080 });
         var cells = Descendants<BoardCell>(stage).Where(c => c.IsVisible).ToList();
+        var columns = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>().Current.TopicsInColumns;
         Check(cells.Count == 36, $"{where}: 36 cells (got {cells.Count})");
         var wrong = cells.Select((c, i) =>
         {
-            var (row, column) = (i / 6, i % 6);
+            // The cells come topic by topic: the topic, then its prices.
+            var (topic, price) = (i / 6, i % 6);
             var at = c.TransformToAncestor(stage).Transform(new Point());
-            var expected = new Rect(column == 0 ? 40 : 440 + 240 * column, 170 + 145 * row, column == 0 ? 640 : 240, 145);
+            var expected = columns
+                ? new Rect(42 + 306 * topic, price == 0 ? 170 : 230 + 135 * price, 306, price == 0 ? 195 : 135)
+                : new Rect(price == 0 ? 40 : 440 + 240 * price, 170 + 145 * topic, price == 0 ? 640 : 240, 145);
             var outside = Descendants<TextBlock>(c).Where(t => t.ActualWidth > c.ActualWidth || t.ActualHeight > c.ActualHeight).Any();
-            return new Rect(at, new Size(c.ActualWidth, c.ActualHeight)) == expected && !outside ? null : $"row {row + 1} column {column + 1}: {at} {c.ActualWidth}x{c.ActualHeight}{(outside ? ", text outside" : "")}";
+            return new Rect(at, new Size(c.ActualWidth, c.ActualHeight)) == expected && !outside ? null : $"topic {topic + 1} cell {price + 1}: {at} {c.ActualWidth}x{c.ActualHeight}{(outside ? ", text outside" : "")}";
         }).Where(w => w != null).ToList();
         Check(wrong.Count == 0, $"{where}: every cell has its size and place ({string.Join("; ", wrong)})");
     }

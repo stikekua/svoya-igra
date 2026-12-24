@@ -34,7 +34,7 @@ public static class PlayScreenThemes
             Tile = "#071277", TileGap = 16,
             Topic = "#FFFFFF", Price = "#D69F4C", Question = "#FFFFFF", Text = "#FFFFFF",
             BoardFont = ThemeFont.Oswald, QuestionFont = ThemeFont.FiraSansCondensed,
-            TextShadow = true, QuestionShadow = true, UppercaseTopics = true,
+            TextShadow = true, QuestionShadow = true, UppercaseTopics = true, TopicsInColumns = true,
         },
         new()
         {

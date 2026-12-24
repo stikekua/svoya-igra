@@ -63,6 +63,8 @@ public static class ThemeResources
             ["PlayShadowVisibility"] = t.TextShadow ? Visibility.Visible : Visibility.Collapsed,
             ["PlayQuestionShadowVisibility"] = t.QuestionShadow ? Visibility.Visible : Visibility.Collapsed,
             ["PlayUppercaseTopics"] = t.UppercaseTopics,
+            ["PlayRowsVisibility"] = t.TopicsInColumns ? Visibility.Collapsed : Visibility.Visible,
+            ["PlayColumnsVisibility"] = t.TopicsInColumns ? Visibility.Visible : Visibility.Collapsed,
             ["PlayBoardFont"] = FontOf(t.BoardFont),
             ["PlayBoardWeight"] = WeightOf(t.BoardFont, board: true),
             ["PlayQuestionFont"] = FontOf(t.QuestionFont),

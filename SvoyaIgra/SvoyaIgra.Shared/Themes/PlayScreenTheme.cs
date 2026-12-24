@@ -49,6 +49,8 @@ public sealed record PlayScreenTheme
     public bool QuestionShadow { get; init; }
     /// <summary>Topic names on the board in capitals (a question never is: long text reads worse).</summary>
     public bool UppercaseTopics { get; init; }
+    /// <summary>The board stands: topics are columns with their prices under them; false: topics are rows.</summary>
+    public bool TopicsInColumns { get; init; }
 
     /// <summary>My theme: the ready theme it was made from; Reset goes back to it.</summary>
     public string? BasedOn { get; init; }
