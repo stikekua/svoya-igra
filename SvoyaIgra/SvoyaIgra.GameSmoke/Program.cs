@@ -1151,6 +1151,12 @@ public static partial class Program
             vm.StopMediaInQustionCommand.Execute(null);
         }
 
+        if (q.IsSpecial)
+        {
+            await PlaySpecial(vm, buzzer, q, name);
+            return;
+        }
+
         vm.SetReadyForAnswersCommand.Execute(null);
         await Step(800);
         Check(vm.IsQuestionTimerRunning && Views().Contains("QuestionTimerBars"), $"{name}: Ready (RCA) starts the timer");
@@ -1198,6 +1204,96 @@ public static partial class Program
         await Step(1500);
         Check(vm.GamePhase != (int)GamePhaseEnum.Question, $"{name}: closes back to the round");
         Check(!vm.IsQuestionTimerRunning, $"{name}: closing stops the timer");
+    }
+
+    /// <summary>
+    /// A Cat or an Auction: the host sees every score, clicks who plays and for how much; the buttons choose nobody;
+    /// the answer is scored for that amount, with the question, and nobody else answers after a wrong one.
+    /// </summary>
+    private static async Task PlaySpecial(GameViewModel vm, WebSocketClientProvider buzzer, Question q, string name)
+    {
+        var auction = q.SpecialityType == SpecialityTypesEnum.Auction;
+        const int green = (int)PlayerIndexEnum.Green;
+        var texts = Texts("SpecialPanel");
+        Check(vm.Players.All(p => texts.Contains(p.Name) && texts.Contains(p.Score.ToString())), $"{name}: the panel shows every player with the score (got {string.Join(" | ", texts)})");
+        Check(FindButton("CockpitWindow", "Ready to collect answers  (Space)") == null, $"{name}: no Ready to collect answers");
+
+        vm.SetReadyForAnswersCommand.Execute(null);
+        buzzer.Send("Blue");
+        await Step(1000);
+        Check(!vm.IsQuestionTimerRunning && vm.SelectedPlayerIndex == -1 && vm.AnswerQueue.Count == 0, $"{name}: nobody plays until the host says who, whoever presses");
+
+        vm.Players[green].Score = 5000; // enough to bid
+        var others = vm.Players.Where((_, i) => i != green).Select(p => p.Score).ToList();
+        PressSpecialButton(o => o is int i && i == green);
+        await Step(300);
+        Check(vm.SelectedPlayerIndex == green, $"{name}: a click chooses who plays (got {vm.SelectedPlayer.Name})");
+
+        var prices = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).Select(x => x.Price).ToList();
+        var expected = auction ? new[] { q.Price, 5000 } : new[] { prices.Min(), prices.Max() };
+        var offered = vm.SpecialAmountOptions.Select(o => o.Amount).ToList();
+        Check(offered.SequenceEqual(expected), $"{name}: offers {string.Join(" and ", expected)} (got {string.Join(", ", offered)})");
+        vm.SetSpecialAmountCommand.Execute(offered[^1]);
+        await Step(300);
+        Check(vm.ScoreBoardText == expected[^1].ToString() && vm.SpecialAmountOptions[^1].IsChosen, $"{name}: a click sets the amount (got {vm.ScoreBoardText})");
+        var amount = expected[^1];
+        if (auction)
+        {
+            foreach (var wrong in new[] { "", "0", "-5", "abc" })
+            {
+                vm.ScoreBoardText = wrong;
+                Check(!vm.IsSpecialAmountValid && !vm.IsAvailableForScoreChange && !vm.CanStartSpecialAnswer, $"{name}: a bid of '{wrong}' cannot be played");
+            }
+            vm.ScoreBoardText = "5001";
+            Check(vm.SpecialHint.Contains("more than the player has"), $"{name}: a bid above the score is pointed out (got '{vm.SpecialHint}')");
+            amount = q.Price + 1300;
+            vm.ScoreBoardText = amount.ToString();
+        }
+        await Step(500);
+        SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), $"svoyaigra-smoke-{q.SpecialityType}.png".ToLowerInvariant()));
+        var clipped = ClippedInCockpit();
+        Check(clipped.Count == 0, $"{name}: every button and text of the panel fits (cut: {string.Join(", ", clipped)})");
+
+        if (auction)
+        {
+            // The host has just typed the bid: Space in that box starts the time, it is not typed.
+            var box = Application.Current.Windows.Cast<Window>().SelectMany(Descendants<SvoyaIgra.Game.Views.Cockpit.SpecialPanel>).Where(p => p.IsVisible)
+                .SelectMany(Descendants<TextBox>).First(t => t.IsVisible);
+            box.Focus();
+            PressKey(Key.Space, box);
+        }
+        else vm.SetReadyForAnswersCommand.Execute(null);
+        await Step(800);
+        Check(vm.IsQuestionTimerRunning && Views().Contains("QuestionTimerBars"), $"{name}: the player's time starts");
+        Check(vm.SelectedPlayerIndex == green && vm.IsAvailableForScoreChange, $"{name}: the chosen player stays chosen");
+        Check(vm.GameLog.Any(e => e.Text == $"{q.SpecialityType}: plays for {amount}" && e.PlayerName == vm.Players[green].Name), $"{name}: the log says who plays and for how much");
+
+        var right = _questionsPlayed % 2 == 0;
+        vm.ChangePlayerScoreCommand.Execute(right ? "+" : "-");
+        await Step(800);
+        _scoreChanges++;
+        Check(vm.Players[green].Score == 5000 + (right ? amount : -amount), $"{name}: {(right ? "+" : "−")}{amount} for the player (score {vm.Players[green].Score})");
+        Check(vm.Players.Where((_, i) => i != green).Select(p => p.Score).SequenceEqual(others), $"{name}: nobody else's score changes");
+        var recorded = GameResultsStore.Load(Directory.GetFiles(ResultsFolder, $"*_{vm.SessionId}.json").Single()).Events.Last(e => e.Kind == ResultsEventKind.Score);
+        Check(recorded.Player == green && recorded.Delta == (right ? amount : -amount) && recorded.Question?.Special == q.SpecialityType.ToString()
+              && recorded.Question.Price == (auction ? q.Price : amount), $"{name}: recorded with its question (got {recorded.Delta} on {recorded.Question?.Topic} {recorded.Question?.Price})");
+        if (!right)
+            Check(vm.IsQuestion && vm.SelectedPlayerIndex == -1 && !vm.IsQuestionTimerRunning && !vm.IsAvailableForScoreChange,
+                $"{name}: after a wrong answer the question waits to be closed, nobody else answers");
+        _questionsPlayed++;
+
+        if (vm.IsQuestion) vm.CloseQuestionCommand.Execute(null);
+        await Step(1200);
+        Check(vm.GamePhase != (int)GamePhaseEnum.Question && !Views().Contains("SpecialPanel"), $"{name}: closes back to the round");
+        Check(vm.SelectedPlayerIndex == -1, $"{name}: nobody stays chosen");
+    }
+
+    /// <summary>Clicks the button of the visible Cat / Auction panel with that command parameter: the bindings are checked too.</summary>
+    private static void PressSpecialButton(Func<object?, bool> parameter)
+    {
+        var panel = Application.Current.Windows.Cast<Window>().SelectMany(Descendants<SvoyaIgra.Game.Views.Cockpit.SpecialPanel>).First(p => p.IsVisible);
+        var button = Descendants<Button>(panel).First(b => parameter(b.CommandParameter));
+        button.Command.Execute(button.CommandParameter);
     }
 
     /// <summary>A visible button with the given text inside a view.</summary>

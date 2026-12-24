@@ -446,6 +446,7 @@
                             </Grid>
                         </GroupBox>
                     </StackPanel>
+                    <cockpit:SpecialPanel Margin="0 6 0 0" Visibility="{Binding IsSpecialQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
                     <GroupBox Header="Text" Margin="0 6 0 0" Visibility="{Binding IsTextQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Margin="4">
                             <Button Content="Show question" Command="{Binding ShowTextQuestionCommand}"/>
@@ -626,7 +627,7 @@
                                       ItemTemplate="{StaticResource AnswerQueueItem}"/>
 
                         <!-- Manual mode: pick who answers -->
-                        <StackPanel Visibility="{Binding IsManualSelection, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <StackPanel Visibility="{Binding IsManualChoiceShown, Converter={StaticResource BoolToVisibilityConverter}}">
                             <TextBlock Text="Manual: who answers" Style="{StaticResource PanelLabel}"/>
                             <ItemsControl ItemsSource="{Binding Players}" AlternationCount="4">
                                 <ItemsControl.ItemsPanel>
@@ -647,6 +648,9 @@
                     </StackPanel>
 
                     <StackPanel>
+                        <!-- Cat / auction: who plays and for how much, before anything else -->
+                        <cockpit:SpecialPanel Margin="0 14 0 0"
+                                              Visibility="{Binding IsSpecialQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
                         <!-- Question text -->
                         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="300" Margin="0 14 0 0">
                             <TextBlock Text="{Binding CurrentQuestion.QuestionText}" FontSize="28" TextWrapping="Wrap"/>
@@ -712,7 +716,7 @@
 
                         <!-- Step 1: nobody answering yet -->
                         <StackPanel Margin="0 20 0 0" Orientation="Horizontal"
-                                    Visibility="{Binding IsWaitingForAnswer, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    Visibility="{Binding IsWaitingForButtons, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Button Content="Ready to collect answers  (Space)"
                                     FontSize="24" FontWeight="Bold" Padding="24 14" Background="#FF9FE0A0"
                                     Command="{Binding SetReadyForAnswersCommand}"/>
@@ -729,6 +733,9 @@
                                     <TextBlock Text="{Binding SelectedPlayer.Name}" FontSize="22" FontWeight="Bold"/>
                                 </Border>
                                 <TextBlock Text="answers" FontSize="18" Foreground="#777" VerticalAlignment="Center" Margin="10 0 0 0"/>
+                                <Button Content="Start the time  (Space)" FontSize="18" FontWeight="Bold" Padding="16 6" Margin="20 0 0 0" Background="#FF9FE0A0"
+                                        Command="{Binding SetReadyForAnswersCommand}"
+                                        Visibility="{Binding CanStartSpecialAnswer, Converter={StaticResource BoolToVisibilityConverter}}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0 16 0 0"
                                         IsEnabled="{Binding IsAvailableForScoreChange}">

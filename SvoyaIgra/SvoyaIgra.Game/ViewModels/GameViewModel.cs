@@ -104,7 +104,7 @@ namespace SvoyaIgra.Game.ViewModels
                         // The test only shows the queue: nobody is selected, whatever the selection mode.
                         UpdateAnswerQueue();
                     }
-                    else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto)
+                    else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && !IsSpecialQuestionOpen) // there the host chooses who plays
                     {
                         SelectPlayerMethod((int)ButtonMessageDecoder.GetSelectedPlayerIndex(ButtonsMessageText, Players.Count));
                         PlayerInQueueDetector(ButtonsMessageText);
@@ -524,6 +524,7 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(ShowMusicBlock));
             OnPropertyChanged(nameof(ShowVideoBlock));
             OnPropertyChanged(nameof(IsTextQuestionOpen));
+            NotifySpecial();
         }
 
         #endregion
@@ -972,6 +973,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(IsAvailableForScoreChange));
                     OnPropertyChanged(nameof(HasAnsweringPlayer));
                     OnPropertyChanged(nameof(IsWaitingForAnswer));
+                    NotifySpecial();
                 }
             }
         }
@@ -1190,6 +1192,8 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(ScoreBoardText));
                     int score = 0;
                     if (int.TryParse(value, out score)) ScoreToChange = score;
+                    KeepCatPrice();
+                    NotifySpecial();
                 }
             }
         }
@@ -1213,6 +1217,7 @@ namespace SvoyaIgra.Game.ViewModels
             get
             {
                 return SelectedPlayerIndex != -1
+                       && (!IsSpecialQuestionOpen || IsSpecialAmountValid)
                        && (
                            (GamePhase == (int)GamePhaseEnum.Question && PlayerSelectionMode == PlayerSelectionModeEnum.Auto)
                            || PlayerSelectionMode == PlayerSelectionModeEnum.Manual
@@ -1307,6 +1312,7 @@ namespace SvoyaIgra.Game.ViewModels
             ChangeGamePhaseCommand = new RelayCommand(ChangeGamePhaseMethod);
             NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
             InitFinalCommands();
+            InitSpecialCommands();
             FinalBetCorrectCommand = new RelayCommand(r => ApplyFinalBet(r, +1), CanApplyFinalBet);
             FinalBetWrongCommand = new RelayCommand(r => ApplyFinalBet(r, -1), CanApplyFinalBet);
             ShowScoreCorrectionCommand = new RelayCommand(ShowScoreCorrectionMethod, _ => CanShowScoreCorrection);
@@ -1365,6 +1371,11 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void SetReadyForAnswersMethod(object obj)
         {
+            if (IsSpecialQuestionOpen)
+            {
+                StartSpecialAnswer(); // one player answers: no buttons
+                return;
+            }
             if (GamePhase==(int)GamePhaseEnum.Question)
             {
                 ReadyToCollectAnswers = true;
@@ -1855,7 +1866,12 @@ namespace SvoyaIgra.Game.ViewModels
                             Players[SelectedPlayerIndex].Score -= ScoreToChange;
                             OnPropertyChanged(nameof(Players));
                             RecordScoreChange(SelectedPlayerIndex, -ScoreToChange);
-                            if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && AutoNextPLayerOnNegativeAnswer)
+                            if (IsSpecialQuestionOpen)
+                            {
+                                StopQuestionTimer();
+                                SelectPlayerMethod(-1); // nobody else answers a Cat or an Auction
+                            }
+                            else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && AutoNextPLayerOnNegativeAnswer)
                             {
                                 // After the fourth press the server has no next one and repeats its message, so nothing would deselect.
                                 if (AnswerQueue.Count > 0 && AnswerQueue[^1].IsCurrent) SelectPlayerMethod(-1);

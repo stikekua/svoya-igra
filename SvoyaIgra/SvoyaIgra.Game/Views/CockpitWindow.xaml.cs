@@ -21,7 +21,8 @@ namespace SvoyaIgra.Game
         /// Overlay keys. Button test: Space = reset, Esc = end. Setup overlay: Esc = close.
         /// Question panel, under the left hand: Space = ready to collect answers, Q = +, E = −,
         /// C = close question, Esc = hide the panel.
-        /// Handled before any focused button, so Space never clicks one; typing in a text box is left alone.
+        /// Handled before any focused button, so Space never clicks one; typing in a text box is left alone,
+        /// but the amount of a Cat or an Auction takes only digits, so the letters and Space stay keys there.
         /// </summary>
         private void QuestionPanel_PreviewKeyDown(object sender, KeyEventArgs e)
         {
@@ -62,12 +63,12 @@ namespace SvoyaIgra.Game
                 if (e.Key == Key.Escape) { vm.HideNoteCommand.Execute(null); e.Handled = true; }
                 return; // typing the note
             }
-            if (!vm.IsQuestionPanelShown || Keyboard.FocusedElement is TextBoxBase) return;
+            if (!vm.IsQuestionPanelShown || Keyboard.FocusedElement is TextBoxBase { Tag: not Views.Cockpit.SpecialPanel.DigitsOnly }) return;
 
             switch (e.Key)
             {
                 case Key.Space:
-                    if (!e.IsRepeat && vm.IsWaitingForAnswer) vm.SetReadyForAnswersCommand.Execute(null);
+                    if (!e.IsRepeat && (vm.IsWaitingForAnswer || vm.IsSpecialQuestionOpen)) vm.SetReadyForAnswersCommand.Execute(null);
                     break;
                 case Key.Q:
                     if (!e.IsRepeat && vm.IsAvailableForScoreChange) vm.ChangePlayerScoreCommand.Execute("+");
