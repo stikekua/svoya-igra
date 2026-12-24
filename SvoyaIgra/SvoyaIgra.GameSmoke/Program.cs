@@ -498,6 +498,7 @@ public static partial class Program
         Check(setup.ExcludedSummary.Contains("excluded"), $"the people step tells how many topics are excluded (got '{setup.ExcludedSummary}')");
 
         var id = setup.GameId;
+        await AddPersonKeepsTheHost(setup, dal, id, host.Id);
         await dal.FillRandomAsync(id, onlyEmpty: false);
         var cat = await dal.RandomCatQuestionAsync(id);
         Check(cat != null, "a free topic for the Cat");
@@ -509,6 +510,32 @@ public static partial class Program
         await setup.OpenSessionAsync(id);
         await BoardSteps(setup, dal, id);
         return author;
+    }
+
+    /// <summary>
+    /// Add person with the People step on the screen: its boxes are bound to the list of people, so a list built anew
+    /// would empty the Host box and store "no host". The added person is deleted again.
+    /// </summary>
+    private static async Task AddPersonKeepsTheHost(QuestionsSetupViewModel setup, ISessionSetupService dal, Guid id, int hostId)
+    {
+        setup.SetupStep = QuestionsSetupViewModel.PeopleStep;
+        var window = new SvoyaIgra.Game.Views.Questions.QuestionsSetupWindow { Width = 1280, Height = 860 };
+        window.Show();
+        await Step(1000);
+        var name = $"Smoke guest {Guid.NewGuid():N}";
+        setup.NewPersonName = name;
+        setup.CreatePersonCommand.Execute(null);
+        await WaitFor(() => setup.People.Any(p => p.Name == name), "the added person is in the list");
+        await Step(800);
+        var stored = (await dal.GetSessionAsync(id))!.Host?.Id;
+        Check(setup.Host?.Id == hostId && stored == hostId, $"Add person keeps the chosen host (box {setup.Host?.Id}, stored {stored}, expected {hostId})");
+        Check(setup.People.Select(p => p.Id).SequenceEqual((await dal.GetPeopleAsync()).Select(p => p.Id)), "the list of people is the one of the database, in its order");
+        window.Close();
+        var factory = App.ServiceProvider.GetRequiredService<IDbContextFactory<SvoyaIgraDbContext>>();
+        await using (var db = await factory.CreateDbContextAsync())
+            await db.Set<SvoyaIgra.Dal.Bo.Person>().Where(p => p.Name == name).ExecuteDeleteAsync();
+        await setup.RefreshPeopleAsync();
+        await setup.SetHostAsync(setup.People.Single(p => p.Id == hostId));
     }
 
     /// <summary>

@@ -218,8 +218,12 @@ namespace SvoyaIgra.Game.ViewModels
         public async Task RefreshPeopleAsync()
         {
             var people = await _setup.GetPeopleAsync();
-            People.Clear();
-            foreach (var p in people) People.Add(p);
+            // Changed in place, never cleared: the boxes of the People step are bound to this list, and an empty one
+            // would empty the Host box, which stores "no host".
+            for (var i = People.Count - 1; i >= 0; i--)
+                if (people.All(p => p.Id != People[i].Id)) People.RemoveAt(i);
+            for (var i = 0; i < people.Count; i++)
+                if (i >= People.Count || People[i].Id != people[i].Id) People.Insert(i, people[i]);
             if (Authors.Count == 0 && _authors != null)
                 foreach (var a in (await _authors.GetAllAuthorsAsync()).OrderBy(a => a.Name)) Authors.Add(a);
         }
