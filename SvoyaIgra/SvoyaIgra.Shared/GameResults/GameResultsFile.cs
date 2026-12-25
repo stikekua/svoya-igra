@@ -46,6 +46,7 @@ public sealed class ResultsEvent
     public DateTime At { get; set; }
     public ResultsEventKind Kind { get; set; }
     public int Round { get; set; }
+    /// <summary>Whose score changed; of a closed question, who was to play a special one closed without a score.</summary>
     public int? Player { get; set; }
 
     /// <summary>Score change of a Score event; left out of the file when 0 (a closed question).</summary>

@@ -529,6 +529,7 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(ShowOptionsBlock));
             NotifySpecial();
             NotifyChoice();
+            NotifyChooser();
             NotifyFinalSteps();
         }
 
@@ -750,6 +751,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     _currentRoundQuestions = value;
                     OnPropertyChanged(nameof(CurrentRoundQuestions));
+                    NotifyChooser();
                 }
             }
         }
@@ -1852,7 +1854,6 @@ namespace SvoyaIgra.Game.ViewModels
                     {
                         case "+":
                             Players[SelectedPlayerIndex].Score += ScoreToChange;
-                            _lastRightPlayer = SelectedPlayerIndex;
                             OnPropertyChanged(nameof(Players));
                             RecordScoreChange(SelectedPlayerIndex, ScoreToChange); // before an auto-close records the question
                             if (IsChoiceQuestionOpen)
@@ -2113,7 +2114,8 @@ namespace SvoyaIgra.Game.ViewModels
                 StopQuestionTimer();
                 if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
                 {
-                    _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players);
+                    _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players,
+                        IsSpecialQuestionOpen && SelectedPlayerIndex >= 0 ? SelectedPlayerIndex : null);
                     Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} closed");
                 }
                 ChangeGamePhaseMethod(ActualRoundGamePhase);
@@ -2309,7 +2311,6 @@ namespace SvoyaIgra.Game.ViewModels
                 var results = _results.Begin(sessionId);
                 if (isOtherSession)
                 {
-                    _lastRightPlayer = -1;
                     foreach (var p in Players) p.Score = 0;
                     OnPropertyChanged(nameof(Players));
                 }
@@ -2339,6 +2340,7 @@ namespace SvoyaIgra.Game.ViewModels
             if (delta == 0) return;
             NotifyFinal(); // the strike order follows the scores until the first strike
             _results.RecordScore(_resultsRound, player, delta, Players[player].Score, question, Players);
+            NotifyChooser();
             Log($"{(delta > 0 ? "+" : "−")}{Math.Abs(delta)} ({Players[player].Score}){logSuffix}", player);
         }
 

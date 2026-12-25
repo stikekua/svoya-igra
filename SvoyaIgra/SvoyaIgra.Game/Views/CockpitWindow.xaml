@@ -314,6 +314,7 @@
                             </StackPanel>
                         </StackPanel>
                     </GroupBox>
+                    <cockpit:ChooserCue/>
                     <StackPanel Visibility="{Binding IsQuestion, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0 6 0 0">
                         <cockpit:ReadingCue/>
                         <GroupBox 

@@ -33,7 +33,11 @@ public static partial class Program
         var vm = App.ServiceProvider.GetRequiredService<GameViewModel>();
         var setup = App.ServiceProvider.GetRequiredService<QuestionsSetupViewModel>();
         setup.ViewModelLocator ??= new ViewModelLocator();
-        if (_part != "1") await NoPlayScreen(vm, setup);
+        if (_part != "1")
+        {
+            await NoPlayScreen(vm, setup);
+            await WhoChooses(vm, setup);
+        }
         vm.OpenPresentScreenCommand.Execute(null);
         setup.GameId = Guid.NewGuid(); // as if a game had been loaded before
         setup.GetTestQuestionsCommand.Execute(null);
@@ -257,6 +261,72 @@ public static partial class Program
                     vm.CurrentUc = null;
                 }
             await Step(300);
+        }
+    }
+
+    /// <summary>The cockpit's hint who chooses the next question, through a round and into the next one.</summary>
+    private static async Task WhoChooses(GameViewModel vm, QuestionsSetupViewModel setup)
+    {
+        const int red = 0, green = 1, blue = 2, yellow = 3;
+        setup.GetTestQuestionsCommand.Execute(null);
+        vm.OpenPresentScreenCommand.Execute(null);
+        await Step(500);
+        vm.StartGameCommand.Execute(null);
+        var mode = vm.PlayerSelectionMode;
+        vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
+        vm.AutoCloseuestionOnPositiveAnswer = false;
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+        await Expect("a new game, nobody has points", "you decide", red, green, blue, yellow);
+
+        await Play(SpecialityTypesEnum.NotSpecial, (green, "+"));
+        await Expect("the right answer", "answered last", green);
+        await Play(SpecialityTypesEnum.NotSpecial);
+        await Expect("nobody answered", "answered last", green);
+        await Play(SpecialityTypesEnum.NotSpecial, (blue, "-"), (yellow, "-"));
+        await Expect("two wrong answers", "answered last", yellow);
+        await Play(SpecialityTypesEnum.DailyDouble, (yellow, "-"));
+        await Expect("a wrong answer to a Daily Double", "answered last", yellow);
+        await Play(SpecialityTypesEnum.Cat, (red, ""));
+        await Expect("a Cat closed without a score", "answered last", red);
+        vm.SelectCorrectionPlayerCommand.Execute(blue);
+        vm.SetCorrectionAmountCommand.Execute(5000);
+        vm.ApplyCorrectionCommand.Execute("-");
+        await Expect("a correction", "answered last", red);
+        SaveScreenshot("CockpitWindow", Path.Combine(ThemeShots, "cockpit-chooser.png"));
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.SecondRound);
+        await Expect("round 2", "starts the round", blue);
+
+        vm.PlayerSelectionMode = mode;
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.PreGame);
+        vm.ClosePresentScreenCommand.Execute(null);
+        await Step(300);
+
+        async Task Play(SpecialityTypesEnum special, params (int Player, string Sign)[] answers)
+        {
+            var q = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).First(x => x.NotYetAsked && x.QuestionType == QuestionTypeEnum.Text);
+            q.SpecialityType = special;
+            vm.OpenQuestionCommand.Execute(q);
+            Check(!vm.IsChooserShown, "no hint who chooses while a question is open");
+            if (special == SpecialityTypesEnum.DailyDouble) Check(vm.SpecialTitle.Contains(vm.Players[yellow].Name), $"a Daily Double names whose turn it was (got '{vm.SpecialTitle}')");
+            vm.CloseSpecialIntroCommand.Execute(null);
+            foreach (var (player, sign) in answers)
+            {
+                if (special == SpecialityTypesEnum.NotSpecial) vm.SelectPlayerCommand.Execute(player);
+                else vm.ChooseSpecialPlayerCommand.Execute(player);
+                if (sign != "") vm.ChangePlayerScoreCommand.Execute(sign);
+            }
+            await Step(100);
+            vm.CloseQuestionCommand.Execute(null);
+            q.SpecialityType = SpecialityTypesEnum.NotSpecial;
+        }
+
+        async Task Expect(string when, string reason, params int[] players)
+        {
+            await Step(200);
+            var cue = Texts("ChooserCue");
+            var names = players.Select(p => vm.Players[p].Name).ToList();
+            Check(vm.Players.Select(p => p.Name).Where(cue.Contains).SequenceEqual(names) && cue.Any(t => t.Contains(reason)),
+                $"who chooses after {when}: {string.Join(", ", names)} ({reason}); got {string.Join(" | ", cue)}");
         }
     }
 

@@ -102,8 +102,9 @@ public sealed class GameResultsRecorder
             Question = question,
         }, players);
 
-    public void RecordQuestionClosed(int round, ResultsQuestion question, IReadOnlyList<Player> players) =>
-        Add(new ResultsEvent { Kind = ResultsEventKind.QuestionClosed, Round = round, Question = question }, players);
+    /// <param name="playedBy">Who played a Cat, an Auction or a Daily Double; null for any other question.</param>
+    public void RecordQuestionClosed(int round, ResultsQuestion question, IReadOnlyList<Player> players, int? playedBy = null) =>
+        Add(new ResultsEvent { Kind = ResultsEventKind.QuestionClosed, Round = round, Player = playedBy, Question = question }, players);
 
     private void Add(ResultsEvent e, IReadOnlyList<Player> players)
     {

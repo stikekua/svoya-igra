@@ -31,9 +31,6 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>The player names the amount and the host types it; a Cat has only its two prices.</summary>
         public bool IsBidOpen => IsAuctionOpen || IsDailyDoubleOpen;
 
-        /// <summary>Who answered right last and so chose this question, as a hint for a Daily Double; -1 when nobody yet.</summary>
-        private int _lastRightPlayer = -1;
-
         private List<int> RoundPrices() =>
             (CurrentRoundQuestions ?? []).SelectMany(t => t.Questions).Select(q => q.Price).DefaultIfEmpty(CurrentQuestion.Price).ToList();
 
@@ -51,7 +48,7 @@ namespace SvoyaIgra.Game.ViewModels
         public string SpecialTitle =>
             IsAuctionOpen ? "Auction: who bids the most?"
             : !IsDailyDoubleOpen ? "Cat in a bag: who gets it?"
-            : "Daily Double: who opened it?" + (_lastRightPlayer >= 0 && _lastRightPlayer < Players.Count ? $" Last right answer: {Players[_lastRightPlayer].Name}" : "");
+            : "Daily Double: who opened it?" + (Choosers is [var chooser] ? $" It was the turn of {chooser.Name}" : "");
 
         public IReadOnlyList<SpecialAmountOption> SpecialAmountOptions
         {
