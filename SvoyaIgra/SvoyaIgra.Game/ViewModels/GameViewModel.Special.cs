@@ -5,6 +5,7 @@ using System.Linq;
 using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.Shared.GameResults;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Game.ViewModels
 {
@@ -31,8 +32,10 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>The player names the amount and the host types it; a Cat has only its two prices.</summary>
         public bool IsBidOpen => IsAuctionOpen || IsDailyDoubleOpen;
 
-        private List<int> RoundPrices() =>
-            (CurrentRoundQuestions ?? []).SelectMany(t => t.Questions).Select(q => q.Price).DefaultIfEmpty(CurrentQuestion.Price).ToList();
+        /// <summary>What the open special question can be played for.</summary>
+        private SpecialBid Bid => new(
+            IsAuctionOpen ? SpecialKind.Auction : IsDailyDoubleOpen ? SpecialKind.DailyDouble : SpecialKind.Cat, CurrentQuestion.Price,
+            (CurrentRoundQuestions ?? []).SelectMany(t => t.Questions).Select(q => q.Price).DefaultIfEmpty(CurrentQuestion.Price).ToList());
 
         /// <summary>A regular question nobody answers yet: Ready turns the buttons on.</summary>
         public bool IsWaitingForButtons => IsWaitingForAnswer && !IsSpecialQuestionOpen && !IsChoiceDecided;
@@ -40,8 +43,7 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>Manual mode picks who answers a regular question; a Cat or an Auction has its own choice.</summary>
         public bool IsManualChoiceShown => IsManualSelection && !IsSpecialQuestionOpen && !IsChoiceDecided;
 
-        private int? SpecialAmount =>
-            int.TryParse(ScoreBoardText, NumberStyles.None, CultureInfo.InvariantCulture, out var amount) && amount > 0 ? amount : null;
+        private int? SpecialAmount => SpecialBid.Parse(ScoreBoardText);
 
         public bool IsSpecialAmountValid => SpecialAmount != null;
 
@@ -50,27 +52,9 @@ namespace SvoyaIgra.Game.ViewModels
             : !IsDailyDoubleOpen ? "Cat in a bag: who gets it?"
             : "Daily Double: who opened it?" + (Choosers is [var chooser] ? $" It was the turn of {chooser.Name}" : "");
 
-        public IReadOnlyList<SpecialAmountOption> SpecialAmountOptions
-        {
-            get
-            {
-                if (!IsSpecialQuestionOpen) return [];
-                var options = new List<(string Label, int Amount)>();
-                if (IsAuctionOpen)
-                {
-                    options.Add(("Price", CurrentQuestion.Price));
-                    if (SelectedPlayerIndex >= 0 && SelectedPlayer.Score > CurrentQuestion.Price) options.Add(("All in", SelectedPlayer.Score));
-                }
-                else
-                {
-                    var prices = RoundPrices();
-                    options.Add(("Min", prices.Min()));
-                    options.Add(("Max", prices.Max()));
-                    if (IsDailyDoubleOpen && SelectedPlayerIndex >= 0 && SelectedPlayer.Score > prices.Max()) options.Add(("All in", SelectedPlayer.Score));
-                }
-                return options.Select(o => new SpecialAmountOption(o.Label, o.Amount, o.Amount == SpecialAmount)).ToList();
-            }
-        }
+        public IReadOnlyList<SpecialAmountOption> SpecialAmountOptions => !IsSpecialQuestionOpen ? []
+            : Bid.Options(SelectedPlayerIndex >= 0 ? SelectedPlayer.Score : null)
+                .Select(o => new SpecialAmountOption(o.Label, o.Amount, o.Amount == SpecialAmount)).ToList();
 
         /// <summary>What is missing, or what the answer gives and takes; an unusual bid is only pointed out, the host decides.</summary>
         public string SpecialHint
@@ -82,11 +66,12 @@ namespace SvoyaIgra.Game.ViewModels
                 if (SpecialAmount is not { } amount) return "The amount must be a number above 0";
                 var score = SelectedPlayer.Score;
                 var hint = $"{SelectedPlayer.Name}: + {score + amount}   − {score - amount}";
-                if (!IsBidOpen) return hint;
-                // A Daily Double: up to the score, or to the highest price of the round if the player has less.
-                var (low, high) = IsDailyDoubleOpen ? (RoundPrices().Min(), RoundPrices().Max()) : (CurrentQuestion.Price, CurrentQuestion.Price);
-                if (amount < low) return $"{hint}   · below {low}";
-                return amount > Math.Max(score, high) ? $"{hint}   · more than the player has ({score})" : hint;
+                return Bid.Remark(amount, score) switch
+                {
+                    BidRemark.BelowLowest => $"{hint}   · below {Bid.Lowest}",
+                    BidRemark.MoreThanScore => $"{hint}   · more than the player has ({score})",
+                    _ => hint,
+                };
             }
         }
 
