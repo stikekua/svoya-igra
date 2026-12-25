@@ -24,10 +24,10 @@ namespace SvoyaIgra.Game.ViewModels
         public bool IsAuctionOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialityTypesEnum.Auction;
 
         /// <summary>A regular question nobody answers yet: Ready turns the buttons on.</summary>
-        public bool IsWaitingForButtons => IsWaitingForAnswer && !IsSpecialQuestionOpen;
+        public bool IsWaitingForButtons => IsWaitingForAnswer && !IsSpecialQuestionOpen && !IsChoiceDecided;
 
         /// <summary>Manual mode picks who answers a regular question; a Cat or an Auction has its own choice.</summary>
-        public bool IsManualChoiceShown => IsManualSelection && !IsSpecialQuestionOpen;
+        public bool IsManualChoiceShown => IsManualSelection && !IsSpecialQuestionOpen && !IsChoiceDecided;
 
         private int? SpecialAmount =>
             int.TryParse(ScoreBoardText, NumberStyles.None, CultureInfo.InvariantCulture, out var amount) && amount > 0 ? amount : null;

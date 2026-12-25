@@ -69,8 +69,9 @@ public sealed class OfflineSessionSetupService(OfflineGames games) : ISessionSet
             if (cell.PlayedAt != null || IsPlayed(j, key))
                 throw new SetupLockedException("This question was played: its text cannot change.");
             var now = DateTime.UtcNow;
-            j.Patches.Add(new AwayPatch(Guid.NewGuid(), now, key.Round, key.TopicOrder, key.Level, cell.QuestionId,
-                string.IsNullOrWhiteSpace(text) ? null : text.Trim(), string.IsNullOrWhiteSpace(answer) ? null : answer.Trim()));
+            var (newText, newAnswer) = (string.IsNullOrWhiteSpace(text) ? null : text.Trim(), string.IsNullOrWhiteSpace(answer) ? null : answer.Trim());
+            SessionSetupService.CheckPatch((QuestionType)cell.QuestionType, cell.BankText, cell.BankAnswer, newText, newAnswer);
+            j.Patches.Add(new AwayPatch(Guid.NewGuid(), now, key.Round, key.TopicOrder, key.Level, cell.QuestionId, newText, newAnswer));
             j.Notes.Add(new AwayNote(Guid.NewGuid(), now, (int)NoteKind.Auto,
                 SessionSetupService.PatchNoteText(SessionSetupService.CellLabel(key, cell.TopicName)),
                 key.Round, key.TopicOrder, key.Level, cell.QuestionId));

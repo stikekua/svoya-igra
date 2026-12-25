@@ -11,6 +11,9 @@ public enum ThemeFont { SegoeUi, FiraSansCondensed, Oswald, Montserrat }
 /// </summary>
 public sealed record PlayScreenTheme
 {
+    /// <summary>The right option of a question with options and the text on it, in every theme.</summary>
+    public const string Right = "#15803D", RightText = "#FFFFFF";
+
     public required string Name { get; init; }
 
     public ThemeBackground BackgroundKind { get; init; } = ThemeBackground.Solid;

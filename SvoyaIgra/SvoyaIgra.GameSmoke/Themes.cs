@@ -171,6 +171,49 @@ public static partial class Program
         }
     }
 
+    /// <summary>
+    /// A question with 4 and with 3 options, long ones, one struck out, the right one lit, and with a picture: the options
+    /// have one size and place whatever is in them, and every text stays inside.
+    /// </summary>
+    private static async Task OptionsScreens(GameViewModel vm, Func<string, Task> shot, string theme)
+    {
+        var q = vm.CurrentRoundQuestions[5].Questions[0];
+        var (text, answer) = (q.QuestionText, q.QuestionAnswer);
+        Check(q.QuestionType == QuestionTypeEnum.Choice, "the test questions have one with options");
+        async Task Open(string questionText, string right, int count, string screen, ImageSource? picture = null)
+        {
+            (q.QuestionText, q.QuestionAnswer) = (questionText, right);
+            vm.OpenQuestionCommand.Execute(q);
+            if (picture != null) vm.ImageSourceQuestion = picture;
+            await shot(screen);
+            var panel = Descendants<ContentControl>(PlayScreen()).First(c => c.IsVisible && c is { ActualWidth: 1840, ActualHeight: 870 });
+            var boxes = Descendants<Border>(panel).Where(b => b.IsVisible && b.DataContext is ChoiceOption && b.Width == 720).ToList();
+            var tops = boxes.Select(b => b.TransformToAncestor(panel).Transform(new Point())).ToList();
+            Check(boxes.Count == count && boxes.All(b => b is { ActualWidth: 720, ActualHeight: 172 }) && tops.All(p => p.X == tops[0].X && p.Y >= 0 && p.Y + 172 <= 870),
+                $"{theme}, {screen}: {count} options of one size in a column (got {string.Join("; ", tops)})");
+            var outside = Descendants<FittedTextBlock>(panel).Where(t => t.IsVisible && (t.ActualHeight > t.BoxHeight + 1
+                || t.TransformToAncestor(panel).TransformBounds(new Rect(t.RenderSize)) is var r && (r.Top < 0 || r.Bottom > 874 || r.Right > 1840))).Select(t => t.Text).ToList();
+            Check(outside.Count == 0, $"{theme}, {screen}: every text stays inside (outside: {string.Join(" | ", outside)})");
+        }
+        await Open("Самая длинная река?\nA) Нил\nB) Амазонка\nC) Волга\nD) Янцзы", "Амазонка", 4, "options");
+        vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
+        vm.SelectPlayerCommand.Execute(0);
+        vm.ScoreBoardText = "100";
+        vm.ChooseOption(2);
+        Check(vm.ChoiceOptions[2].IsStruck, $"{theme}: a wrong option is struck out");
+        vm.ShowChoiceAnswerCommand.Execute(null);
+        await shot("options-answer");
+        Check(vm.ChoiceOptions[1].IsRevealed, $"{theme}: Show answer lights the right option up");
+        vm.CloseQuestionCommand.Execute(null);
+        await Open($"{LongQuestion}\n1) {LongTopic}\n2) Рождественские и новогодние традиции\n3) Нет", "Нет", 3, "options-long");
+        vm.CloseQuestionCommand.Execute(null);
+        var drawing = new DrawingImage(new GeometryDrawing(Brushes.SeaGreen, new Pen(Brushes.White, 6), new RectangleGeometry(new Rect(0, 0, 800, 600))));
+        await Open("Чей это флаг, если посмотреть на него очень внимательно?\nA) Чехия\nB) Польша\nC) Австрия\nD) Словакия", "A", 4, "options-picture", drawing);
+        vm.CloseQuestionCommand.Execute(null);
+        vm.PlayerSelectionMode = PlayerSelectionModeEnum.Auto;
+        (q.QuestionText, q.QuestionAnswer, q.NotYetAsked) = (text, answer, true);
+    }
+
     private static async Task ThemeScreens(GameViewModel vm, Question text, string theme)
     {
         async Task Shot(string screen)
@@ -212,6 +255,7 @@ public static partial class Program
         vm.OpenQuestionCommand.Execute(music); await Shot("music");
         vm.CloseQuestionCommand.Execute(null);
         music.NotYetAsked = true;
+        await OptionsScreens(vm, Shot, theme);
         Go(GamePhaseEnum.TopicsPreview); await Step(3500); await Shot("preview");
         Go(GamePhaseEnum.FinalRound);
         if (vm.FinalTopics.All(t => !t.IsStruck)) vm.StrikeTopic(1);

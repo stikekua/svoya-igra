@@ -76,7 +76,7 @@ public class SetupCellNode : ViewModelBase
             cell.Special switch { CellSpecial.Cat => "🐱", CellSpecial.Auction => "🔨", _ => "" },
             cell.Question?.Type switch
             {
-                QuestionType.Picture => "🖼", QuestionType.PictureSeries => "🖼🖼", QuestionType.Musical => "🎵", QuestionType.Video => "🎬", _ => "",
+                QuestionType.Picture => "🖼", QuestionType.PictureSeries => "🖼🖼", QuestionType.Musical => "🎵", QuestionType.Video => "🎬", QuestionType.Choice => "☑", _ => "",
             },
             cell.Question == null ? "⚠" : "", cell.AuthorPlays ? "⛔" : "", cell.PlayedBefore.Count > 0 ? "🕘" : "",
             cell.TextOverride != null || cell.AnswerOverride != null ? "✎" : "", cell.PlayedAt != null ? "✔" : "");

@@ -104,7 +104,7 @@ namespace SvoyaIgra.Game.ViewModels
                         // The test only shows the queue: nobody is selected, whatever the selection mode.
                         UpdateAnswerQueue();
                     }
-                    else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && !IsSpecialQuestionOpen) // there the host chooses who plays
+                    else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && !IsSpecialQuestionOpen && !IsChoiceDecided) // the host chooses who plays; nobody plays any more
                     {
                         SelectPlayerMethod((int)ButtonMessageDecoder.GetSelectedPlayerIndex(ButtonsMessageText, Players.Count));
                         PlayerInQueueDetector(ButtonsMessageText);
@@ -525,6 +525,7 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(ShowVideoBlock));
             OnPropertyChanged(nameof(IsTextQuestionOpen));
             NotifySpecial();
+            NotifyChoice();
         }
 
         #endregion
@@ -974,6 +975,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(HasAnsweringPlayer));
                     OnPropertyChanged(nameof(IsWaitingForAnswer));
                     NotifySpecial();
+                    NotifyChoice();
                 }
             }
         }
@@ -1313,6 +1315,7 @@ namespace SvoyaIgra.Game.ViewModels
             NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
             InitFinalCommands();
             InitSpecialCommands();
+            InitChoiceCommands();
             FinalBetCorrectCommand = new RelayCommand(r => ApplyFinalBet(r, +1), CanApplyFinalBet);
             FinalBetWrongCommand = new RelayCommand(r => ApplyFinalBet(r, -1), CanApplyFinalBet);
             ShowScoreCorrectionCommand = new RelayCommand(ShowScoreCorrectionMethod, _ => CanShowScoreCorrection);
@@ -1371,6 +1374,7 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void SetReadyForAnswersMethod(object obj)
         {
+            if (IsChoiceDecided) return;
             if (IsSpecialQuestionOpen)
             {
                 StartSpecialAnswer(); // one player answers: no buttons
@@ -1627,6 +1631,10 @@ namespace SvoyaIgra.Game.ViewModels
                             case QuestionTypeEnum.Video: 
                                 CurrentUc = new VideoQuestion();
                                 break;
+                            case QuestionTypeEnum.Choice:
+                                LoadChoice();
+                                CurrentUc = new OptionsQuestion();
+                                break;
                             default:
                                 break;
                         }
@@ -1855,21 +1863,26 @@ namespace SvoyaIgra.Game.ViewModels
                             Players[SelectedPlayerIndex].Score += ScoreToChange;
                             OnPropertyChanged(nameof(Players));
                             RecordScoreChange(SelectedPlayerIndex, ScoreToChange); // before an auto-close records the question
-                            if (GamePhase == (int)GamePhaseEnum.Question && AutoCloseuestionOnPositiveAnswer)
+                            if (IsChoiceQuestionOpen)
+                            {
+                                RevealChoice(); // the right option lights up: the host closes the question when everybody saw it
+                                SelectPlayerMethod(-1);
+                            }
+                            else if (GamePhase == (int)GamePhaseEnum.Question && AutoCloseuestionOnPositiveAnswer)
                             {
                                 CloseQuestionMethod(null);
                                 //ChangeGamePhaseMethod(ActualRoundGamePhase);
                             }
-                            ScoreBoardText = "0";
+                            if (!IsChoiceQuestionOpen) ScoreBoardText = "0"; // still open there, with its price
                             break;
                         case "-":
                             Players[SelectedPlayerIndex].Score -= ScoreToChange;
                             OnPropertyChanged(nameof(Players));
                             RecordScoreChange(SelectedPlayerIndex, -ScoreToChange);
-                            if (IsSpecialQuestionOpen)
+                            if (IsSpecialQuestionOpen || IsChoiceDecided)
                             {
                                 StopQuestionTimer();
-                                SelectPlayerMethod(-1); // nobody else answers a Cat or an Auction
+                                SelectPlayerMethod(-1); // nobody else answers a Cat, an Auction or the last option left
                             }
                             else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && AutoNextPLayerOnNegativeAnswer)
                             {

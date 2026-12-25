@@ -25,6 +25,7 @@ public sealed class PlayScreenThemeTests : IDisposable
     {
         Assert.Equal(["Classic", "TV studio", "Jeopardy", "2024"], PlayScreenThemes.Ready.Select(t => t.Name));
         Assert.All(PlayScreenThemes.Ready, t => Assert.True(t.IsValid(), t.Name));
+        Assert.True(ThemeColor.Contrast(PlayScreenTheme.Right, PlayScreenTheme.RightText) >= 4.5);
         Assert.Equal(["Jeopardy"], PlayScreenThemes.Ready.Where(t => t.TopicsInColumns).Select(t => t.Name));
         Assert.DoesNotContain(PlayScreenThemes.MyTheme, PlayScreenThemes.Ready.Select(t => t.Name));
     }

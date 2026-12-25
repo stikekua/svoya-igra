@@ -32,12 +32,12 @@ public sealed class OfflineSessionSetupServiceTests : IDisposable
         new PackageCell(4, 0, 6, 9, "Final topic", null, 300, "Final text", "Final answer", null, null, 1, "00000000-0000-0000-0000-000000000000", 0, null, true, null),
     ]);
 
-    private string Package(Guid? packageId = null)
+    private string Package(Guid? packageId = null, PackageGame? game = null)
     {
         var media = Path.Combine(_root, $"src-{Guid.NewGuid():N}.jpg");
         File.WriteAllText(media, "picture");
         var path = Path.Combine(_root, $"{Guid.NewGuid():N}.sgpack");
-        GamePackageFile.Write(path, packageId ?? Guid.NewGuid(), _sessionId, "Friday", "ru", "1.0", Game(),
+        GamePackageFile.Write(path, packageId ?? Guid.NewGuid(), _sessionId, "Friday", "ru", "1.0", game ?? Game(),
             [new PackageMediaFile(MediaId, "Question", "pic.jpg", media)]);
         return path;
     }
@@ -199,5 +199,19 @@ public sealed class OfflineSessionSetupServiceTests : IDisposable
         else Assert.Equal("before", note);
         Assert.Equal(file == "journal.json" ? 1 : 0, Directory.GetFiles(games.GameFolder(damaged), "journal.json.damaged-*").Length);
         Assert.Empty(Directory.GetFiles(_root, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task A_patch_cannot_break_a_choice_question()
+    {
+        var (games, service) = New();
+        var game = Game() with { Cells = [Game().Cells[0] with { BankText = "Река?\nA) Нил\nB) Обь\nC) Лена", BankAnswer = "Нил", QuestionType = 6 }] };
+        games.OpenPackage(Package(game: game), MediaRoot);
+        var key = new CellKey(1, 0, 1);
+
+        await Assert.ThrowsAsync<SetupRuleException>(() => service.SetOverrideAsync(_sessionId, key, "Река?", null));
+        await Assert.ThrowsAsync<SetupRuleException>(() => service.SetOverrideAsync(_sessionId, key, null, "Волга"));
+        await service.SetOverrideAsync(_sessionId, key, null, "Обь");
+        Assert.Equal("Обь", (await service.GetBoardAsync(_sessionId)).Single().AnswerOverride);
     }
 }

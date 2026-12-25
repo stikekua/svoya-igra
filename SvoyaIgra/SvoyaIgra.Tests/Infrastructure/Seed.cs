@@ -43,13 +43,14 @@ public sealed class Seed(TestDatabase db)
         TopicAsync(name, lang, TopicDifficulty.Final, [(int)QuestionDifficulty.LevelFinal], authorId);
 
     /// <summary>One more question in an existing topic, e.g. by another author.</summary>
-    public async Task<int> QuestionAsync(int topicId, int level, int authorId, string text)
+    public async Task<int> QuestionAsync(int topicId, int level, int authorId, string text,
+        QuestionType type = QuestionType.Text, string? answer = null)
     {
         await using var ctx = db.CreateContext();
         var question = new Question
         {
-            TopicId = topicId, AuthorId = authorId, Type = QuestionType.Text, Difficulty = (QuestionDifficulty)level,
-            Text = text, Answer = $"{text} answer", MultimediaId = Guid.Empty.ToString(),
+            TopicId = topicId, AuthorId = authorId, Type = type, Difficulty = (QuestionDifficulty)level,
+            Text = text, Answer = answer ?? $"{text} answer", MultimediaId = Guid.Empty.ToString(),
         };
         ctx.Add(question);
         await ctx.SaveChangesAsync();

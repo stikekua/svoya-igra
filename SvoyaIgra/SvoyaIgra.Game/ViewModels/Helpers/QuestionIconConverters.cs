@@ -14,6 +14,7 @@ namespace SvoyaIgra.Game.ViewModels.Helpers
             QuestionTypeEnum.PictureSeries => "🎞",
             QuestionTypeEnum.Musical => "🎵",
             QuestionTypeEnum.Video => "🎬",
+            QuestionTypeEnum.Choice => "☑",
             _ => null,
         };
 

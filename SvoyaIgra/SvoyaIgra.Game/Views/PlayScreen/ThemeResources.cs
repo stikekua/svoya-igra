@@ -56,6 +56,9 @@ public static class ThemeResources
             ["PlayIntroTopic"] = Brush(onBoard ? t.Question : t.Topic),
             ["PlayIntroPrice"] = Brush(onBoard ? t.Question : t.Price),
             ["PlayText"] = Brush(t.Text),
+            // The right option of a question with options: the same green in every theme, white on it.
+            ["PlayRight"] = Brush(PlayScreenTheme.Right),
+            ["PlayRightText"] = Brush(PlayScreenTheme.RightText),
             // The zero line of the history: not the text colour, which may be a player's yellow.
             ["PlayAxis"] = t.Background.Average(ThemeColor.Luminance) < 0.4 ? Brushes.White : Brushes.Black,
             // The edge of a player's plate, bar and history line: a blue player must not sink into a dark blue background.

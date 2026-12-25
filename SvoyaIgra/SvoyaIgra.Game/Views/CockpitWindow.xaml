@@ -453,6 +453,9 @@
                             <Button Content="Show answer" Command="{Binding ShowTextAnswerCommand}"/>
                         </StackPanel>
                     </GroupBox>
+                    <GroupBox Header="Options" Margin="0 6 0 0" Visibility="{Binding IsChoiceQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <cockpit:ChoicePanel Margin="4"/>
+                    </GroupBox>
                     <GroupBox Header="Picture" Margin="0 6 0 0" Visibility="{Binding ShowPictureBlock, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Margin="4">
                             <Button Content="Show Question" Command="{Binding ShowPictureInQustionCommand}"
@@ -653,7 +656,7 @@
                                               Visibility="{Binding IsSpecialQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
                         <!-- Question text -->
                         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="300" Margin="0 14 0 0">
-                            <TextBlock Text="{Binding CurrentQuestion.QuestionText}" FontSize="28" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding QuestionPanelText}" FontSize="28" TextWrapping="Wrap"/>
                         </ScrollViewer>
                         <!-- Cat / auction: the intro video plays first -->
                         <Button Content="Close intro" HorizontalAlignment="Left" Margin="0 14 0 0"
@@ -686,6 +689,9 @@
                                     Command="{Binding PlayMediaInQustionCommand}"
                                     CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
                         </StackPanel>
+
+                        <!-- Options -->
+                        <cockpit:ChoicePanel Margin="0 14 0 0" Visibility="{Binding IsChoiceQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
                         <!-- Text -->
                         <StackPanel Orientation="Horizontal" Margin="0 14 0 0"

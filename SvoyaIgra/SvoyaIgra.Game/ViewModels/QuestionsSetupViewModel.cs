@@ -436,6 +436,8 @@ namespace SvoyaIgra.Game.ViewModels
                             }
                             listOfQuestions.Add(new Question(topic, questionText, answer, (k * 100 + 100) * (z + 1), (QuestionTypeEnum)k + 1, mediaLink));
                         }
+                        if (i == 5) // the last topic starts with a question with options
+                            listOfQuestions[0] = new Question(topic, $"{topic} question 0\nA) option one\nB) option two\nC) option three\nD) option four", "option two", 100 * (z + 1), QuestionTypeEnum.Choice);
                         topics.Add(new Topic(listOfQuestions, "Round " + (z + 1).ToString() + " Topic " + i.ToString()));
                     }
                     rounds.Add(topics);

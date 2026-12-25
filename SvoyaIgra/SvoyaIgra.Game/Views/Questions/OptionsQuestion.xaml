@@ -1,0 +1,93 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.Questions.OptionsQuestion"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen">
+    <!-- A question with options: at the left the text, under a picture if it has one; at the right a column of 3 or 4
+         options of one size, whatever is in them. A wrong option is struck out, the right one lights up. -->
+    <UserControl.Resources>
+        <Style TargetType="play:FittedTextBlock" x:Key="Fitted">
+            <Setter Property="FontFamily" Value="{DynamicResource PlayQuestionFont}"/>
+            <Setter Property="FontWeight" Value="{DynamicResource PlayQuestionWeight}"/>
+        </Style>
+        <Style TargetType="play:FittedTextBlock" x:Key="ChoiceText" BasedOn="{StaticResource Fitted}">
+            <Setter Property="SourceText" Value="{Binding ChoiceText}"/>
+            <Setter Property="LargestSize" Value="88"/>
+            <Setter Property="BoxWidth" Value="960"/>
+            <Setter Property="BoxHeight" Value="230"/>
+            <Setter Property="Grid.Row" Value="1"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ImageSourceQuestion}" Value="{x:Null}">
+                    <Setter Property="BoxHeight" Value="760"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="play:FittedTextBlock" x:Key="OptionText" BasedOn="{StaticResource Fitted}">
+            <Setter Property="SourceText" Value="{Binding Text}"/>
+            <Setter Property="LargestSize" Value="60"/>
+            <Setter Property="BoxWidth" Value="530"/>
+            <Setter Property="BoxHeight" Value="140"/>
+            <Setter Property="Foreground" Value="{DynamicResource PlayQuestion}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsStruck}" Value="True"><Setter Property="TextDecorations" Value="Strikethrough"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsRevealed}" Value="True"><Setter Property="Foreground" Value="{DynamicResource PlayRightText}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+    <ContentControl Style="{StaticResource QuestionPanel}">
+        <Grid Margin="50 40">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="980"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Image Source="{Binding ImageSourceQuestion}" Stretch="Uniform" MaxWidth="960" MaxHeight="530" Margin="0 0 0 20">
+                    <Image.Style>
+                        <Style TargetType="Image">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ImageSourceQuestion}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Image.Style>
+                </Image>
+                <play:FittedTextBlock Style="{StaticResource ChoiceText}" Foreground="Black" Visibility="{DynamicResource PlayQuestionShadowVisibility}">
+                    <play:FittedTextBlock.RenderTransform><TranslateTransform X="3" Y="3"/></play:FittedTextBlock.RenderTransform>
+                </play:FittedTextBlock>
+                <play:FittedTextBlock Style="{StaticResource ChoiceText}" Foreground="{DynamicResource PlayQuestion}"/>
+            </Grid>
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding ChoiceOptions}" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Width="720" Height="172" Margin="0 10" CornerRadius="16" BorderThickness="5">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource PlayQuestion}"/>
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsStruck}" Value="True"><Setter Property="Opacity" Value="0.35"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding IsRevealed}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource PlayRight}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource PlayRightText}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Letter}" FontSize="84" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource PlayQuestion}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsRevealed}" Value="True"><Setter Property="Foreground" Value="{DynamicResource PlayRightText}"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <play:FittedTextBlock Grid.Column="1" Style="{StaticResource OptionText}" HorizontalAlignment="Left" TextAlignment="Left"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+    </ContentControl>
+</UserControl>

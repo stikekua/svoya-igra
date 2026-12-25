@@ -20,7 +20,7 @@ namespace SvoyaIgra.Game
         /// <summary>
         /// Overlay keys. Button test: Space = reset, Esc = end. Setup overlay: Esc = close.
         /// Question panel, under the left hand: Space = ready to collect answers, Q = +, E = −,
-        /// C = close question, Esc = hide the panel.
+        /// C = close question, 1–4 = the option the player named, Esc = hide the panel.
         /// Handled before any focused button, so Space never clicks one; typing in a text box is left alone,
         /// but the amount of a Cat or an Auction takes only digits, so the letters and Space stay keys there.
         /// </summary>
@@ -69,6 +69,7 @@ namespace SvoyaIgra.Game
             {
                 case Key.Space:
                     if (!e.IsRepeat && (vm.IsWaitingForAnswer || vm.IsSpecialQuestionOpen)) vm.SetReadyForAnswersCommand.Execute(null);
+                    if (Keyboard.FocusedElement is TextBoxBase) Focus(); // the bid is typed: the next digits choose an option
                     break;
                 case Key.Q:
                     if (!e.IsRepeat && vm.IsAvailableForScoreChange) vm.ChangePlayerScoreCommand.Execute("+");
@@ -77,13 +78,21 @@ namespace SvoyaIgra.Game
                     if (!e.IsRepeat && vm.IsAvailableForScoreChange) vm.ChangePlayerScoreCommand.Execute("-");
                     break;
                 case Key.A:
-                    if (!e.IsRepeat && vm.ShowTextAnswerCommand.CanExecute(null)) vm.ShowTextAnswerCommand.Execute(null);
+                    if (e.IsRepeat) break;
+                    if (vm.ShowTextAnswerCommand.CanExecute(null)) vm.ShowTextAnswerCommand.Execute(null);
+                    if (vm.ShowChoiceAnswerCommand.CanExecute(null)) vm.ShowChoiceAnswerCommand.Execute(null);
                     break;
                 case Key.C:
                     if (!e.IsRepeat) vm.CloseQuestionCommand.Execute(null);
                     break;
                 case Key.N:
                     if (!e.IsRepeat) vm.ShowNoteCommand.Execute(null);
+                    break;
+                case >= Key.D1 and <= Key.D4 when vm.IsChoiceQuestionOpen && Keyboard.FocusedElement is not TextBoxBase:
+                    if (!e.IsRepeat) vm.ChooseOption(e.Key - Key.D1);
+                    break;
+                case >= Key.NumPad1 and <= Key.NumPad4 when vm.IsChoiceQuestionOpen && Keyboard.FocusedElement is not TextBoxBase:
+                    if (!e.IsRepeat) vm.ChooseOption(e.Key - Key.NumPad1);
                     break;
                 case Key.Escape:
                     vm.DismissQuestionPanelCommand.Execute(null);

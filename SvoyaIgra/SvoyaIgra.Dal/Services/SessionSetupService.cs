@@ -573,8 +573,18 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         if (cell.PlayedAt != null) throw new SetupLockedException("This question was played: its text cannot change.");
         cell.TextOverride = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
         cell.AnswerOverride = string.IsNullOrWhiteSpace(answer) ? null : answer.Trim();
+        if (await db.Set<Question>().AsNoTracking().FirstOrDefaultAsync(q => q.Id == cell.QuestionId) is { } question)
+            CheckPatch(question.Type, question.Text, question.Answer, cell.TextOverride, cell.AnswerOverride);
         await AddAutoNoteAsync(db, sessionId, key, cell.QuestionId, PatchNoteText(await CellLabelAsync(db, cell)));
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>A patch must leave a Choice question its options and its right answer; taking the patch back is always allowed.</summary>
+    internal static void CheckPatch(QuestionType type, string? bankText, string? bankAnswer, string? text, string? answer)
+    {
+        if (text == null && answer == null) return;
+        if (ChoiceQuestion.ProblemOf(type, text ?? bankText, answer ?? bankAnswer) is { } problem)
+            throw new SetupRuleException($"A question with options: {problem}.");
     }
 
     public async Task<SessionNoteDto> AddNoteAsync(Guid sessionId, string text, CellKey? cell = null, int? questionId = null)
@@ -624,6 +634,8 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                 var stored = cells.Single(x => x.Round == c.Key.Round && x.TopicOrder == c.Key.TopicOrder && x.Level == c.Key.Level);
                 if (stored.QuestionId == null) Error(c.Key, $"{Label(c)}: the cell is empty.");
                 else if (c.Question == null) Error(c.Key, $"{Label(c)}: its question was deleted from the bank.");
+                if (c.Question != null && ChoiceQuestion.ProblemOf(c.Question.Type, c.TextOverride ?? c.Question.Text, c.AnswerOverride ?? c.Question.Answer) is { } problem)
+                    Error(c.Key, $"{Label(c)}: a question with options: {problem}.");
                 if (c.Special == CellSpecial.Cat)
                 {
                     if (c.CatPrice is not > 0) Error(c.Key, $"{Label(c)}: the Cat in a bag has no price.");

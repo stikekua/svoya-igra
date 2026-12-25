@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Tests.Infrastructure;
 
 namespace SvoyaIgra.Tests;
@@ -600,6 +601,26 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         var note = Assert.Single(await Dal.Setup.GetNotesAsync(id));
         Assert.Equal($"Final · {cell.TopicName}: text patched", note.Text);
         Assert.Equal(NoteKind.Auto, note.Kind);
+    }
+
+    [Fact]
+    public async Task A_choice_question_must_have_its_options_and_its_answer_among_them()
+    {
+        var id = await SessionWithBoardAsync();
+        var cell = (await Dal.Setup.GetBoardAsync(id)).First(c => c.Key.Round == 1);
+        var question = await Seed.QuestionAsync(cell.TopicId, cell.Key.Level, await Seed.AuthorAsync(),
+            "Самая длинная река?\nA) Нил\nB) Амазонка\nC) Волга", QuestionType.Choice, "Дунай");
+        await Dal.Setup.ReplaceQuestionAsync(id, cell.Key, question);
+
+        var error = Assert.Single(await Dal.Setup.CheckAsync(id), p => p.IsError);
+        Assert.Equal(cell.Key, error.Cell);
+        Assert.Contains("answer", error.Text);
+
+        // A patch may not break it either: the game would have nothing to choose from.
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetOverrideAsync(id, cell.Key, "Самая длинная река?", "Амазонка"));
+        await Dal.Setup.SetOverrideAsync(id, cell.Key, null, "Амазонка");
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(id), p => p.IsError);
+        await Dal.Setup.SetOverrideAsync(id, cell.Key, null, null); // back to the text of the bank, as it is
     }
 
     [Fact]

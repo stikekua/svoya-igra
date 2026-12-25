@@ -32,7 +32,6 @@ public class FittedTextBlock : TextBlock
     public FittedTextBlock()
     {
         TextWrapping = TextWrapping.Wrap;
-        TextAlignment = TextAlignment.Center;
         HorizontalAlignment = HorizontalAlignment.Center;
         VerticalAlignment = VerticalAlignment.Center;
         LineStackingStrategy = LineStackingStrategy.BlockLineHeight; // the fonts have very different line heights of their own
@@ -40,6 +39,8 @@ public class FittedTextBlock : TextBlock
 
     static FittedTextBlock()
     {
+        // A default, not a value set in the constructor: that one would win over what a data template asks for.
+        TextAlignmentProperty.OverrideMetadata(typeof(FittedTextBlock), new FrameworkPropertyMetadata(TextAlignment.Center));
         // TextBlock seals OnPropertyChanged; metadata of a subclass adds its callback to the inherited ones.
         FontFamilyProperty.OverrideMetadata(typeof(FittedTextBlock), new FrameworkPropertyMetadata((d, _) => ((FittedTextBlock)d).Fit()));
         FontWeightProperty.OverrideMetadata(typeof(FittedTextBlock), new FrameworkPropertyMetadata((d, _) => ((FittedTextBlock)d).Fit()));

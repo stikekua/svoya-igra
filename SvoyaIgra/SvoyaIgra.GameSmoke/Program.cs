@@ -391,6 +391,14 @@ public static partial class Program
                 else Warnings.Add($"{sq.SpecialityType} '{sq.TopicName}': no media files for {sq.MediaLink}");
             }
             foreach (var q in toOpen) await PlayQuestion(vm, buzzer, q);
+            // Questions with options, made of text questions of this board: the bank may have none yet.
+            var texts = roundQuestions.Where(q => q is { QuestionType: QuestionTypeEnum.Text, IsSpecial: false, NotYetAsked: true }).ToList();
+            if (phase == GamePhaseEnum.FirstRound)
+            {
+                Check(texts.Count >= 2, "two text questions left for the questions with options");
+                await PlayOptions(vm, buzzer, texts[0], lastOneLeft: false);
+                await PlayOptions(vm, buzzer, texts[1], lastOneLeft: true);
+            }
             if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0)
             {
                 var status = (await dal.GetSessionAsync(sessionId))!.Status;
@@ -737,7 +745,7 @@ public static partial class Program
     {
         Check(Views().Contains("RoundBoard"), "the cockpit shows the round board");
         var texts = Texts("RoundBoard");
-        foreach (var word in new[] { "Picture", "Picture series", "Musical", "Video", "no icon = Text", "Cat in a bag", "Auction", "played" })
+        foreach (var word in new[] { "Picture", "Picture series", "Musical", "Video", "Options", "no icon = Text", "Cat in a bag", "Auction", "played" })
             Check(texts.Contains(word), $"round board legend has '{word}'");
         Check(!played.NotYetAsked, "a played question is marked played");
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-round-board.png"));
@@ -849,9 +857,10 @@ public static partial class Program
         Check(yellow.IsPlaying && yellow.ResultText.EndsWith("→ 0"), $"all in and wrong: the row shows the result, not 'does not play' ('{yellow.ResultText}', playing {yellow.IsPlaying})");
 
         // A correction during the final shows in the bets table at once.
+        var redBefore = red.Score;
         Correct(vm, (int)PlayerIndexEnum.Red, 300);
         await Step(300);
-        Check(red.Score == 300 && red.IsPlaying, $"a correction in the final updates the bets row (score {red.Score}, playing {red.IsPlaying})");
+        Check(red.Score == redBefore + 300 && red.IsPlaying, $"a correction in the final updates the bets row (score {red.Score}, playing {red.IsPlaying})");
 
         var blue = Row(PlayerIndexEnum.Blue);
         if (blue.IsPlaying)
@@ -1288,6 +1297,63 @@ public static partial class Program
         Check(vm.SelectedPlayerIndex == -1, $"{name}: nobody stays chosen");
     }
 
+    /// <summary>
+    /// A question with options: a wrong one is struck out and the next in the queue answers; the right one lights up and the
+    /// question stays open; when only the right one is left, it is shown and nobody gets it.
+    /// </summary>
+    private static async Task PlayOptions(GameViewModel vm, WebSocketClientProvider buzzer, Question q, bool lastOneLeft)
+    {
+        string[] options = lastOneLeft ? ["Нил", "Амазонка", "Волга"] : ["Нил", "Амазонка", "Волга", "Янцзы"];
+        q.QuestionType = QuestionTypeEnum.Choice;
+        q.QuestionText = "Самая длинная река?\n" + string.Join("\n", options.Select((o, i) => $"{(char)('A' + i)}) {o}"));
+        q.QuestionAnswer = "Амазонка";
+        var name = $"Options '{q.TopicName}' {q.Price}";
+        const int blue = (int)PlayerIndexEnum.Blue, red = (int)PlayerIndexEnum.Red;
+        Log($"  opening {name}");
+        vm.OpenQuestionCommand.Execute(q);
+        await WaitFor(() => Views().Contains("OptionsQuestion"), $"{name}: the play screen shows the question with its options");
+        await Step(300);
+        var shown = Texts("OptionsQuestion");
+        Check(options.All(shown.Contains) && shown.Contains("Самая длинная река?") && !shown.Any(t => t.Contains("A) ")), $"{name}: text at the left, options at the right (got {string.Join(" | ", shown)})");
+        Check(CockpitHeaders().Intersect(TypeBlocks).SequenceEqual(["Options"]), $"{name}: only the Options block shows");
+        vm.ChooseOption(1);
+        Check(vm.ChoiceOptions.All(o => !o.IsStruck && !o.IsRevealed) && !vm.CanChooseOption, $"{name}: nothing to choose before somebody answers");
+
+        var (blueBefore, redBefore) = (vm.Players[blue].Score, vm.Players[red].Score);
+        vm.SetReadyForAnswersCommand.Execute(null);
+        await Step(600);
+        buzzer.Send("Blue");
+        await Step(800);
+        buzzer.Send("Red");
+        await Step(800);
+        Check(vm.SelectedPlayerIndex == blue && vm.CanChooseOption, $"{name}: Blue answers");
+        var cockpit = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow");
+        SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-options.png"));
+        var clipped = ClippedInCockpit();
+        Check(clipped.Count == 0, $"{name}: every button and text fits (cut: {string.Join(", ", clipped)})");
+        PressKey(Key.D3, cockpit); // C, wrong
+        await Step(1000);
+        _scoreChanges++;
+        Check(vm.Players[blue].Score == blueBefore - q.Price && vm.ChoiceOptions[2].IsStruck && !vm.IsChoiceDecided, $"{name}: a wrong option is struck out and takes {q.Price}");
+        Check(vm.SelectedPlayerIndex == red, $"{name}: then Red answers (got {vm.SelectedPlayer.Name})");
+        vm.ChooseOption(2);
+        Check(vm.Players[red].Score == redBefore, $"{name}: a struck option cannot be chosen again");
+
+        vm.ChooseOption(lastOneLeft ? 0 : 1);
+        await Step(800);
+        _scoreChanges++;
+        Check(vm.Players[red].Score == redBefore + (lastOneLeft ? -q.Price : q.Price), $"{name}: Red {(lastOneLeft ? "loses" : "gets")} {q.Price} (score {redBefore} -> {vm.Players[red].Score})");
+        Check(vm.IsQuestion && vm.ChoiceOptions[1].IsRevealed && vm.SelectedPlayerIndex == -1 && !vm.IsQuestionTimerRunning, $"{name}: the right option lights up, the time stops, the question stays open");
+        vm.SetReadyForAnswersCommand.Execute(null);
+        buzzer.Send("Green");
+        await Step(800);
+        Check(vm.SelectedPlayerIndex == -1 && !vm.IsWaitingForButtons, $"{name}: nobody answers any more");
+        vm.CloseQuestionCommand.Execute(null);
+        _questionsPlayed++;
+        await Step(1000);
+        Check(vm.GamePhase != (int)GamePhaseEnum.Question && !vm.IsChoiceQuestionOpen && vm.ButtonsMessageText.EndsWith("0;0;0;0"), $"{name}: closes back to the round, the queue is empty");
+    }
+
     /// <summary>Clicks the button of the visible Cat / Auction panel with that command parameter: the bindings are checked too.</summary>
     private static void PressSpecialButton(Func<object?, bool> parameter)
     {
@@ -1324,7 +1390,7 @@ public static partial class Program
         target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyUpEvent });
     }
 
-    private static readonly string[] TypeBlocks = ["Text", "Picture", "Picture series", "Music", "Video", "Final round music"];
+    private static readonly string[] TypeBlocks = ["Text", "Options", "Picture", "Picture series", "Music", "Video", "Final round music"];
 
     /// <summary>Headers of the visible group boxes in the cockpit.</summary>
     private static List<string> CockpitHeaders()
