@@ -55,6 +55,10 @@
                                                 </MultiDataTrigger.Conditions>
                                                 <Setter Property="Opacity" Value="1"/>
                                             </MultiDataTrigger>
+                                            <!-- The final: everybody plays, nobody presses. -->
+                                            <DataTrigger Binding="{Binding DataContext.IsFinalPlaying, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                <Setter Property="Opacity" Value="1"/>
+                                            </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>

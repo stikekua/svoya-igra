@@ -4,13 +4,16 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen"
+             xmlns:views="clr-namespace:SvoyaIgra.Game.Views"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800">
-    <!-- The final round before its question: every final topic, struck ones crossed out and faded,
+    <!-- The final round before its question: the players with their scores, as on the board, and every final topic, struck ones crossed out and faded,
          the one left lit up. A fixed 1920x1080 stage scaled by the Viewbox, like the topics preview. -->
     <Viewbox>
         <Grid Width="1920" Height="1080">
-            <ItemsControl x:Name="FinalTopicsList" ItemsSource="{Binding FinalTopics}" VerticalAlignment="Center" Visibility="{DynamicResource PlayPlainVisibility}">
+            <Grid Height="170" VerticalAlignment="Top"><views:ScoreBoard VerticalAlignment="Center"/></Grid>
+            <Viewbox StretchDirection="DownOnly" Margin="0 170 0 40" Visibility="{DynamicResource PlayPlainVisibility}">
+            <ItemsControl x:Name="FinalTopicsList" ItemsSource="{Binding FinalTopics}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <TextBlock x:Name="Topic" Text="{Binding Name}" Style="{StaticResource TopicTextBlockStyle}"
@@ -30,6 +33,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </Viewbox>
 
             <!-- A theme with pictograms: the topics as tiles beside the cup, the one left in the accent colour -->
             <ContentControl Style="{StaticResource QuestionPanel}" VerticalAlignment="Top" Margin="0 170 0 0" Visibility="{DynamicResource PlayPictogramVisibility}">

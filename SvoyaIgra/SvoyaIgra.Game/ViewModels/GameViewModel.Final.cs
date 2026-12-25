@@ -101,6 +101,8 @@ namespace SvoyaIgra.Game.ViewModels
             _strikes.Clear();
             _strikeOrder = null;
             _finalOpened = false;
+            _finalStage = FinalStage.Bets;
+            FinalBets.Clear();
             FinalTopics.Clear();
             NotifyFinal();
         }

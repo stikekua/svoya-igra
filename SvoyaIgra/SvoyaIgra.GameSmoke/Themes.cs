@@ -263,7 +263,16 @@ public static partial class Program
         var struck = vm.FinalTopics.Where(t => !t.IsStruck).Skip(1).Select(t => t.TopicOrder).ToList();
         foreach (var topic in struck) vm.StrikeTopic(topic);
         await Shot("last");
-        foreach (var _ in struck) vm.UndoStrike();
+        // The final's steps: the topic, the question, the answer. Then every topic back for the next theme.
+        var finals = vm.FinalTopics.Select(t => t.Question).ToList();
+        vm.OpenFinalQuestion(); await Shot("final-topic");
+        vm.GoFinalStep(FinalStage.Question); await Shot("final-question");
+        vm.GoFinalStep(FinalStage.Time); await Shot("final-time");
+        vm.GoFinalStep(FinalStage.Answer); await Shot("final-answer");
+        Go(GamePhaseEnum.PreGame);
+        foreach (var final in finals) final.NotYetAsked = true;
+        vm.ResetFinal();
+        vm.SetFinalTopics(finals);
         Go(GamePhaseEnum.Results); await Shot("results");
         vm.ToggleHistoryCommand.Execute(null); await Shot("history");
         vm.ToggleHistoryCommand.Execute(null);

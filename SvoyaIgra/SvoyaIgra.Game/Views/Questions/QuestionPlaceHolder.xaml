@@ -8,6 +8,7 @@
              xmlns:views="clr-namespace:SvoyaIgra.Game.Views"
              xmlns:viewModels="clr-namespace:SvoyaIgra.Game.ViewModels"
              xmlns:enums="clr-namespace:SvoyaIgra.Game.Enums"
+             xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800"
              d:Background="White">
@@ -27,12 +28,23 @@
         <questions:QuestionIntro Grid.Row="1"
                                  Visibility="{Binding IsQuestionIntroShown, Converter={StaticResource visibilityCollapsedConverter}}"/>
 
+        <!-- The final: the topic while the players bet (or an answer that has no view of its own) -->
+        <ContentControl Grid.Row="1" Style="{StaticResource QuestionPanel}"
+                        Visibility="{Binding IsFinalPanelShown, Converter={StaticResource visibilityCollapsedConverter}, FallbackValue=Collapsed}">
+            <play:FittedTextBlock SourceText="{Binding FinalPanelText}" LargestSize="150" BoxWidth="1700" BoxHeight="760"
+                                  FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}"
+                                  Foreground="{DynamicResource PlayIntroTopic}"/>
+        </ContentControl>
+
         <!-- Hidden, not Collapsed, under the topic and price: the media elements inside stay loaded -->
         <Viewbox Grid.Row="1" Stretch="Uniform" Margin="40 0">
             <Viewbox.Style>
                 <Style TargetType="Viewbox">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsQuestionIntroShown}" Value="True">
+                            <Setter Property="Visibility" Value="Hidden"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsFinalPanelShown}" Value="True">
                             <Setter Property="Visibility" Value="Hidden"/>
                         </DataTrigger>
                     </Style.Triggers>

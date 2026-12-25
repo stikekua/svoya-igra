@@ -447,13 +447,13 @@
                         </GroupBox>
                     </StackPanel>
                     <cockpit:SpecialPanel Margin="0 6 0 0" Visibility="{Binding IsSpecialQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                    <GroupBox Header="Text" Margin="0 6 0 0" Visibility="{Binding IsTextQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <GroupBox Header="Text" Margin="0 6 0 0" Visibility="{Binding ShowTextBlock, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Margin="4">
                             <Button Content="Show question" Command="{Binding ShowTextQuestionCommand}"/>
                             <Button Content="Show answer" Command="{Binding ShowTextAnswerCommand}"/>
                         </StackPanel>
                     </GroupBox>
-                    <GroupBox Header="Options" Margin="0 6 0 0" Visibility="{Binding IsChoiceQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <GroupBox Header="Options" Margin="0 6 0 0" Visibility="{Binding ShowOptionsBlock, Converter={StaticResource BoolToVisibilityConverter}}">
                         <cockpit:ChoicePanel Margin="4"/>
                     </GroupBox>
                     <GroupBox Header="Picture" Margin="0 6 0 0" Visibility="{Binding ShowPictureBlock, Converter={StaticResource BoolToVisibilityConverter}}">
