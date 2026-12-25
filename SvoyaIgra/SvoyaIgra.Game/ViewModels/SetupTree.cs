@@ -68,6 +68,8 @@ public class SetupCellNode : ViewModelBase
     public string PriceText => Cell.Key.IsFinal ? "" : Price.ToString();
     public string Icons { get; }
     public string Preview { get; }
+    /// <summary>Nothing to expand; the style of the tree binds it for every row.</summary>
+    public bool IsExpanded { get; set; }
 
     public SetupCellNode(BoardCellDto cell)
     {

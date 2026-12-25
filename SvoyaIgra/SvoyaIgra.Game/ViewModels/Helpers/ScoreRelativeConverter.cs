@@ -16,7 +16,7 @@ namespace SvoyaIgra.Game.ViewModels.Helpers
             var players = (ObservableCollection<Player>)values[1];
             var maxScore = players.Max(x => x.Score);
 
-            if (maxScore == 0) return 0.0;
+            if (maxScore <= 0 || score <= 0) return 0.0; // a bar has no height below zero
 
             var maxRelative = int.Parse(parameter.ToString()!) ;
             

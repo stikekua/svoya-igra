@@ -96,6 +96,7 @@ namespace SvoyaIgra.Game.ViewModels
             }
             // The Windows player sometimes fails on a good file: once more, a moment later, before giving up.
             _mediaTriedAgain = source;
+            Log($"{Path.GetFileName(source.OriginalString)}: the player failed, once more");
             var question = _mediaQuestion;
             element.Source = null;
             await Task.Delay(300);

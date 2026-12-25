@@ -78,6 +78,7 @@ namespace SvoyaIgra.Game
         {
             await host.StartAsync();
 
+            Views.PlayScreen.ThemeResources.AddFallback(this);
             var window = ServiceProvider.GetRequiredService<CockpitWindow>();
             window.Show();
 

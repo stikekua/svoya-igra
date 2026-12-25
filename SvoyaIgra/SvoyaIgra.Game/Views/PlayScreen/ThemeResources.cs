@@ -9,7 +9,8 @@ namespace SvoyaIgra.Game.Views.PlayScreen;
 
 /// <summary>
 /// A theme as resources of the play screen (and of the cockpit's preview): the views take every colour and font by
-/// these keys with DynamicResource, so a new theme shows at once. Nothing of it is in the application's resources.
+/// these keys with DynamicResource, so a new theme shows at once. The application has the Classic theme as a fallback, for
+/// a view that looks for its colours before it is in a window; in a window the nearest theme wins.
 /// </summary>
 public static class ThemeResources
 {
@@ -24,6 +25,9 @@ public static class ThemeResources
         if (old == null) merged.Add(next);
         else merged[merged.IndexOf(old)] = next; // one change, one refresh
     }
+
+    /// <summary>For views not in a window yet: without it each of them reports every missing key to the debugger.</summary>
+    public static void AddFallback(Application application) => application.Resources.MergedDictionaries.Add(Of(PlayScreenThemes.Classic));
 
     private static ThemeDictionary Of(PlayScreenTheme t)
     {

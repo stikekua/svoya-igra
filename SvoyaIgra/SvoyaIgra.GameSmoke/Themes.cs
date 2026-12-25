@@ -393,9 +393,10 @@ public static partial class Program
             }
             await Step(200);
             await shot(screen);
+            for (var i = 0; i < 25 && media is MediaType.Audio or MediaType.Video && !(vm.AnswerMediaElement is { Source: not null } p && p.Position > TimeSpan.Zero); i++) await Step(200); // failed only now: once more, too
             var texts = Texts("AnswerScreen");
             Check(texts.Contains(q.QuestionAnswer) && (vm.AnswerImage != null) == (media == MediaType.Image)
-                  && (vm.AnswerMediaElement?.Source != null) == media is MediaType.Audio or MediaType.Video, $"{theme}, {screen}: the text and the file of the answer (got {string.Join(" | ", texts)}; {vm.GameLog.FirstOrDefault(e => e.Text.Contains("cannot be"))?.Text})");
+                  && (vm.AnswerMediaElement?.Source != null) == media is MediaType.Audio or MediaType.Video, $"{theme}, {screen}: the text and the file of the answer (got {string.Join(" | ", texts)}; {string.Join(" | ", vm.GameLog.Take(4).Select(e => e.Text))})");
             if (media is MediaType.Audio or MediaType.Video)
                 Check(vm.AnswerMediaElement!.NaturalDuration.HasTimeSpan && vm.AnswerMediaElement.Position > TimeSpan.Zero, $"{theme}, {screen}: it plays (at {vm.AnswerMediaElement.Position})");
             var panel = Descendants<AnswerScreen>(PlayScreen()).First();
@@ -492,6 +493,7 @@ public static partial class Program
             await Step(700);
             Check((video.Source != null || kind == StudioIntroKind.DailyDouble) && (Scene()?.Kind == kind) == drawn && (Scene() == null) == !drawn, $"{theme}: {kind}: {(drawn ? "the drawn intro" : "the video")} (got {Scene()?.Kind})");
             if (!drawn) return;
+            for (var i = 0; i < 25 && video.Position.TotalSeconds < sponsor; i++) await Step(200); // opened and moved past the sponsor
             Check(video.Position.TotalSeconds >= sponsor, $"{theme}: {kind}: its sound plays{(sponsor > 0 ? ", without the sponsor" : "")} (at {video.Position})");
             var before = Pixels();
             for (var i = 1; i <= 4; i++)
@@ -593,6 +595,40 @@ public static partial class Program
         (q.QuestionText, q.QuestionAnswer, q.NotYetAsked) = (text, answer, true);
     }
 
+    /// <summary>A series of three pictures: one after another, then all of them together with their numbers, and no fourth place.</summary>
+    private static async Task SeriesScreen(GameViewModel vm, Func<string, Task> shot, string theme)
+    {
+        var q = vm.CurrentRoundQuestions[2].Questions.First(x => x.QuestionType == QuestionTypeEnum.PictureSeries);
+        var link = q.MediaLink;
+        q.MediaLink = Guid.NewGuid().ToString();
+        var folder = Directory.CreateDirectory(Path.Combine(OfflineRoot, "Media", q.MediaLink, "Question")).FullName;
+        foreach (var (color, i) in new[] { Colors.IndianRed, Colors.SeaGreen, Colors.SteelBlue }.Select((c, i) => (c, i + 1)))
+        {
+            var drawing = new DrawingVisual();
+            using (var dc = drawing.RenderOpen()) dc.DrawRectangle(new SolidColorBrush(color), null, new Rect(0, 0, 800, 600));
+            var pixels = new RenderTargetBitmap(800, 600, 96, 96, PixelFormats.Pbgra32);
+            pixels.Render(drawing);
+            using var file = File.Create(Path.Combine(folder, $"{i}.png"));
+            new PngBitmapEncoder { Frames = { BitmapFrame.Create(pixels) } }.Save(file);
+        }
+        vm.OpenQuestionCommand.Execute(q);
+        await Step(200);
+        Check(vm.PictureSeriesBitmaps.Count == 3 && vm.CurrentInPictureSeries == vm.PictureSeriesBitmaps[0], $"{theme}: a series of three pictures starts with the first");
+        for (var i = 0; i < 3; i++) vm.NextInPictureSeriesCommand.Execute(null);
+        await shot("series-end");
+        var view = Descendants<PictureSeriesQuestion>(PlayScreen()).First(v => v.IsVisible);
+        var pictures = Descendants<Image>(view).Where(i => i is { IsVisible: true, Source: not null }).ToList();
+        var numbers = Descendants<TextBlock>(view).Where(t => t.IsVisible).Select(t => t.Text).ToList();
+        var places = pictures.Select(i => i.TransformToAncestor(view).Transform(new Point())).ToList();
+        Check(pictures.Count == 3 && numbers.SequenceEqual(["1", "2", "3"]) && places.Distinct().Count() == 3 && pictures.All(i => i.ActualWidth == pictures[0].ActualWidth),
+            $"{theme}: at the end the three pictures of one size with their numbers (got {pictures.Count}, {string.Join(" ", numbers)}, {string.Join("; ", places)})");
+        // From the end of a room: at least 40 of the 1080 lines of the screen.
+        var heights = Descendants<TextBlock>(view).Where(t => t.IsVisible).Select(t => t.TransformToAncestor(PlayScreen()).TransformBounds(new Rect(t.RenderSize)).Height / PlayScreen().ActualHeight * 1080).ToList();
+        Check(heights.All(h => h >= 40), $"{theme}: the numbers of the pictures can be read (heights {string.Join(", ", heights.Select(h => h.ToString("0")))})");
+        vm.CloseQuestionCommand.Execute(null);
+        (q.MediaLink, q.NotYetAsked) = (link, true);
+    }
+
     private static async Task ThemeScreens(GameViewModel vm, Question text, string theme)
     {
         async Task Shot(string screen)
@@ -665,6 +701,7 @@ public static partial class Program
         vm.CloseQuestionCommand.Execute(null);
         music.NotYetAsked = true;
         await PictureScreen(vm, Shot, theme);
+        await SeriesScreen(vm, Shot, theme);
         await AnswerScreens(vm, Shot, theme);
         await OptionsScreens(vm, Shot, theme);
         Go(GamePhaseEnum.TopicsPreview); await Step(3500); await Shot("preview");

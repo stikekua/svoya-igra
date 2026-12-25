@@ -12,54 +12,35 @@
                        Visibility="{Binding RelativeSource={RelativeSource AncestorType=Window},Path=DataContext.IsPictureSeries, Converter={StaticResource visibilityCollapsedConverter}}"
                        Stretch="Uniform" Margin="30"/>
 
-                <Grid Visibility="{Binding RelativeSource={RelativeSource AncestorType=Window},Path=DataContext.IsPictureSeriesEnd, Converter={StaticResource visibilityCollapsedConverter}}">
-                    <Grid.ColumnDefinitions >
-                        <ColumnDefinition/>
-                        <ColumnDefinition/>
-                    </Grid.ColumnDefinitions>
-
-                    <Grid.RowDefinitions>
-                        <RowDefinition/>
-                        <RowDefinition/>
-                    </Grid.RowDefinitions>
-
-                    <Grid.Resources>
-                        <Style TargetType="TextBlock">
-                            <Setter Property="Opacity" Value="0.85"/>
-                            <Setter Property="Margin" Value="10 5"/>
-                            <Setter Property="Foreground" Value="{DynamicResource PlayText}"/>
-                            <Setter Property="FontFamily" Value="{DynamicResource PlayQuestionFont}"/>
-                            <Setter Property="FontWeight" Value="Bold"/>
-                            <Setter Property="FontSize" Value="24"/>
-                            <Setter Property="HorizontalAlignment" Value="Right"/>
-                            <Setter Property="VerticalAlignment" Value="Bottom"/>
-                        </Style>
-                        <Style TargetType="Image">
-                            <Setter Property="Stretch" Value="Uniform"/>
-                            <Setter Property="Margin" Value="1"/>
-                        </Style>
-                    </Grid.Resources>
-
-                    <Grid Grid.Column="0" Grid.Row="0">
-                        <Image Source="{Binding RelativeSource={RelativeSource AncestorType=Window},Path=DataContext.PictureSeriesBitmaps[0]}" />
-                        <TextBlock Text="1"/>
-                    </Grid>
-
-                    <Grid Grid.Column="1" Grid.Row="0">
-                        <Image Source="{Binding RelativeSource={RelativeSource AncestorType=Window},Path=DataContext.PictureSeriesBitmaps[1]}" />
-                        <TextBlock Text="2"/>
-                    </Grid>
-
-                    <Grid Grid.Column="0" Grid.Row="1">
-                        <Image Source="{Binding RelativeSource={RelativeSource AncestorType=Window},Path=DataContext.PictureSeriesBitmaps[2]}" />
-                        <TextBlock Text="3"/>
-                    </Grid>
-
-                    <Grid Grid.Column="1" Grid.Row="1">
-                        <Image Source="{Binding RelativeSource={RelativeSource AncestorType=Window},Path=DataContext.PictureSeriesBitmaps[3]}" />
-                        <TextBlock Text="4"/>
-                    </Grid>
-                </Grid>
+                <!-- All of them at the end, with their numbers: as many as the series has, up to four -->
+                <ItemsControl ItemsSource="{Binding RelativeSource={RelativeSource AncestorType=Window},Path=DataContext.PictureSeriesBitmaps}" AlternationCount="4"
+                              Visibility="{Binding RelativeSource={RelativeSource AncestorType=Window},Path=DataContext.IsPictureSeriesEnd, Converter={StaticResource visibilityCollapsedConverter}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Image Source="{Binding}" Stretch="Uniform" Margin="1"/>
+                                <!-- A fifth of the picture, however many pixels it has; white on dark, because it lies on a picture and not on the theme -->
+                                <Grid>
+                                    <Grid.RowDefinitions><RowDefinition Height="4*"/><RowDefinition/></Grid.RowDefinitions>
+                                    <Viewbox Grid.Row="1" HorizontalAlignment="Right">
+                                        <Border Width="100" Height="100" Margin="8" CornerRadius="16" Background="#B0000000">
+                                            <TextBlock x:Name="Number" Text="1" FontSize="76" FontWeight="{DynamicResource PlayQuestionWeight}" FontFamily="{DynamicResource PlayQuestionFont}"
+                                                       Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Viewbox>
+                                </Grid>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <Trigger Property="ItemsControl.AlternationIndex" Value="1"><Setter TargetName="Number" Property="Text" Value="2"/></Trigger>
+                                <Trigger Property="ItemsControl.AlternationIndex" Value="2"><Setter TargetName="Number" Property="Text" Value="3"/></Trigger>
+                                <Trigger Property="ItemsControl.AlternationIndex" Value="3"><Setter TargetName="Number" Property="Text" Value="4"/></Trigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </Viewbox>
 

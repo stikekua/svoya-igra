@@ -14,7 +14,7 @@
                             <DockPanel Margin="0 1">
                                 <TextBlock DockPanel.Dock="Left" Text="{Binding At, StringFormat=HH:mm}" Foreground="#888" FontSize="13" Margin="0 0 6 0"/>
                                 <!-- A score line: the player's colour as a dot (yellow text would not read), the name in bold. -->
-                                <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding ColorCode}" Stroke="#333" StrokeThickness="1"
+                                <Ellipse DockPanel.Dock="Left" Width="10" Height="10" Fill="{Binding ColorCode, TargetNullValue={x:Static Brushes.Transparent}}" Stroke="#333" StrokeThickness="1"
                                          Margin="0 0 4 0" VerticalAlignment="Center">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">

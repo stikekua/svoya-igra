@@ -80,6 +80,7 @@ public static partial class Program
         var server = StartButtonServer($"ws://localhost:{options.Port}");
         StartWatchdog();
 
+        WpfTrace.Start();
         var app = new App();
         app.InitializeComponent();
         app.DispatcherUnhandledException += (_, e) =>
@@ -119,6 +120,7 @@ public static partial class Program
 
     private static int Report()
     {
+        foreach (var message in WpfTrace.Messages()) Fail($"WPF: {message}");
         foreach (var w in Warnings) Console.WriteLine($"data warning: {w}");
         Console.WriteLine(Failures.Count == 0 ? "SMOKE PASSED" : $"SMOKE FAILED ({Failures.Count}):");
         lock (Failures) Failures.ForEach(f => Console.WriteLine($"  - {f}"));

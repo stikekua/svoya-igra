@@ -110,6 +110,7 @@ public static partial class Program
         App app;
         try
         {
+            WpfTrace.Start();
             app = new App();
         }
         catch (Exception e)

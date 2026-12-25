@@ -2,7 +2,7 @@
 
 public static class BtnsConnectionStatus
 {
-    public const string Unknown = "Xz";
+    public const string Unknown = "Unknown";
     public const string Connecting = "Connecting";
     public const string Connected = "Connected";
     public const string Disconnecting = "Disconnecting";
