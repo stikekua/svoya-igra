@@ -399,7 +399,7 @@ namespace SvoyaIgra.Game.ViewModels
             foreach (var row in FinalBets.Where(r => !r.IsLocked))
             {
                 row.Score = Players[row.PlayerIndex].Score;
-                row.IsPlaying = row.Score > 0;
+                row.IsPlaying = FinalRules.CanBet(row.Score);
             }
         }
 
@@ -413,9 +413,8 @@ namespace SvoyaIgra.Game.ViewModels
         public RelayCommand FinalBetCorrectCommand { get; set; }
         public RelayCommand FinalBetWrongCommand { get; set; }
 
-        /// <summary>Not before the question was shown: during the bets ✓ and ✗ would only be a wrong click.</summary>
         private bool CanApplyFinalBet(object obj) =>
-            FinalStage != FinalStage.Bets && obj is FinalBetRow { IsPlaying: true, IsLocked: false, IsBetMade: true };
+            FinalRules.CanScore(FinalStage) && obj is FinalBetRow { IsPlaying: true, IsLocked: false, IsBetMade: true };
 
         /// <summary>
         /// The final's topic on the play screen, then its steps (<see cref="FinalStage"/>): manual selection, no auto close.

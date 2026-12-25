@@ -1,4 +1,5 @@
 using SvoyaIgra.Game.ViewModels.Helpers;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Game.Metadata
 {
@@ -11,7 +12,7 @@ namespace SvoyaIgra.Game.Metadata
             Name = name;
             ColorCode = colorCode;
             _score = score;
-            _isPlaying = score > 0;
+            _isPlaying = FinalRules.CanBet(score);
             _isLocked = isLocked;
             if (isLocked) _resultText = "recorded";
         }
@@ -45,7 +46,7 @@ namespace SvoyaIgra.Game.Metadata
         }
 
         /// <summary>A bet that can be played is written down.</summary>
-        public bool IsBetMade => Bet >= 1 && Bet <= Score;
+        public bool IsBetMade => FinalRules.IsBet(Bet, Score);
 
         /// <summary>Something is written down that is no bet: 0, or more than the player has.</summary>
         public bool IsBetWrong => Bet != null && !IsBetMade;

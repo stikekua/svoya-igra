@@ -7,22 +7,10 @@ using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.MultimediaProvider;
 using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Shared.GameResults;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Game.ViewModels
 {
-    /// <summary>The steps of the final once its topic is chosen, in the order the host goes through them.</summary>
-    public enum FinalStage
-    {
-        /// <summary>The play screen shows the topic; the players bet, the host writes the bets down.</summary>
-        Bets,
-        /// <summary>The question is on the play screen.</summary>
-        Question,
-        /// <summary>The time runs, or has run out: the players write, then the host listens to the answers.</summary>
-        Time,
-        /// <summary>The right answer is on the play screen; the host marks who was right.</summary>
-        Answer,
-    }
-
     public partial class GameViewModel
     {
         /// <summary>A button of the final: where the host is, and which one comes next.</summary>
@@ -96,10 +84,8 @@ namespace SvoyaIgra.Game.ViewModels
             GoFinalStepCommand = new RelayCommand(s => { if (s is FinalStage stage) GoFinalStep(stage); },
                 s => s is FinalStage stage && CanGoFinalStep(stage));
 
-        /// <summary>The question comes after every bet is written down; the time and the answer after the question. Back is always possible.</summary>
         private bool CanGoFinalStep(FinalStage stage) =>
-            IsFinalQuestionOpen && (stage == FinalStage.Bets || FinalStage != FinalStage.Bets
-                || (stage == FinalStage.Question && !BetsMissing.Any()));
+            IsFinalQuestionOpen && FinalRules.CanGo(FinalStage, stage, BetsMissing.Any());
 
         public void GoFinalStep(FinalStage stage)
         {

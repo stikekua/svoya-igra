@@ -8,6 +8,7 @@ using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.MultimediaProvider;
 using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Game.ViewModels
 {
