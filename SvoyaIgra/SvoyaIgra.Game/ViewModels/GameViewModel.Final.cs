@@ -50,38 +50,23 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>The final's topics in board order.</summary>
         public ObservableCollection<FinalTopic> FinalTopics { get; } = [];
 
-        /// <summary>Topic orders in the order they were struck (Undo takes the last).</summary>
-        private readonly List<int> _strikes = [];
+        /// <summary>Whose turn it is and what is struck; the topics above only show it.</summary>
+        private readonly FinalStrikes _strikes = new();
 
-        /// <summary>The final question was opened (or played before a crash): the strikes cannot change any more.</summary>
-        private bool _finalOpened;
+        private List<int> Scores => Players.Select(p => p.Score).ToList();
 
-        /// <summary>The order of the strikes, fixed at the first one: a correction meanwhile does not change whose turn it is.</summary>
-        private List<Player> _strikeOrder;
-
-        public bool HasFinalTopics => FinalTopics.Count > 0;
+        public bool HasFinalTopics => _strikes.HasTopics;
         public bool IsFinalStrikePhase => GamePhase == (int)GamePhaseEnum.FinalRound;
-        public int FinalTopicsLeft => FinalTopics.Count(t => !t.IsStruck);
-        public bool CanOpenFinal => FinalTopicsLeft == 1;
-        public bool CanStrike => !_finalOpened && FinalTopicsLeft > 1;
+        public int FinalTopicsLeft => _strikes.Left;
+        public bool CanOpenFinal => _strikes.CanOpen;
+        public bool CanStrike => _strikes.CanStrike;
 
-        /// <summary>Whose turn it is to strike: the lowest score first (then the lower index), in turn.</summary>
-        public Player StrikeTurn
-        {
-            get
-            {
-                if (!CanStrike || Players.Count == 0) return null;
-                var order = _strikeOrder ?? StrikeOrder();
-                return order[_strikes.Count % order.Count];
-            }
-        }
-
-        private List<Player> StrikeOrder() =>
-            Players.Select((p, i) => (p, i)).OrderBy(x => x.p.Score).ThenBy(x => x.i).Select(x => x.p).ToList();
+        /// <summary>Whose turn it is to strike.</summary>
+        public Player StrikeTurn => _strikes.Turn(Scores) is { } player ? Players[player] : null;
 
         public string StrikeHint =>
             !HasFinalTopics ? "The final has no topics."
-            : _finalOpened ? $"The final: {FinalTopics.FirstOrDefault(t => !t.IsStruck)?.Name}"
+            : _strikes.IsOpened ? $"The final: {FinalTopics.FirstOrDefault(t => !t.IsStruck)?.Name}"
             : CanOpenFinal ? $"The final: {FinalTopics.First(t => !t.IsStruck).Name}. Open it."
             : $"Strikes out: {StrikeTurn?.Name}";
 
@@ -92,16 +77,14 @@ namespace SvoyaIgra.Game.ViewModels
         private void InitFinalCommands()
         {
             StrikeTopicCommand = new RelayCommand(o => { if (o is FinalTopic t) StrikeTopic(t.TopicOrder); }, o => CanStrike && o is FinalTopic { IsStruck: false });
-            UndoStrikeCommand = new RelayCommand(_ => UndoStrike(), _ => !_finalOpened && _strikes.Count > 0);
+            UndoStrikeCommand = new RelayCommand(_ => UndoStrike(), _ => _strikes.CanUndo);
             OpenFinalQuestionCommand = new RelayCommand(_ => OpenFinalQuestion(), _ => CanOpenFinal);
         }
 
         /// <summary>A new game (another session loaded): every topic back, nothing opened.</summary>
         public void ResetFinal()
         {
-            _strikes.Clear();
-            _strikeOrder = null;
-            _finalOpened = false;
+            _strikes.Reset();
             _finalStage = FinalStage.Bets;
             FinalBets.Clear();
             FinalTopics.Clear();
@@ -114,59 +97,37 @@ namespace SvoyaIgra.Game.ViewModels
         /// </summary>
         public void SetFinalTopics(IReadOnlyList<Question> finals)
         {
-            var struckBy = FinalTopics.Where(t => t.IsStruck).ToDictionary(t => t.TopicOrder, t => t.StruckBy);
             FinalTopics.Clear();
             foreach (var q in finals.OrderBy(q => q.TopicOrder)) FinalTopics.Add(new FinalTopic(q));
-            _strikes.RemoveAll(o => FinalTopics.All(t => t.TopicOrder != o));
-
-            var played = FinalTopics.FirstOrDefault(t => !t.Question.NotYetAsked);
-            if (played != null) _finalOpened = true;
-            foreach (var t in FinalTopics)
-            {
-                if (played != null) t.IsStruck = t != played;
-                else if (struckBy.TryGetValue(t.TopicOrder, out var by)) { t.IsStruck = true; t.StruckBy = by; }
-            }
+            _strikes.SetTopics(FinalTopics.Select(t => t.TopicOrder).ToList(), FinalTopics.FirstOrDefault(t => !t.Question.NotYetAsked)?.TopicOrder);
             AfterStrikes();
         }
 
         /// <summary>The host clicks the topic a player named: struck out on the player whose turn it is.</summary>
         public void StrikeTopic(int topicOrder)
         {
-            if (!CanStrike || FinalTopics.FirstOrDefault(t => t.TopicOrder == topicOrder && !t.IsStruck) is not { } topic) return;
-            if (_strikes.Count == 0) _strikeOrder = StrikeOrder();
-            var by = StrikeTurn;
-            topic.IsStruck = true;
-            topic.StruckBy = by?.Name;
-            _strikes.Add(topicOrder);
-            Log($"Final: {by?.Name} struck {topic.Name}");
+            if (!_strikes.Strike(topicOrder, Scores)) return;
             AfterStrikes();
+            var topic = FinalTopics.First(t => t.TopicOrder == topicOrder);
+            Log($"Final: {topic.StruckBy} struck {topic.Name}");
         }
 
         /// <summary>The last strike back (a wrong click); not after the final was opened.</summary>
         public void UndoStrike()
         {
-            if (_finalOpened || _strikes.Count == 0) return;
-            var order = _strikes[^1];
-            _strikes.RemoveAt(_strikes.Count - 1);
-            if (_strikes.Count == 0) _strikeOrder = null;
-            if (FinalTopics.FirstOrDefault(t => t.TopicOrder == order) is { } topic)
-            {
-                topic.IsStruck = false;
-                topic.StruckBy = null;
-                Log($"Final: {topic.Name} back");
-            }
+            if (_strikes.Undo() is not { } topicOrder) return;
             AfterStrikes();
+            Log($"Final: {FinalTopics.First(t => t.TopicOrder == topicOrder).Name} back");
         }
 
         /// <summary>One topic left: its question is the final; the first opening marks its cell played.</summary>
         public void OpenFinalQuestion()
         {
             if (!CanOpenFinal) return;
-            var topic = FinalTopics.First(t => !t.IsStruck);
+            var topic = FinalTopics.First(t => t.IsLast);
             FinalQuestion = topic.Question;
-            if (!_finalOpened)
+            if (_strikes.Open())
             {
-                _finalOpened = true;
                 topic.Question.NotYetAsked = false;
                 OnCellOpened(topic.Question);
                 Log($"Final: {topic.Name} opened");
@@ -177,10 +138,13 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void AfterStrikes()
         {
-            var left = FinalTopicsLeft;
-            foreach (var t in FinalTopics) t.IsLast = left == 1 && !t.IsStruck;
-            if (!IsFinalQuestionOpen)
-                FinalQuestion = left == 1 ? FinalTopics.First(t => !t.IsStruck).Question : new Question();
+            foreach (var t in FinalTopics)
+            {
+                t.IsStruck = _strikes.IsStruck(t.TopicOrder);
+                t.StruckBy = _strikes.StruckBy(t.TopicOrder) is { } player ? Players[player].Name : null;
+                t.IsLast = t.TopicOrder == _strikes.Last;
+            }
+            if (!IsFinalQuestionOpen) FinalQuestion = FinalTopics.FirstOrDefault(t => t.IsLast)?.Question ?? new Question();
             NotifyFinal();
         }
 
