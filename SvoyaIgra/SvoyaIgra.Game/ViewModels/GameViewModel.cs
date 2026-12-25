@@ -21,7 +21,6 @@ using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Game.Helpers;
 using Topic = SvoyaIgra.Game.Metadata.Topic;
 using Question = SvoyaIgra.Game.Metadata.Question;
-using System.Media;
 using SvoyaIgra.Game.Views.Questions;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Shared.GameResults;
@@ -35,6 +34,7 @@ namespace SvoyaIgra.Game.ViewModels
         private readonly IMultimediaService _multimediaService;
 
         private readonly IHostMessages _messages;
+        private readonly IPlayScreenMedia _media;
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
         #region Properties
@@ -264,7 +264,7 @@ namespace SvoyaIgra.Game.ViewModels
                     if (IsQuestion) IsSetupOverlayShown = false;
                     else { HideQuestionIntro(); StopQuestionTimer(); RestoreSettingsAfterFinal(); }
 
-                    Guard("Media", StopAllMedia);
+                    Guard("Media", () => _media.Stop()); // the play screen only hides its views: what still plays has to be stopped
                     Guard(GamePhases.Name((GamePhaseEnum)value), GamePhaseUpdate); // the phase has changed, whatever fails in showing it
                 }
             }
@@ -823,34 +823,6 @@ namespace SvoyaIgra.Game.ViewModels
         public bool IsPictureSeries => CurrentInPictureSeries != null;
         public bool IsPictureSeriesEnd => CurrentInPictureSeries == null;
 
-        private MediaElement _musicQuestionMediaElement;
-        public MediaElement MusicQuestionMediaElement
-        {
-            get { return _musicQuestionMediaElement; }
-            set
-            {
-                if (_musicQuestionMediaElement != value)
-                {
-                    _musicQuestionMediaElement = value;
-                    OnPropertyChanged(nameof(MusicQuestionMediaElement));
-                }
-            }
-        }
-
-        private MediaElement _videoQuestionMediaElement;
-        public MediaElement VideoQuestionMediaElement
-        {
-            get { return _videoQuestionMediaElement; }
-            set
-            {
-                if (_videoQuestionMediaElement != value)
-                {
-                    _videoQuestionMediaElement = value;
-                    OnPropertyChanged(nameof(VideoQuestionMediaElement));
-                }
-            }
-        }
-
         private UserControl _currentUc;
         public UserControl CurrentUc
         {
@@ -865,8 +837,6 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
-        SoundPlayer FinalMusicPlayer { get; set; } = new SoundPlayer();
-
         public RelayCommand OpenQuestionsSetupWindowCommand { get; set; }
         public RelayCommand OpenQuestionCommand { get; set; }
         public RelayCommand CloseQuestionCommand { get; set; }
@@ -877,8 +847,6 @@ namespace SvoyaIgra.Game.ViewModels
         public RelayCommand PlayMediaInQustionCommand { get; set; }
         public RelayCommand StopMediaInQustionCommand { get; set; }
 
-        public RelayCommand LoadMusicMediaInQustionCommand { get; set; }
-        public RelayCommand LoadVideoMediaInQustionCommand { get; set; }
         public RelayCommand PlayFinalMusicCommand { get; set; }
 
 
@@ -1233,51 +1201,20 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
-        #region Intro Media elements
-
-        MediaElement _videoMediaElement = new MediaElement();
-        public MediaElement VideoMediaElement
-        {
-            get { return _videoMediaElement; }
-            set
-            {
-                if (_videoMediaElement != value)
-                {
-                    _videoMediaElement = value;
-                    OnPropertyChanged(nameof(VideoMediaElement));
-                }
-            }
-        }
-
-        MediaElement _specialtyVideoMediaElement = new MediaElement();
-        public MediaElement SpecialtyVideoMediaElement
-        {
-            get { return _specialtyVideoMediaElement; }
-            set
-            {
-                if (_specialtyVideoMediaElement != value)
-                {
-                    _specialtyVideoMediaElement = value;
-                    OnPropertyChanged(nameof(SpecialtyVideoMediaElement));
-                }
-            }
-        }
-
-        public RelayCommand SpecialtyVideoMediaElementLoadedCommand { get; set; }
-        public RelayCommand MediaElementLoadedCommand { get; set; }
         public RelayCommand CloseSpecialIntroCommand { get; set; }
-
-        #endregion
         
         #endregion
 
         public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup, PlayScreenThemeService themes,
-            IHostMessages messages)
+            IHostMessages messages, IPlayScreenMedia media)
         {
             WindowLocator = new WindowLocator();
             _multimediaService = multimediaService;
             _results = results;
             _messages = messages;
+            _media = media;
+            _media.Said += line => Log(line);
+            _media.GaveUp += role => { if (role == MediaRole.Answer) ForgetAnswerMedia(); };
             _messages.Reported += (line, e) =>
             {
                 Log($"Error: {line}");
@@ -1316,13 +1253,9 @@ namespace SvoyaIgra.Game.ViewModels
             ChangePlayerScoreCommand = new RelayCommand(ChangePlayerScoreMethod);
             SelectPlayerCommand = new RelayCommand(SelectPlayerMethod);
             PlayMediaInQustionCommand = new RelayCommand(PlayMediaInQustionMethod);
-            StopMediaInQustionCommand = new RelayCommand(StopMediaInQustionMethod);
-            LoadMusicMediaInQustionCommand = new RelayCommand(LoadMusicMediaInQustionMethod);
-            LoadVideoMediaInQustionCommand = new RelayCommand(LoadVideoMediaInQustionMethod);
-            PlayFinalMusicCommand = new RelayCommand(PlayFinalMusicMethod);
+            StopMediaInQustionCommand = new RelayCommand(_ => _media.Stop());
+            PlayFinalMusicCommand = new RelayCommand(_ => _media.PlayFinalMusic());
             
-            MediaElementLoadedCommand = new RelayCommand(MediaElementLoadedMethod);
-            SpecialtyVideoMediaElementLoadedCommand = new RelayCommand(SpecialtyVideoMediaElementLoadedMethod);
 
             ToggleHistoryCommand = new RelayCommand(ToggleHistoryMethod);
             DismissQuestionPanelCommand = new RelayCommand(_ => SetQuestionPanelDismissed(true));
@@ -1465,33 +1398,18 @@ namespace SvoyaIgra.Game.ViewModels
 
         void GamePhaseUpdate()
         {
+            if (GameFiles.IntroOf((GamePhaseEnum)GamePhase) is { } intro) _media.Play(MediaRole.Intro, intro);
             switch (GamePhase)
             {
-                case (int)GamePhaseEnum.GameIntro:
-                    PlayFrom(VideoMediaElement, IntroVideo);
-                    break;
-
-                case (int)GamePhaseEnum.FirstRoundIntro:
-                    PlayFrom(VideoMediaElement, IntroVideo);
-                    break;
-
                 case (int)GamePhaseEnum.FirstRound:
                     CurrentRoundQuestions = AllRoundsQuestions[0];
                     if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
-                    break;
-
-                case (int)GamePhaseEnum.SecondRoundIntro:
-                    PlayFrom(VideoMediaElement, IntroVideo);
                     break;
 
                 case (int)GamePhaseEnum.SecondRound:
                     CurrentRoundQuestions = AllRoundsQuestions[1];
                     if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
 
-                    break;
-
-                case (int)GamePhaseEnum.ThirdRoundIntro:
-                    PlayFrom(VideoMediaElement, IntroVideo);
                     break;
 
                 case (int)GamePhaseEnum.ThirdRound:
@@ -1502,7 +1420,6 @@ namespace SvoyaIgra.Game.ViewModels
 
                 case (int)GamePhaseEnum.FinalRoundIntro:
                     CurrentQuestion = FinalQuestion;
-                    PlayFrom(VideoMediaElement, IntroVideo);
                     break;
 
                 case (int)GamePhaseEnum.FinalRound:
@@ -1526,8 +1443,8 @@ namespace SvoyaIgra.Game.ViewModels
                     }
                     AnswerQueue = [];
 
-                    if (SpecialVideo != null) PlayFrom(SpecialtyVideoMediaElement, SpecialVideo);
-                    else SpecialtyVideoMediaElement.Source = null;
+                    if (GameFiles.IntroOf(CurrentQuestion.SpecialityType) is { } special) _media.Play(MediaRole.Special, special);
+                    else _media.Clear(MediaRole.Special);
 
                     ImageSourceQuestion = null;
                     LoadAnswer();
@@ -1614,7 +1531,7 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 PlayScreenWindow = null;
                 PlayScreenLocked = false;
-                ForgetPlayers();
+                _media.Release();
             };
             PlayScreenWindow.WindowState = WindowState.Maximized;
             PlayScreenWindow.Show();
@@ -1826,73 +1743,6 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(CurrentRoundQuestions));
         }
 
-        private void StopMediaInQustionMethod(object obj)
-        {
-            if (MusicQuestionMediaElement != null) MusicQuestionMediaElement.Stop();
-            if (VideoQuestionMediaElement != null) VideoQuestionMediaElement.Stop();
-            AnswerMediaElement?.Stop();
-            if (FinalMusicPlayer != null) FinalMusicPlayer.Stop();
-        }
-
-        /// <summary>The play screen only hides its views, so whatever still plays has to be stopped on every phase change.</summary>
-        private void StopAllMedia()
-        {
-            StopMediaInQustionMethod(null);
-            StopVideo(VideoMediaElement);
-            StopVideo(SpecialtyVideoMediaElement);
-        }
-
-        // Intro videos and sounds are copied next to the exe (Content in the .csproj).
-        private static string VideoFile(string name) => Path.Combine(AppContext.BaseDirectory, "Resources", "Videos", name);
-
-        /// <summary>The video of the intro on the screen, or null.</summary>
-        private string IntroVideo => (GamePhaseEnum)GamePhase switch
-        {
-            GamePhaseEnum.GameIntro => VideoFile("Intro.wmv"),
-            GamePhaseEnum.FirstRoundIntro => VideoFile("FirstRound.wmv"),
-            GamePhaseEnum.SecondRoundIntro => VideoFile("SecondRound.wmv"),
-            GamePhaseEnum.ThirdRoundIntro => VideoFile("ThirdRound.wmv"),
-            GamePhaseEnum.FinalRoundIntro => VideoFile("FinalRound.wmv"),
-            _ => null,
-        };
-
-        /// <summary>The intro video of the open Cat or Auction, or null; a Daily Double has none.</summary>
-        private string SpecialVideo => !IsQuestion ? null : CurrentQuestion?.SpecialityType switch
-        {
-            SpecialityTypesEnum.Cat => VideoFile("Cat.wmv"),
-            SpecialityTypesEnum.Auction => VideoFile("Auction.wmv"),
-            _ => null,
-        };
-
-        /// <summary>Plays a file on the play screen; with the play screen closed the game goes on without it and the log says so.</summary>
-        private void PlayFrom(MediaElement element, string path)
-        {
-            if (element?.LoadedBehavior != MediaState.Manual)
-            {
-                Log($"The play screen is closed: {Path.GetFileName(path)} is not played");
-                return;
-            }
-            element.Source = new Uri(path, UriKind.RelativeOrAbsolute);
-            element.Play();
-        }
-
-        /// <summary>The play screen was closed: its players would go on with the sound, and nothing may use them any more.</summary>
-        private void ForgetPlayers()
-        {
-            StopAllMedia();
-            VideoMediaElement = new MediaElement();
-            SpecialtyVideoMediaElement = new MediaElement();
-            MusicQuestionMediaElement = null;
-            VideoQuestionMediaElement = null;
-            AnswerMediaElement = null;
-        }
-
-        private static void StopVideo(MediaElement element)
-        {
-            // Without the play screen these are placeholders that cannot be controlled (LoadedBehavior is not Manual).
-            if (element?.LoadedBehavior == MediaState.Manual) element.Stop();
-        }
-
         private void PlayMediaInQustionMethod(object obj)
         {
             MultimediaForEnum questionFor = (MultimediaForEnum)obj;
@@ -1905,11 +1755,11 @@ namespace SvoyaIgra.Game.ViewModels
 
             if (CurrentQuestion.QuestionType == QuestionTypeEnum.Musical)
             {
-                PlayFrom(MusicQuestionMediaElement, whatToPlay.path);
+                _media.Play(MediaRole.Music, whatToPlay.path);
             }
             else if (CurrentQuestion.QuestionType == QuestionTypeEnum.Video)
             {
-                PlayFrom(VideoQuestionMediaElement, whatToPlay.path);
+                _media.Play(MediaRole.Video, whatToPlay.path);
             }
 
         }
@@ -1927,52 +1777,21 @@ namespace SvoyaIgra.Game.ViewModels
         }
 
 
-        private void PlayFinalMusicMethod(object obj)
-        {
-            // Intro videos and sounds are copied next to the exe (Content in the .csproj).
-            string projectDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-            string finalFile = projectDirectory + @"\Resources\Sounds\FinalTime.wav";
-            FinalMusicPlayer = new SoundPlayer(finalFile); //put your own .wave file path
-            FinalMusicPlayer.Play();
-        }
-
         #endregion
 
         #region Media element
-
-        private void SpecialtyVideoMediaElementLoadedMethod(object obj)
-        {
-            SpecialtyVideoMediaElement = (MediaElement)obj;
-            // A play screen opened in the middle of the intro.
-            if (SpecialtyVideoMediaElement.Source == null && SpecialVideo != null && CurrentQuestion.SpecialIntroWasNotPlayed) PlayFrom(SpecialtyVideoMediaElement, SpecialVideo);
-        }
-
-        private void MediaElementLoadedMethod(object obj)
-        {
-            VideoMediaElement = (MediaElement)obj;
-            if (VideoMediaElement.Source == null && IntroVideo != null) PlayFrom(VideoMediaElement, IntroVideo); // opened in the middle of the intro
-        }
 
         private void CloseSpecialIntroMethod(object obj)
         {
             if (CurrentQuestion != null)
             {
                 CurrentQuestion.SpecialIntroWasNotPlayed = false;
-                StopVideo(SpecialtyVideoMediaElement);
+                _media.Stop(MediaRole.Special);
                 NotifyAnswer();
                 OnPropertyChanged(nameof(CurrentQuestion));
                 OnPropertyChanged(nameof(IsPictureOnScreen));
                 OnPropertyChanged(nameof(CurrentRoundQuestions));
             }
-        }
-
-        private void LoadMusicMediaInQustionMethod(object obj)
-        {
-            MusicQuestionMediaElement = WatchFailures((MediaElement)obj);
-        }
-        private void LoadVideoMediaInQustionMethod(object obj)
-        {
-            VideoQuestionMediaElement = WatchFailures((MediaElement)obj);
         }
 
         #endregion

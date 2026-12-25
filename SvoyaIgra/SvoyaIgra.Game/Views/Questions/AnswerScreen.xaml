@@ -1,7 +1,6 @@
 <UserControl x:Class="SvoyaIgra.Game.Views.Questions.AnswerScreen"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:ia="http://schemas.microsoft.com/xaml/behaviors"
              xmlns:entities="clr-namespace:SvoyaIgra.Shared.Entities;assembly=SvoyaIgra.Shared"
              xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen">
     <!-- Play screen, while GameViewModel.IsAnswerScreenShown: the answer of any question. Its text alone, or under a picture or
@@ -41,7 +40,7 @@
                 </Image.Style>
             </Image>
             <!-- Without a video it takes no place, but stays there to play a sound -->
-            <MediaElement LoadedBehavior="Manual" UnloadedBehavior="Stop" Stretch="Uniform" HorizontalAlignment="Center">
+            <MediaElement play:Media.Role="Answer" LoadedBehavior="Manual" UnloadedBehavior="Stop" Stretch="Uniform" HorizontalAlignment="Center">
                 <MediaElement.Style>
                     <Style TargetType="MediaElement">
                         <Setter Property="Height" Value="0"/>
@@ -54,11 +53,6 @@
                         </Style.Triggers>
                     </Style>
                 </MediaElement.Style>
-                <ia:Interaction.Triggers>
-                    <ia:EventTrigger EventName="Loaded">
-                        <ia:InvokeCommandAction Command="{Binding AnswerMediaElementLoadedCommand}" CommandParameter="{Binding RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=MediaElement}}"/>
-                    </ia:EventTrigger>
-                </ia:Interaction.Triggers>
             </MediaElement>
             <Grid>
                 <play:FittedTextBlock Style="{StaticResource AnswerText}" Foreground="Black" Visibility="{DynamicResource PlayQuestionShadowVisibility}">

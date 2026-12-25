@@ -90,7 +90,7 @@ namespace SvoyaIgra.Game.ViewModels
         public void GoFinalStep(FinalStage stage)
         {
             if (!CanGoFinalStep(stage)) return;
-            StopMediaInQustionMethod(null);
+            _media.Stop();
             StopQuestionTimer();
             if (stage != FinalStage.Answer) HideFinalAnswer();
             if (FinalStage == FinalStage.Bets && stage != FinalStage.Bets)

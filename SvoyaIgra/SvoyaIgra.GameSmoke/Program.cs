@@ -364,7 +364,7 @@ public static partial class Program
                 Correct(vm, (int)PlayerIndexEnum.Yellow, 500);
                 if (vm.Players[(int)PlayerIndexEnum.Red].Score > 0) Correct(vm, (int)PlayerIndexEnum.Red, -vm.Players[(int)PlayerIndexEnum.Red].Score);
             }
-            if (introVideo != null) CheckMedia(vm.VideoMediaElement, introVideo, $"{phase} intro video");
+            if (introVideo != null) CheckMedia(Player(MediaRole.Intro), introVideo, $"{phase} intro video");
             if (phase == GamePhaseEnum.TopicsPreview)
             {
                 var expected = vm.AllRoundsQuestions.SelectMany(r => r).Select(t => t.Name).ToList();
@@ -380,9 +380,7 @@ public static partial class Program
             {
                 vm.PlayFinalMusicCommand.Execute(null);
                 await Step(1000);
-                var player = (SoundPlayer?)typeof(GameViewModel)
-                    .GetProperty("FinalMusicPlayer", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(vm);
-                Check(player != null && File.Exists(player.SoundLocation), "final music file found");
+                Check(File.Exists(App.ServiceProvider.GetRequiredService<PlayScreenMedia>().FinalMusicFile), "final music file found");
                 vm.StopMediaInQustionCommand.Execute("Play");
                 await FinalBets(vm);
             }
@@ -1222,9 +1220,9 @@ public static partial class Program
             if (q.SpecialityType == SpecialityTypesEnum.DailyDouble)
             {
                 var intro = Texts("SpecialQuestionIntro");
-                Check((intro.Contains("DAILY DOUBLE") || Descendants<SvoyaIgra.Game.Views.PlayScreen.StudioIntro>(PlayScreen()).Any(i => i.IsVisible && i.Kind == SvoyaIgra.Game.Views.PlayScreen.StudioIntroKind.DailyDouble)) && !intro.Contains(q.TopicName) && vm.SpecialtyVideoMediaElement.Source == null, $"{name}: its name before the question, the topic is for the host to say (got {string.Join(" | ", intro)})");
+                Check((intro.Contains("DAILY DOUBLE") || Descendants<SvoyaIgra.Game.Views.PlayScreen.StudioIntro>(PlayScreen()).Any(i => i.IsVisible && i.Kind == SvoyaIgra.Game.Views.PlayScreen.StudioIntroKind.DailyDouble)) && !intro.Contains(q.TopicName) && Player(MediaRole.Special)?.Source == null, $"{name}: its name before the question, the topic is for the host to say (got {string.Join(" | ", intro)})");
             }
-            else CheckMedia(vm.SpecialtyVideoMediaElement, q.SpecialityType == SpecialityTypesEnum.Cat ? "Cat.wmv" : "Auction.wmv", $"{name}: special intro video");
+            else CheckMedia(Player(MediaRole.Special), q.SpecialityType == SpecialityTypesEnum.Cat ? "Cat.wmv" : "Auction.wmv", $"{name}: special intro video");
             vm.CloseSpecialIntroCommand.Execute(null);
             await Step(1500);
         }
@@ -1277,7 +1275,7 @@ public static partial class Program
         var shown = Texts("AnswerScreen");
         Check(vm.IsAnswerShown && shown.Contains(q.QuestionAnswer) && !Views().Contains(expectedView), $"{name}: Show answer puts the answer in place of the question (got {string.Join(" | ", shown)}; {Views()})");
         Check((vm.AnswerImage != null) == (vm.AnswerMedia == MediaType.Image)
-              && (vm.AnswerMediaElement?.Source != null) == vm.AnswerMedia is MediaType.Audio or MediaType.Video, $"{name}: with its file ({vm.AnswerMediaText})");
+              && (Player(MediaRole.Answer)?.Source != null) == vm.AnswerMedia is MediaType.Audio or MediaType.Video, $"{name}: with its file ({vm.AnswerMediaText})");
         Log($"  answer: {vm.AnswerMediaText}");
         if (!_textAnswerShot) { SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-text-answer.png")); _textAnswerShot = true; }
         vm.ShowQuestionCommand.Execute(null);
@@ -1295,7 +1293,7 @@ public static partial class Program
         {
             vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
             await Step(2000);
-            var element = q.QuestionType == QuestionTypeEnum.Musical ? vm.MusicQuestionMediaElement : vm.VideoQuestionMediaElement;
+            var element = Player(q.QuestionType == QuestionTypeEnum.Musical ? MediaRole.Music : MediaRole.Video);
             Check(element?.Source != null, $"{name}: media element got its file (behaviors work)");
             vm.StopMediaInQustionCommand.Execute(null);
         }
@@ -1776,6 +1774,9 @@ public static partial class Program
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i), inView);
         }
     }
+
+    /// <summary>The player of the play screen for a role; null while it is closed.</summary>
+    private static MediaElement? Player(MediaRole role) => App.ServiceProvider.GetRequiredService<PlayScreenMedia>().Element(role);
 
     private static void CheckMedia(MediaElement? element, string expectedFile, string what)
     {

@@ -1,10 +1,9 @@
 using System;
 using System.IO;
-using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Game.Services;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.MultimediaProvider;
 using SvoyaIgra.Shared.Entities;
@@ -51,9 +50,6 @@ namespace SvoyaIgra.Game.ViewModels
 
         public ImageSource AnswerImage { get; private set; }
 
-        /// <summary>Plays the sound or the video of an answer; the play screen gives it (null without a play screen).</summary>
-        public MediaElement AnswerMediaElement { get; private set; }
-
         /// <summary>Not under a special question's intro or the final's topic: there it would only spoil the question.</summary>
         public bool CanShowAnswer =>
             IsQuestion && !(CurrentQuestion.IsSpecial && CurrentQuestion.SpecialIntroWasNotPlayed)
@@ -64,62 +60,18 @@ namespace SvoyaIgra.Game.ViewModels
 
         public RelayCommand ShowAnswerCommand { get; private set; }
         public RelayCommand ShowQuestionCommand { get; private set; }
-        public RelayCommand AnswerMediaElementLoadedCommand { get; private set; }
 
         private void InitAnswerCommands()
         {
             ShowAnswerCommand = new RelayCommand(_ => ShowAnswer(), _ => CanShowAnswer);
             ShowQuestionCommand = new RelayCommand(_ => HideAnswer(), _ => IsAnswerScreenShown);
-            AnswerMediaElementLoadedCommand = new RelayCommand(e => AnswerMediaElement = WatchFailures((MediaElement)e));
         }
 
-        /// <summary>A sound or a video that cannot be played says so in the log; an answer is then its text alone.</summary>
-        private MediaElement WatchFailures(MediaElement element)
-        {
-            element.MediaFailed -= OnMediaFailed; // the same element is loaded again when its view comes back
-            element.MediaFailed += OnMediaFailed;
-            return element;
-        }
-
-        /// <summary>Counts opened questions: a second try must not start in the next one.</summary>
-        private int _mediaQuestion;
-        private Uri _mediaTriedAgain;
-
-        private async void OnMediaFailed(object sender, ExceptionRoutedEventArgs e)
-        {
-            var element = (MediaElement)sender;
-            if (element.Source is not { } source) return; // the failure of a file already taken away
-            var reason = e.ErrorException?.Message;
-            if (_mediaTriedAgain == source)
-            {
-                GiveUpMedia(element, source, reason);
-                return;
-            }
-            // The Windows player sometimes fails on a good file: once more, a moment later, before giving up.
-            _mediaTriedAgain = source;
-            Log($"{Path.GetFileName(source.OriginalString)}: the player failed, once more");
-            var question = _mediaQuestion;
-            element.Source = null;
-            await Task.Delay(300);
-            // Closed, another question or back to the question meanwhile: nothing may start to play.
-            if (!IsQuestion || question != _mediaQuestion || element.Source != null || (element == AnswerMediaElement && !IsAnswerShown)) return;
-            element.Source = source;
-            element.Play();
-            await Task.Delay(2500); // the second failure is not always told
-            if (question == _mediaQuestion && element.Source == source && !element.NaturalDuration.HasTimeSpan) GiveUpMedia(element, source, reason);
-        }
-
-        private void GiveUpMedia(MediaElement element, Uri source, string reason)
-        {
-            Log($"{Path.GetFileName(source.OriginalString)} cannot be played: {reason}");
-            if (element == AnswerMediaElement) ForgetAnswerMedia();
-            else element.Source = null;
-        }
-
+        /// <summary>The file cannot be played: the answer is its text alone.</summary>
         private void ForgetAnswerMedia()
         {
             (_answerPath, _answerMedia, AnswerImage) = (null, MediaType.None, null);
-            if (AnswerMediaElement != null) AnswerMediaElement.Source = null;
+            _media.Clear(MediaRole.Answer);
             NotifyAnswer();
         }
 
@@ -133,12 +85,10 @@ namespace SvoyaIgra.Game.ViewModels
                 catch (Exception e) { Log($"Answer media of {CurrentQuestion.TopicName} {CurrentQuestion.Price}: {e.Message}"); }
             }
             _isAnswerShown = false;
-            _mediaTriedAgain = null;
-            _mediaQuestion++;
             // The picture is read now: the host sees at once if there is only the text.
             AnswerImage = _answerMedia == MediaType.Image ? GetBitmapImage(_answerPath) : null;
             if (_answerPath == null || (_answerMedia == MediaType.Image && AnswerImage == null)) _answerMedia = MediaType.None;
-            if (AnswerMediaElement != null) AnswerMediaElement.Source = null;
+            _media.Clear(MediaRole.Answer);
             NotifyAnswer();
         }
 
@@ -146,7 +96,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (!CanShowAnswer) return;
             HideQuestionIntro();
-            StopMediaInQustionMethod(null);
+            _media.Stop();
             StopQuestionTimer();
             if (_answerMedia == MediaType.Image)
             {
@@ -154,7 +104,7 @@ namespace SvoyaIgra.Game.ViewModels
             }
             else if (_answerMedia is MediaType.Audio or MediaType.Video)
             {
-                PlayFrom(AnswerMediaElement, _answerPath);
+                _media.Play(MediaRole.Answer, _answerPath);
             }
             if (IsChoiceQuestionOpen) RevealChoice();
             IsAnswerShown = true;
@@ -163,7 +113,7 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>Back to the question.</summary>
         private void HideAnswer()
         {
-            StopMediaInQustionMethod(null);
+            _media.Stop();
             if (IsAnswerShown && IsChoiceQuestionOpen && _answerMedia == MediaType.Image)
             {
                 ImageSourceQuestion = null;

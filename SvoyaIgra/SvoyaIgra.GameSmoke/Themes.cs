@@ -197,7 +197,7 @@ public static partial class Program
         await Step(800);
         Check(vm.StartGameCommand.CanExecute(null), "with the play screen open the game can start");
         vm.StartGameCommand.Execute(null);
-        var intro = vm.VideoMediaElement;
+        var intro = Player(MediaRole.Intro)!;
         await WaitFor(() => intro.Position > TimeSpan.Zero, "the intro of the game plays");
         var played = intro.Position;
         vm.ClosePresentScreenCommand.Execute(null);
@@ -210,8 +210,8 @@ public static partial class Program
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.SecondRoundIntro);
         vm.OpenPresentScreenCommand.Execute(null);
         await Step(800);
-        Check(vm.VideoMediaElement.Source?.OriginalString.EndsWith("SecondRound.wmv") == true && vm.VideoMediaElement.IsVisible,
-            $"a play screen opened during an intro plays it (got {vm.VideoMediaElement.Source})");
+        Check(Player(MediaRole.Intro)!.Source?.OriginalString.EndsWith("SecondRound.wmv") == true && Player(MediaRole.Intro)!.IsVisible,
+            $"a play screen opened during an intro plays it (got {Player(MediaRole.Intro)!.Source})");
         vm.ClosePresentScreenCommand.Execute(null);
         await Step(300);
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.ThirdRoundIntro);
@@ -415,18 +415,18 @@ public static partial class Program
             for (var i = 0; i < 30 && media is MediaType.Audio or MediaType.Video && moves < 2; i++)
             {
                 await Step(200);
-                var now = vm.AnswerMediaElement is { Source: not null, NaturalDuration.HasTimeSpan: true } player ? player.Position : TimeSpan.Zero;
+                var now = Player(MediaRole.Answer) is { Source: not null, NaturalDuration.HasTimeSpan: true } player ? player.Position : TimeSpan.Zero;
                 moves = now > at && at > TimeSpan.Zero ? moves + 1 : 0;
                 at = now;
             }
             await Step(200);
             await shot(screen);
-            for (var i = 0; i < 25 && media is MediaType.Audio or MediaType.Video && !(vm.AnswerMediaElement is { Source: not null } p && p.Position > TimeSpan.Zero); i++) await Step(200); // failed only now: once more, too
+            for (var i = 0; i < 25 && media is MediaType.Audio or MediaType.Video && !(Player(MediaRole.Answer) is { Source: not null } p && p.Position > TimeSpan.Zero); i++) await Step(200); // failed only now: once more, too
             var texts = Texts("AnswerScreen");
             Check(texts.Contains(q.QuestionAnswer) && (vm.AnswerImage != null) == (media == MediaType.Image)
-                  && (vm.AnswerMediaElement?.Source != null) == media is MediaType.Audio or MediaType.Video, $"{theme}, {screen}: the text and the file of the answer (got {string.Join(" | ", texts)}; {string.Join(" | ", vm.GameLog.Take(4).Select(e => e.Text))})");
+                  && (Player(MediaRole.Answer)?.Source != null) == media is MediaType.Audio or MediaType.Video, $"{theme}, {screen}: the text and the file of the answer (got {string.Join(" | ", texts)}; {string.Join(" | ", vm.GameLog.Take(4).Select(e => e.Text))})");
             if (media is MediaType.Audio or MediaType.Video)
-                Check(vm.AnswerMediaElement!.NaturalDuration.HasTimeSpan && vm.AnswerMediaElement.Position > TimeSpan.Zero, $"{theme}, {screen}: it plays (at {vm.AnswerMediaElement.Position})");
+                Check(Player(MediaRole.Answer)!.NaturalDuration.HasTimeSpan && Player(MediaRole.Answer)!.Position > TimeSpan.Zero, $"{theme}, {screen}: it plays (at {Player(MediaRole.Answer)!.Position})");
             var panel = Descendants<AnswerScreen>(PlayScreen()).First();
             Check(Descendants<FittedTextBlock>(panel).All(t => t.FontSize <= 96), $"{theme}, {screen}: a short answer keeps a normal size");
             var cut = Descendants<FrameworkElement>(panel).Where(e => e.IsVisible && e is Image or MediaElement or FittedTextBlock
@@ -458,8 +458,8 @@ public static partial class Program
                 for (var i = 0; i < 8; i++) { await Look(); await Step(40); }
                 if (q.QuestionType == QuestionTypeEnum.Text)
                 {
-                    await WaitFor(() => vm.SpecialtyVideoMediaElement.NaturalDuration.HasTimeSpan, "the intro video opens");
-                    vm.SpecialtyVideoMediaElement.Position = vm.SpecialtyVideoMediaElement.NaturalDuration.TimeSpan;
+                    await WaitFor(() => Player(MediaRole.Special)!.NaturalDuration.HasTimeSpan, "the intro video opens");
+                    Player(MediaRole.Special)!.Position = Player(MediaRole.Special)!.NaturalDuration.TimeSpan;
                     await Step(400);
                     await Look();
                 }
@@ -538,7 +538,7 @@ public static partial class Program
                  })
         {
             vm.ChangeGamePhaseCommand.Execute(phase);
-            await Look(kind, vm.VideoMediaElement, sponsor);
+            await Look(kind, Player(MediaRole.Intro)!, sponsor);
         }
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
         foreach (var (special, kind) in new[] { (SpecialityTypesEnum.Cat, StudioIntroKind.Cat), (SpecialityTypesEnum.Auction, StudioIntroKind.Auction), (SpecialityTypesEnum.DailyDouble, StudioIntroKind.DailyDouble) })
@@ -546,7 +546,7 @@ public static partial class Program
             var q = vm.CurrentRoundQuestions[4].Questions[0];
             q.SpecialityType = special;
             vm.OpenQuestionCommand.Execute(q);
-            await Look(kind, vm.SpecialtyVideoMediaElement, 0);
+            await Look(kind, Player(MediaRole.Special)!, 0);
             vm.CloseQuestionCommand.Execute(null);
             (q.SpecialityType, q.NotYetAsked) = (SpecialityTypesEnum.NotSpecial, true);
         }
@@ -702,7 +702,7 @@ public static partial class Program
             var shown = Texts("SpecialQuestionIntro").Where(t => t != "").ToList();
             Check(theme != "2024" ? shown.Count == 0 : special == SpecialityTypesEnum.Cat ? shown.Count == 0 : shown.Count == 1,
                 $"{theme}: a cat hides its topic, an auction shows it beside the pictogram (got {string.Join(", ", shown)})");
-            Check(vm.SpecialtyVideoMediaElement.Source != null, $"{theme}: the {screen} plays its video, at least for the sound");
+            Check(Player(MediaRole.Special)!.Source != null, $"{theme}: the {screen} plays its video, at least for the sound");
             vm.CloseQuestionCommand.Execute(null);
             q.SpecialityType = SpecialityTypesEnum.NotSpecial;
             q.NotYetAsked = true;
