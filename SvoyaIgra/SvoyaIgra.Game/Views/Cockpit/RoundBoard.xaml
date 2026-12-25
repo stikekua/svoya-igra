@@ -107,6 +107,7 @@
             <TextBlock Text="no icon = Text" Style="{StaticResource LegendText}" Foreground="#888"/>
             <StackPanel Orientation="Horizontal"><Border Style="{StaticResource Icon}" Background="#F97316"><TextBlock Text="🐱" Style="{StaticResource IconText}"/></Border><TextBlock Text="Cat in a bag" Style="{StaticResource LegendText}"/></StackPanel>
             <StackPanel Orientation="Horizontal"><Border Style="{StaticResource Icon}" Background="#F97316"><TextBlock Text="🔨" Style="{StaticResource IconText}"/></Border><TextBlock Text="Auction" Style="{StaticResource LegendText}"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><Border Style="{StaticResource Icon}" Background="#F97316"><TextBlock Text="⚡" Style="{StaticResource IconText}"/></Border><TextBlock Text="Daily Double" Style="{StaticResource LegendText}"/></StackPanel>
             <StackPanel Orientation="Horizontal"><Border Width="22" Height="14" Background="#9CA3AF" CornerRadius="3" VerticalAlignment="Center" Margin="3 0"/><TextBlock Text="played" Style="{StaticResource LegendText}"/></StackPanel>
         </WrapPanel>
     </StackPanel>

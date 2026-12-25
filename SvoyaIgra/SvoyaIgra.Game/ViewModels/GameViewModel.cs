@@ -1886,6 +1886,7 @@ namespace SvoyaIgra.Game.ViewModels
                     {
                         case "+":
                             Players[SelectedPlayerIndex].Score += ScoreToChange;
+                            _lastRightPlayer = SelectedPlayerIndex;
                             OnPropertyChanged(nameof(Players));
                             RecordScoreChange(SelectedPlayerIndex, ScoreToChange); // before an auto-close records the question
                             if (IsChoiceQuestionOpen)
@@ -2296,6 +2297,7 @@ namespace SvoyaIgra.Game.ViewModels
                 var results = _results.Begin(sessionId);
                 if (isOtherSession)
                 {
+                    _lastRightPlayer = -1;
                     foreach (var p in Players) p.Score = 0;
                     OnPropertyChanged(nameof(Players));
                 }

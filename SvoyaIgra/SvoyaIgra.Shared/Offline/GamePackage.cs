@@ -3,7 +3,7 @@ namespace SvoyaIgra.Shared.Offline;
 /// <summary>
 /// One board cell of a game package: round 1-3 with level 1-5, or the final as round 4 with level 6.
 /// Bank text and answer are the question as it is in the bank; the overrides are the host's text patches.
-/// Special: 0 regular, 1 Cat in a bag, 2 Auction. QuestionType: the bank's question type value.
+/// Special: 0 regular, 1 Cat in a bag, 2 Auction, 3 Daily Double. QuestionType: the bank's question type value.
 /// </summary>
 public sealed record PackageCell(
     int Round, int TopicOrder, int Level, int TopicId, string TopicName, string? SourceTopicName, int? QuestionId,

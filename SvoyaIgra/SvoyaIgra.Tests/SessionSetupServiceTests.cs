@@ -366,6 +366,24 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
     }
 
     [Fact]
+    public async Task Daily_doubles_have_the_limits_of_auctions_and_their_own_question()
+    {
+        var id = await SessionWithBoardAsync();
+        var before = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(2, 1, 4)).Question!.Id;
+
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 4), CellSpecial.DailyDouble);
+
+        Assert.Contains("Daily Doubles", (await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 5), CellSpecial.DailyDouble))).Message);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 5), CellSpecial.Auction); // another kind in the same topic is fine
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 3, 5), CellSpecial.DailyDouble);
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(2, 4, 5), CellSpecial.DailyDouble));
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(4, 0, 6), CellSpecial.DailyDouble));
+        var cell = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(2, 1, 4));
+        Assert.Equal((CellSpecial.DailyDouble, before), (cell.Special, cell.Question!.Id));
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(id), p => p.IsError);
+    }
+
+    [Fact]
     public async Task A_cat_and_an_auction_in_one_topic_are_allowed()
     {
         var id = await SessionWithBoardAsync(roundTopics: 22);

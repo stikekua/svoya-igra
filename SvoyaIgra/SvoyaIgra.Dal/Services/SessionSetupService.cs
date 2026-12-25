@@ -326,9 +326,9 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
 
     private static void CheckSpecialLimits(IEnumerable<GameSessionCell> cells)
     {
-        foreach (var kind in new[] { CellSpecial.Cat, CellSpecial.Auction })
+        foreach (var kind in new[] { CellSpecial.Cat, CellSpecial.Auction, CellSpecial.DailyDouble })
         {
-            var name = kind == CellSpecial.Cat ? "Cats in a bag" : "Auctions";
+            var name = kind switch { CellSpecial.Cat => "Cats in a bag", CellSpecial.Auction => "Auctions", _ => "Daily Doubles" };
             var marked = cells.Where(c => c.Special == (int)kind && c.Round <= RoundsCount).ToList();
             if (marked.GroupBy(c => c.Round).FirstOrDefault(g => g.Count() > MaxSpecialsPerRound) is { } round)
                 throw new SetupRuleException($"Round {round.Key} would have more than {MaxSpecialsPerRound} {name} (at most {MaxSpecialsPerRound} per round).");
@@ -342,7 +342,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var session = await WritableSessionAsync(db, sessionId);
         EnsureNotStarted(session);
-        if (key.Round is < 1 or > RoundsCount) throw new SetupRuleException("Cats and Auctions are for rounds 1-3 only.");
+        if (key.Round is < 1 or > RoundsCount) throw new SetupRuleException("Cats, Auctions and Daily Doubles are for rounds 1-3 only.");
         var cell = await CellAsync(db, sessionId, key);
         var round = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.SessionId == sessionId && c.Round == key.Round).ToListAsync();
         CheckSpecialLimits(round.Select(c => c.TopicOrder == key.TopicOrder && c.Level == key.Level ? new GameSessionCell

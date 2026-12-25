@@ -513,6 +513,8 @@ public static partial class Program
         await dal.SetSpecialAsync(id, new CellKey(1, 5, 1), CellSpecial.Cat, cat!.Id, 100);
         await dal.SetSpecialAsync(id, new CellKey(1, 4, 2), CellSpecial.Auction);
         await dal.SetSpecialAsync(id, new CellKey(2, 5, 1), CellSpecial.Auction);
+        await dal.SetSpecialAsync(id, new CellKey(1, 3, 5), CellSpecial.DailyDouble);
+        await dal.SetSpecialAsync(id, new CellKey(2, 3, 5), CellSpecial.DailyDouble);
         var errors = (await dal.CheckAsync(id)).Where(p => p.IsError).ToList();
         Check(errors.Count == 0, $"the prepared board has no errors ({string.Join("; ", errors.Select(e => e.Text))})");
         await setup.OpenSessionAsync(id);
@@ -563,7 +565,7 @@ public static partial class Program
             "Fill at random asks first; No keeps the board");
         setup.Confirm = _ => true;
         Check(setup.Tree.Count == 3 && setup.Tree.All(r => r.Topics.Count == 6 && r.Topics.All(t => t.Cells.Count == 5)), "the board tree has 3 rounds of 6 topics of 5 cells");
-        Check(setup.Tree[0].Counts == "🐱 1/2 · 🔨 1/2" && setup.Tree[1].Counts == "🐱 0/2 · 🔨 1/2", $"round counts of Cats and Auctions (got '{setup.Tree[0].Counts}', '{setup.Tree[1].Counts}')");
+        Check(setup.Tree[0].Counts == "🐱 1/2 · 🔨 1/2 · ⚡ 1/2" && setup.Tree[1].Counts == "🐱 0/2 · 🔨 1/2 · ⚡ 1/2", $"round counts of Cats and Auctions (got '{setup.Tree[0].Counts}', '{setup.Tree[1].Counts}')");
 
         // A cell: its options are questions of the same topic and level; another one replaces it.
         var cell = setup.Tree[0].Topics[3].Cells[2];
@@ -745,7 +747,7 @@ public static partial class Program
     {
         Check(Views().Contains("RoundBoard"), "the cockpit shows the round board");
         var texts = Texts("RoundBoard");
-        foreach (var word in new[] { "Picture", "Picture series", "Musical", "Video", "Options", "no icon = Text", "Cat in a bag", "Auction", "played" })
+        foreach (var word in new[] { "Picture", "Picture series", "Musical", "Video", "Options", "no icon = Text", "Cat in a bag", "Auction", "Daily Double", "played" })
             Check(texts.Contains(word), $"round board legend has '{word}'");
         Check(!played.NotYetAsked, "a played question is marked played");
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-round-board.png"));
@@ -1131,7 +1133,12 @@ public static partial class Program
         if (q.IsSpecial)
         {
             Check(Views().Contains("SpecialQuestionIntro"), $"{name}: special intro shown");
-            CheckMedia(vm.SpecialtyVideoMediaElement, q.SpecialityType == SpecialityTypesEnum.Cat ? "Cat.wmv" : "Auction.wmv", $"{name}: special intro video");
+            if (q.SpecialityType == SpecialityTypesEnum.DailyDouble)
+            {
+                var intro = Texts("SpecialQuestionIntro");
+                Check(intro.Contains("DAILY DOUBLE") && intro.Contains(q.TopicName) && vm.SpecialtyVideoMediaElement.Source == null, $"{name}: its name and topic before the question (got {string.Join(" | ", intro)})");
+            }
+            else CheckMedia(vm.SpecialtyVideoMediaElement, q.SpecialityType == SpecialityTypesEnum.Cat ? "Cat.wmv" : "Auction.wmv", $"{name}: special intro video");
             vm.CloseSpecialIntroCommand.Execute(null);
             await Step(1500);
         }
@@ -1269,7 +1276,8 @@ public static partial class Program
     /// </summary>
     private static async Task PlaySpecial(GameViewModel vm, WebSocketClientProvider buzzer, Question q, string name)
     {
-        var auction = q.SpecialityType == SpecialityTypesEnum.Auction;
+        var daily = q.SpecialityType == SpecialityTypesEnum.DailyDouble;
+        var bid = daily || q.SpecialityType == SpecialityTypesEnum.Auction;
         const int green = (int)PlayerIndexEnum.Green;
         var texts = Texts("SpecialPanel");
         Check(vm.Players.All(p => texts.Contains(p.Name) && texts.Contains(p.Score.ToString())), $"{name}: the panel shows every player with the score (got {string.Join(" | ", texts)})");
@@ -1287,14 +1295,14 @@ public static partial class Program
         Check(vm.SelectedPlayerIndex == green, $"{name}: a click chooses who plays (got {vm.SelectedPlayer.Name})");
 
         var prices = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).Select(x => x.Price).ToList();
-        var expected = auction ? new[] { q.Price, 5000 } : new[] { prices.Min(), prices.Max() };
+        var expected = daily ? [prices.Min(), prices.Max(), 5000] : bid ? new[] { q.Price, 5000 } : [prices.Min(), prices.Max()];
         var offered = vm.SpecialAmountOptions.Select(o => o.Amount).ToList();
         Check(offered.SequenceEqual(expected), $"{name}: offers {string.Join(" and ", expected)} (got {string.Join(", ", offered)})");
         vm.SetSpecialAmountCommand.Execute(offered[^1]);
         await Step(300);
         Check(vm.ScoreBoardText == expected[^1].ToString() && vm.SpecialAmountOptions[^1].IsChosen, $"{name}: a click sets the amount (got {vm.ScoreBoardText})");
         var amount = expected[^1];
-        if (auction)
+        if (bid)
         {
             foreach (var wrong in new[] { "", "0", "-5", "abc" })
             {
@@ -1311,7 +1319,7 @@ public static partial class Program
         var clipped = ClippedInCockpit();
         Check(clipped.Count == 0, $"{name}: every button and text of the panel fits (cut: {string.Join(", ", clipped)})");
 
-        if (auction)
+        if (bid)
         {
             // The host has just typed the bid: Space in that box starts the time, it is not typed.
             var box = Application.Current.Windows.Cast<Window>().SelectMany(Descendants<SvoyaIgra.Game.Views.Cockpit.SpecialPanel>).Where(p => p.IsVisible)
@@ -1333,7 +1341,7 @@ public static partial class Program
         Check(vm.Players.Where((_, i) => i != green).Select(p => p.Score).SequenceEqual(others), $"{name}: nobody else's score changes");
         var recorded = GameResultsStore.Load(Directory.GetFiles(ResultsFolder, $"*_{vm.SessionId}.json").Single()).Events.Last(e => e.Kind == ResultsEventKind.Score);
         Check(recorded.Player == green && recorded.Delta == (right ? amount : -amount) && recorded.Question?.Special == q.SpecialityType.ToString()
-              && recorded.Question.Price == (auction ? q.Price : amount), $"{name}: recorded with its question (got {recorded.Delta} on {recorded.Question?.Topic} {recorded.Question?.Price})");
+              && recorded.Question.Price == (bid ? q.Price : amount), $"{name}: recorded with its question (got {recorded.Delta} on {recorded.Question?.Topic} {recorded.Question?.Price})");
         if (!right)
             Check(vm.IsQuestion && vm.SelectedPlayerIndex == -1 && !vm.IsQuestionTimerRunning && !vm.IsAvailableForScoreChange,
                 $"{name}: after a wrong answer the question waits to be closed, nobody else answers");

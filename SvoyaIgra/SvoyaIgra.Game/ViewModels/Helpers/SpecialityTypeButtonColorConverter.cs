@@ -16,6 +16,8 @@ namespace SvoyaIgra.Game.ViewModels.Helpers
                     return "#0000FF";
                 case SpecialityTypesEnum.Auction:
                     return "#FF0000";
+                case SpecialityTypesEnum.DailyDouble:
+                    return "#C2410C";
                 default:
                     return "#000000";
             }

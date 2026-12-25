@@ -21,7 +21,55 @@
             </ia:Interaction.Triggers>
         </MediaElement>
 
+        <!-- A Daily Double has no video: its name flies in, with the topic the player bets on -->
+        <ContentControl>
+            <ContentControl.Style>
+                <Style TargetType="ContentControl" BasedOn="{StaticResource QuestionPanel}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.DailyDouble}">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ContentControl.Style>
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <play:FittedTextBlock x:Name="DailyDoubleTitle" SourceText="DAILY DOUBLE" LargestSize="260" BoxWidth="1720" BoxHeight="420" RenderTransformOrigin="0.5 0.5"
+                                      FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}" Foreground="{DynamicResource PlayIntroPrice}">
+                    <play:FittedTextBlock.RenderTransform><ScaleTransform/></play:FittedTextBlock.RenderTransform>
+                    <play:FittedTextBlock.Style>
+                        <Style TargetType="play:FittedTextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDailyDoubleIntro}" Value="True">
+                                    <DataTrigger.EnterActions>
+                                        <BeginStoryboard>
+                                            <Storyboard>
+                                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" From="0.05" To="1" Duration="0:0:0.7"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" From="0.05" To="1" Duration="0:0:0.7"><DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.4"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </DataTrigger.EnterActions>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </play:FittedTextBlock.Style>
+                </play:FittedTextBlock>
+                <play:FittedTextBlock SourceText="{Binding CurrentQuestion.TopicName}" LargestSize="110" BoxWidth="1700" BoxHeight="260" Margin="0 30 0 0"
+                                      FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}" Foreground="{DynamicResource PlayIntroTopic}"/>
+            </StackPanel>
+        </ContentControl>
+
         <!-- A theme with pictograms: the cube of the question beside the rows of the board -->
+        <Grid>
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.DailyDouble}">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
         <ContentControl Style="{StaticResource QuestionPanel}" Visibility="{DynamicResource PlayPictogramVisibility}">
             <play:CubeScreen CubeStyle="{StaticResource DarkCube}">
                 <play:CubeScreen.Style>
@@ -49,5 +97,6 @@
                 </ItemsControl>
             </play:CubeScreen>
         </ContentControl>
+        </Grid>
     </Grid>
 </UserControl>

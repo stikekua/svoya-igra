@@ -17,7 +17,7 @@
                 <Button Content="Fill empty cells" Command="{Binding FillRandomCommand}" CommandParameter="True" Padding="10 4" Margin="6 0 0 0"/>
             </StackPanel>
             <TextBlock DockPanel.Dock="Bottom" Foreground="#666" TextWrapping="Wrap" Margin="0 6 0 0"
-                       Text="Drag a topic onto another to swap them (also between rounds). 🐱 Cat · 🔨 Auction · ⚠ empty · ⛔ a player wrote it · 🕘 played before · ✎ patched · ✔ played · ✓ final"/>
+                       Text="Drag a topic onto another to swap them (also between rounds). 🐱 Cat · 🔨 Auction · ⚡ Daily Double · ⚠ empty · ⛔ a player wrote it · 🕘 played before · ✎ patched · ✔ played · ✓ final"/>
             <TreeView x:Name="Tree" ItemsSource="{Binding Rounds, RelativeSource={RelativeSource AncestorType=setup:BoardStep}}"
                       SelectedItemChanged="Tree_SelectedItemChanged" AllowDrop="True"
                       PreviewMouseLeftButtonDown="Tree_PreviewMouseLeftButtonDown" PreviewMouseMove="Tree_PreviewMouseMove" Drop="Tree_Drop">

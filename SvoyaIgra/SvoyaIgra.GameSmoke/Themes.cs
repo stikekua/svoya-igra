@@ -276,6 +276,14 @@ public static partial class Program
             q.SpecialityType = SpecialityTypesEnum.NotSpecial;
             q.NotYetAsked = true;
         }
+        var daily = vm.CurrentRoundQuestions[4].Questions[1];
+        daily.SpecialityType = SpecialityTypesEnum.DailyDouble;
+        vm.OpenQuestionCommand.Execute(daily); await Step(900); await Shot("daily-double");
+        var words = Texts("SpecialQuestionIntro").Where(t => t != "").ToList();
+        Check(words.SequenceEqual(["DAILY DOUBLE", daily.TopicName]), $"{theme}: a daily double shows its name and topic only (got {string.Join(", ", words)})");
+        vm.CloseQuestionCommand.Execute(null);
+        daily.SpecialityType = SpecialityTypesEnum.NotSpecial;
+        daily.NotYetAsked = true;
         var music = vm.CurrentRoundQuestions[4].Questions.First(q => q.QuestionType == QuestionTypeEnum.Musical);
         vm.OpenQuestionCommand.Execute(music); await Shot("music");
         vm.CloseQuestionCommand.Execute(null);

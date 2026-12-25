@@ -9,8 +9,9 @@ using SvoyaIgra.Shared.GameResults;
 namespace SvoyaIgra.Game.ViewModels
 {
     /// <summary>
-    /// A Cat or an Auction: one player answers it. The host sees the scores, clicks who plays and sets for how much
-    /// (a Cat: the lowest or the highest price of the round; an Auction: the bid), then + or − as for any question.
+    /// A Cat, an Auction or a Daily Double: one player answers it. The host sees the scores, clicks who plays and sets for how much
+    /// (a Cat: the lowest or the highest price of the round; an Auction: the highest bid; a Daily Double: the bet of the
+    /// player who opened it), then + or − as for any question.
     /// The buttons do not choose anybody. The amount is <see cref="ScoreBoardText"/>, so there is one price to score with.
     /// </summary>
     public partial class GameViewModel
@@ -22,6 +23,19 @@ namespace SvoyaIgra.Game.ViewModels
             IsQuestion && _resultsRound != GameResultsFile.FinalRound && CurrentQuestion is { IsSpecial: true };
 
         public bool IsAuctionOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialityTypesEnum.Auction;
+        public bool IsDailyDoubleOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialityTypesEnum.DailyDouble;
+
+        /// <summary>The name of a Daily Double is on the play screen, before its question.</summary>
+        public bool IsDailyDoubleIntro => IsDailyDoubleOpen && CurrentQuestion.SpecialIntroWasNotPlayed;
+
+        /// <summary>The player names the amount and the host types it; a Cat has only its two prices.</summary>
+        public bool IsBidOpen => IsAuctionOpen || IsDailyDoubleOpen;
+
+        /// <summary>Who answered right last and so chose this question, as a hint for a Daily Double; -1 when nobody yet.</summary>
+        private int _lastRightPlayer = -1;
+
+        private List<int> RoundPrices() =>
+            (CurrentRoundQuestions ?? []).SelectMany(t => t.Questions).Select(q => q.Price).DefaultIfEmpty(CurrentQuestion.Price).ToList();
 
         /// <summary>A regular question nobody answers yet: Ready turns the buttons on.</summary>
         public bool IsWaitingForButtons => IsWaitingForAnswer && !IsSpecialQuestionOpen && !IsChoiceDecided;
@@ -34,7 +48,10 @@ namespace SvoyaIgra.Game.ViewModels
 
         public bool IsSpecialAmountValid => SpecialAmount != null;
 
-        public string SpecialTitle => IsAuctionOpen ? "Auction: who bids the most?" : "Cat in a bag: who gets it?";
+        public string SpecialTitle =>
+            IsAuctionOpen ? "Auction: who bids the most?"
+            : !IsDailyDoubleOpen ? "Cat in a bag: who gets it?"
+            : "Daily Double: who opened it?" + (_lastRightPlayer >= 0 && _lastRightPlayer < Players.Count ? $" Last right answer: {Players[_lastRightPlayer].Name}" : "");
 
         public IReadOnlyList<SpecialAmountOption> SpecialAmountOptions
         {
@@ -49,9 +66,10 @@ namespace SvoyaIgra.Game.ViewModels
                 }
                 else
                 {
-                    var prices = (CurrentRoundQuestions ?? []).SelectMany(t => t.Questions).Select(q => q.Price).DefaultIfEmpty(CurrentQuestion.Price).ToList();
+                    var prices = RoundPrices();
                     options.Add(("Min", prices.Min()));
                     options.Add(("Max", prices.Max()));
+                    if (IsDailyDoubleOpen && SelectedPlayerIndex >= 0 && SelectedPlayer.Score > prices.Max()) options.Add(("All in", SelectedPlayer.Score));
                 }
                 return options.Select(o => new SpecialAmountOption(o.Label, o.Amount, o.Amount == SpecialAmount)).ToList();
             }
@@ -67,9 +85,11 @@ namespace SvoyaIgra.Game.ViewModels
                 if (SpecialAmount is not { } amount) return "The amount must be a number above 0";
                 var score = SelectedPlayer.Score;
                 var hint = $"{SelectedPlayer.Name}: + {score + amount}   − {score - amount}";
-                if (!IsAuctionOpen) return hint;
-                if (amount < CurrentQuestion.Price) return $"{hint}   · below the price {CurrentQuestion.Price}";
-                return amount > Math.Max(score, CurrentQuestion.Price) ? $"{hint}   · more than the player has ({score})" : hint;
+                if (!IsBidOpen) return hint;
+                // A Daily Double: up to the score, or to the highest price of the round if the player has less.
+                var (low, high) = IsDailyDoubleOpen ? (RoundPrices().Min(), RoundPrices().Max()) : (CurrentQuestion.Price, CurrentQuestion.Price);
+                if (amount < low) return $"{hint}   · below {low}";
+                return amount > Math.Max(score, high) ? $"{hint}   · more than the player has ({score})" : hint;
             }
         }
 
@@ -104,13 +124,15 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>The price of a Cat is what it is played for; the results file records it with the question.</summary>
         private void KeepCatPrice()
         {
-            if (IsSpecialQuestionOpen && !IsAuctionOpen && SpecialAmount is { } amount) CurrentQuestion.SpecialityCatPrice = amount;
+            if (IsSpecialQuestionOpen && !IsBidOpen && SpecialAmount is { } amount) CurrentQuestion.SpecialityCatPrice = amount;
         }
 
         private void NotifySpecial()
         {
             OnPropertyChanged(nameof(IsSpecialQuestionOpen));
             OnPropertyChanged(nameof(IsAuctionOpen));
+            OnPropertyChanged(nameof(IsBidOpen));
+            OnPropertyChanged(nameof(IsDailyDoubleIntro));
             OnPropertyChanged(nameof(IsWaitingForButtons));
             OnPropertyChanged(nameof(IsManualChoiceShown));
             OnPropertyChanged(nameof(IsSpecialAmountValid));

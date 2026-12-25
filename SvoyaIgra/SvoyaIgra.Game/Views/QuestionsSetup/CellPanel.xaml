@@ -47,6 +47,8 @@
                 <Button Content="🐱 Cat in a bag" Command="{Binding SetSpecialCommand}" CommandParameter="1"
                         ToolTip="At most 1 per topic, 2 per round; the question comes from a topic off the board"/>
                 <Button Content="🔨 Auction" Command="{Binding SetSpecialCommand}" CommandParameter="2" ToolTip="At most 1 per topic, 2 per round"/>
+                <Button Content="⚡ Daily Double" Command="{Binding SetSpecialCommand}" CommandParameter="3"
+                        ToolTip="Who opens it plays it alone and bets; at most 1 per topic, 2 per round"/>
             </WrapPanel>
             <StackPanel Visibility="{Binding SelectedCell.Cell.SourceTopicName, Converter={StaticResource NullToCollapsed}}">
                 <TextBlock Text="{Binding SelectedCell.Cell.SourceTopicName, StringFormat='Cat from: {0}'}" Margin="0 4 0 2"/>

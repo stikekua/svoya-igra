@@ -4,7 +4,7 @@ namespace SvoyaIgra.Dal.Dto;
 public enum SessionStatus { Prepared, Playing, Played }
 
 /// <summary>0 regular, 1 Cat in a bag, 2 Auction: the values of the Game's SpecialityTypesEnum.</summary>
-public enum CellSpecial { None = 0, Cat = 1, Auction = 2 }
+public enum CellSpecial { None = 0, Cat = 1, Auction = 2, DailyDouble = 3 }
 
 /// <summary>A board cell: round 1-3 with level 1-5, or the final as round 4 with level 6.</summary>
 public sealed record CellKey(int Round, int TopicOrder, int Level)

@@ -8,12 +8,12 @@ using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.Game.ViewModels;
 
-/// <summary>A round (or the final) in the Question setup tree, with its Cat and Auction counts.</summary>
+/// <summary>A round (or the final) in the Question setup tree, with its Cat, Auction and Daily Double counts.</summary>
 public class SetupRoundNode : ViewModelBase
 {
     public int Round { get; }
     public string Header => Round == CellKey.FinalRound ? "Final" : $"Round {Round}";
-    /// <summary>"🐱 1/2 · 🔨 0/2"; empty for the final.</summary>
+    /// <summary>"🐱 1/2 · 🔨 0/2 · ⚡ 0/2"; empty for the final.</summary>
     public string Counts { get; }
     public ObservableCollection<SetupTopicNode> Topics { get; }
     public bool IsExpanded { get; set; } = true;
@@ -24,7 +24,8 @@ public class SetupRoundNode : ViewModelBase
         var list = cells.ToList();
         Counts = round == CellKey.FinalRound ? ""
             : $"🐱 {list.Count(c => c.Special == CellSpecial.Cat)}/{SessionSetupService.MaxSpecialsPerRound} · " +
-              $"🔨 {list.Count(c => c.Special == CellSpecial.Auction)}/{SessionSetupService.MaxSpecialsPerRound}";
+              $"🔨 {list.Count(c => c.Special == CellSpecial.Auction)}/{SessionSetupService.MaxSpecialsPerRound} · " +
+              $"⚡ {list.Count(c => c.Special == CellSpecial.DailyDouble)}/{SessionSetupService.MaxSpecialsPerRound}";
         Topics = new ObservableCollection<SetupTopicNode>(list.GroupBy(c => c.Key.TopicOrder).OrderBy(g => g.Key)
             .Select(g => new SetupTopicNode(round, g.Key, g.OrderBy(c => c.Key.Level).ToList())));
     }
@@ -73,7 +74,7 @@ public class SetupCellNode : ViewModelBase
         Cell = cell;
         Price = cell.Key.IsFinal ? 0 : SessionSetupService.Nominal(cell.Key.Round, cell.Key.Level);
         Icons = string.Concat(
-            cell.Special switch { CellSpecial.Cat => "🐱", CellSpecial.Auction => "🔨", _ => "" },
+            cell.Special switch { CellSpecial.Cat => "🐱", CellSpecial.Auction => "🔨", CellSpecial.DailyDouble => "⚡", _ => "" },
             cell.Question?.Type switch
             {
                 QuestionType.Picture => "🖼", QuestionType.PictureSeries => "🖼🖼", QuestionType.Musical => "🎵", QuestionType.Video => "🎬", QuestionType.Choice => "☑", _ => "",
