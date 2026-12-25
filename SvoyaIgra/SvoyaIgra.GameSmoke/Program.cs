@@ -748,8 +748,13 @@ public static partial class Program
         await Step(1500);
         Check((await dal.GetSessionAsync(sessionId))!.Teams[0].Name == "Smoke Red", "a name typed in the cockpit is not saved before Update names");
         vm.UpdateNamesCommand.Execute(null);
-        await Step(1000);
-        var savedName = (await dal.GetSessionAsync(sessionId))!.Teams[0].Name;
+        // Saved in the background: with every part running at once it can take more than a moment.
+        var savedName = "";
+        for (var i = 0; i < 40 && savedName != "Smoke Red 2"; i++)
+        {
+            await Step(250);
+            savedName = (await dal.GetSessionAsync(sessionId))!.Teams[0].Name;
+        }
         Check(savedName == "Smoke Red 2", $"Update names saves the team name of the session (got '{savedName}'; log: {string.Join(" | ", vm.GameLog.Take(4).Select(e => e.Text))})");
         vm.Players[0].DraftName = "Smoke Red";
         vm.UpdateNamesCommand.Execute(null);
@@ -1500,6 +1505,12 @@ public static partial class Program
     /// <summary>A key press on an element (as if it had the focus): the window's preview first, then the key itself if not handled.</summary>
     private static void PressKey(Key key, UIElement target)
     {
+        // The real keyboard is the user's: Ctrl, Shift or Alt held there would make this another key for the cockpit.
+        if (Keyboard.Modifiers != ModifierKeys.None)
+        {
+            Log($"  {Keyboard.Modifiers} is held on the keyboard: not for this key");
+            Win32.ReleaseKeysForThisThread();
+        }
         var window = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow");
         var source = PresentationSource.FromVisual(window)!;
         var preview = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };

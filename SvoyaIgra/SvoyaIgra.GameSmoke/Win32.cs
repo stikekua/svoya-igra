@@ -44,4 +44,11 @@ internal static class Win32
 
     private static string ClassName(IntPtr hwnd) { var sb = new StringBuilder(256); GetClassName(hwnd, sb, sb.Capacity); return sb.ToString(); }
     private static string Text(IntPtr hwnd) { var sb = new StringBuilder(1024); GetWindowText(hwnd, sb, sb.Capacity); return sb.ToString(); }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetKeyboardState(byte[] keys);
+
+    /// <summary>No key is down for this thread any more; the keyboard and other programs are not touched.</summary>
+    public static void ReleaseKeysForThisThread() => SetKeyboardState(new byte[256]);
+
 }
