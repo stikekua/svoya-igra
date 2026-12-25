@@ -1,6 +1,6 @@
 // The play screen in every theme, on test questions without a database (about a minute):
 //
-//   --themes    checks and a screenshot of every screen per theme, in %TEMP%\svoyaigra-smoke-themes
+//   --themes [1|2]    (or a half of them) checks and a screenshot of every screen per theme, in %TEMP%\svoyaigra-smoke-themes
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -61,11 +61,13 @@ public static partial class Program
         }
         foreach (var topic in vm.FinalTopics) topic.Question.TopicName = $"Финальная тема {topic.TopicOrder + 1}";
         var themes = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>();
-        foreach (var theme in PlayScreenThemes.Ready)
+        // --themes 1 and --themes 2 are its halves, for --parallel.
+        foreach (var theme in PlayScreenThemes.Ready.Where((_, i) => _part == "" || i / 2 == int.Parse(_part) - 1))
         {
             themes.Select(theme.Name);
             await ThemeScreens(vm, text, theme.Name);
         }
+        if (_part == "2") return;
         CheckFonts();
         await MyTheme(vm, themes);
     }

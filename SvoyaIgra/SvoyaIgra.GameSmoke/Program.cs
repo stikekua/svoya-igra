@@ -7,6 +7,8 @@
 //                                                          [--lang ru|en] [--allow-azure] [--stuck-after 60]
 //   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --offline-startup     (Offline.cs: no database)
 //   dotnet run --project SvoyaIgra/SvoyaIgra.GameSmoke -- --themes              (Themes.cs: the play screen in every theme, no database)
+//   ... -- --parallel              every part below at the same time, and --themes: the whole coverage in the time of the longest part
+//   ... -- --part <name>           one part (Parts.cs): setup, board, rounds, specials, bids, final, away
 //   ... -- --offline-game <package.sgpack> --results-out <results.sgresult>        (Offline.cs; the run starts it itself)
 //
 // Default connection: LocalDB database SvoyaIgra. Creates one game session per run in that database.
@@ -62,6 +64,7 @@ public static partial class Program
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         var options = ParseArgs(args);
         if (options == null) return 3;
+        if (options.Mode == "parallel") return RunParallel(args);
         if (options.Mode != "") return RunOffline(options);
         Environment.SetEnvironmentVariable("Logging__LogLevel__Default", "Warning"); // no EF command log
 
@@ -72,7 +75,8 @@ public static partial class Program
         Environment.SetEnvironmentVariable("Theme__Path", Path.Combine(ResultsFolder, "theme.json")); // never the theme of this PC
         if (!UseGameBin()) return 3;
 
-        var server = StartButtonServer();
+        _part = options.Part;
+        var server = StartButtonServer($"ws://localhost:{options.Port}");
         StartWatchdog();
 
         var app = new App();
@@ -84,7 +88,7 @@ public static partial class Program
         };
         app.Startup += (_, _) => app.Dispatcher.InvokeAsync(async () =>
         {
-            try { await Run(options.Lang); }
+            try { await Run(options.Lang, $"ws://localhost:{options.Port}"); }
             catch (Exception ex) { Fail($"smoke run crashed: {ex}"); }
             app.Shutdown();
         });
@@ -120,7 +124,8 @@ public static partial class Program
         return Failures.Count == 0 ? 0 : 1;
     }
 
-    private static async Task Run(string lang)
+    /// <summary>The whole game, or one part of it (<see cref="Part"/>): a part prepares its own session and jumps to its phases.</summary>
+    private static async Task Run(string lang, string buttons)
     {
         await Task.Delay(2000);
         var vm = App.ServiceProvider.GetRequiredService<GameViewModel>();
@@ -132,8 +137,14 @@ public static partial class Program
         _ = setup.Languages;
         setup.CurrentLanguage = lang;
 
+        if (_part == Part.Away)
+        {
+            await AwayGame(setup);
+            return;
+        }
         Check(!vm.StartGameCommand.CanExecute(null), "Start game needs questions");
-
+        if (Covers(Part.Setup))
+        {
         // Button test before any server connection: says so, no MessageBox.
         vm.StartButtonTestCommand.Execute(null);
         await Step(500);
@@ -142,7 +153,9 @@ public static partial class Program
         vm.EndButtonTestCommand.Execute(null);
         await Step(300);
         Check(!vm.IsButtonTestRunning, "button test ends without a buttons server");
+        }
 
+        vm.ButtonServerAddress = buttons;
         vm.ConnectButtonsServerCommand.Execute(null);
         var dal = App.ServiceProvider.GetRequiredService<ISessionSetupService>();
         var playingAuthor = await PrepareSession(setup, dal, lang);
@@ -150,7 +163,7 @@ public static partial class Program
         Check(setup.LoadIntoGameCommand.CanExecute(null), "a filled board without errors can be loaded into the game");
         await setup.LoadIntoGameAsync();
         await WaitFor(() => vm.AllRoundsQuestions.Sum(r => r.Count) > 0, "round questions loaded");
-        await CheckLoadedBoard(vm, dal, sessionId, playingAuthor);
+        if (Covers(Part.Setup)) await CheckLoadedBoard(vm, dal, sessionId, playingAuthor);
         await setup.SelectNodeAsync(setup.Tree[2].Topics[0].Cells[0]);
         await setup.SetSpecialAsync(CellSpecial.Auction);
         Check(vm.AllRoundsQuestions[2][0].Questions[0].SpecialityType == SpecialityTypesEnum.Auction,
@@ -165,8 +178,10 @@ public static partial class Program
 
         vm.OpenPresentScreenCommand.Execute(null);
         await Step(800);
-        using var buzzer = new WebSocketClientProvider("ws://localhost:81");
+        using var buzzer = new WebSocketClientProvider(buttons);
         Check(buzzer.Connect(), "test buzzer connects to the button server");
+        if (Covers(Part.Setup))
+        {
         await ButtonTest(vm, buzzer, "PreGame");
 
         // Setup: a typed name reaches the play screen only on Update names; the Setup overlay is for a running game.
@@ -196,6 +211,7 @@ public static partial class Program
         Check(vm.QuestionIntroSeconds == 3 && Texts("SetupPanel").Any(t => t.Contains("topic and price")), $"topic and price: 3 s by default, set in the setup (got {vm.QuestionIntroSeconds})");
         Check(Views().Contains("SetupPanel"), "the cockpit shows the setup screen in PreGame");
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-setup.png"));
+        }
 
         var opened = new HashSet<QuestionTypeEnum>();
         var phases = new (GamePhaseEnum Phase, string View, string? IntroVideo)[]
@@ -216,10 +232,15 @@ public static partial class Program
 
         var themes = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>();
         var themeNumber = 0;
+        var before = GamePhaseEnum.PreGame;
         foreach (var (phase, view, introVideo) in phases)
         {
+            if (!InPart(phase)) continue;
+            var jumps = phase != GamePhaseEnum.PreGame && phases[Array.FindIndex(phases, p => p.Phase == phase) - 1].Phase != before;
+            before = phase;
             // The rounds in different themes: the look must not matter to the game.
-            if (phase is GamePhaseEnum.FirstRoundIntro or GamePhaseEnum.SecondRoundIntro or GamePhaseEnum.ThirdRoundIntro or GamePhaseEnum.FinalRoundIntro)
+            if (phase is GamePhaseEnum.FirstRoundIntro or GamePhaseEnum.SecondRoundIntro or GamePhaseEnum.ThirdRoundIntro or GamePhaseEnum.FinalRoundIntro
+                || (jumps && phase is GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound))
             {
                 themes.Select(PlayScreenThemes.Ready[^(++themeNumber)].Name);
                 Log($"theme: {themes.Current.Name}");
@@ -235,13 +256,14 @@ public static partial class Program
                 vm.StartGameCommand.Execute(null);
                 Check(vm.GamePhase == (int)GamePhaseEnum.GameIntro && vm.IsGameStarted, "Start game goes to Game Intro");
             }
+            else if (jumps) vm.ChangeGamePhaseCommand.Execute(phase); // the phases between are another part's
             else
             {
                 Check(vm.NextPhase == phase && vm.NextPhaseLabel.Contains(PhaseNames[phase]),
                     $"Next leads to {phase} (got {vm.NextPhase}, '{vm.NextPhaseLabel}')");
                 vm.NextPhaseCommand.Execute(null);
             }
-            await Step(3000);
+            await Step(jumps || phase == GamePhaseEnum.GameIntro && !Covers(Part.Setup) ? 1000 : 3000);
             Log($"phase {phase}: {Views()}");
             Check(Views().Contains(view), $"{phase} shows {view}");
             Check(CheckedPhaseRadio() == PhaseNames[phase], $"{phase}: its phase radio is checked (got '{CheckedPhaseRadio()}')");
@@ -349,7 +371,7 @@ public static partial class Program
             }
 
             if (phase is not (GamePhaseEnum.FirstRound or GamePhaseEnum.SecondRound or GamePhaseEnum.ThirdRound)) continue;
-            if (phase == GamePhaseEnum.FirstRound)
+            if (phase == GamePhaseEnum.FirstRound && Covers(Part.Board))
             {
                 await ButtonTest(vm, buzzer, "round board");
                 Check(vm.ShowSetupCommand.CanExecute(null), "Setup overlay available on a round board");
@@ -376,7 +398,10 @@ public static partial class Program
             var toOpen = new List<Question>();
             // One question of each type not played yet, skipping ones whose media files are missing
             // (a data problem the game reports with a MessageBox; listed as a warning instead).
-            foreach (var group in roundQuestions.GroupBy(q => q.QuestionType).Where(g => !opened.Contains(g.Key)))
+            var regular = _part == "" ? roundQuestions : roundQuestions.Where(q => !q.IsSpecial);
+            if (_part == Part.Final) regular = regular.Where(q => q.QuestionType == QuestionTypeEnum.Text); // one question for the log and the history
+            if (_part is Part.Specials or Part.Bids) regular = [];
+            foreach (var group in regular.GroupBy(q => q.QuestionType).Where(g => !opened.Contains(g.Key)))
             {
                 foreach (var q in group.Where(q => !HasMedia(media, q)))
                     Warnings.Add($"{q.QuestionType} '{q.TopicName}' {q.Price}: no media files for {q.MediaLink}");
@@ -385,7 +410,7 @@ public static partial class Program
                 toOpen.Add(playable);
             }
             // The Cats and Auctions placed in the setup, where their media are there.
-            foreach (var sq in roundQuestions.Where(q => q.IsSpecial && !toOpen.Contains(q)))
+            foreach (var sq in roundQuestions.Where(q => (Covers(Part.Specials) || Covers(Part.Bids)) && q.IsSpecial && !toOpen.Contains(q)))
             {
                 if (HasMedia(media, sq)) toOpen.Add(sq);
                 else Warnings.Add($"{sq.SpecialityType} '{sq.TopicName}': no media files for {sq.MediaLink}");
@@ -393,13 +418,13 @@ public static partial class Program
             foreach (var q in toOpen) await PlayQuestion(vm, buzzer, q);
             // Questions with options, made of text questions of this board: the bank may have none yet.
             var texts = roundQuestions.Where(q => q is { QuestionType: QuestionTypeEnum.Text, IsSpecial: false, NotYetAsked: true }).ToList();
-            if (phase == GamePhaseEnum.FirstRound)
+            if (phase == GamePhaseEnum.FirstRound && Covers(Part.Specials))
             {
                 Check(texts.Count >= 2, "two text questions left for the questions with options");
                 await PlayOptions(vm, buzzer, texts[0], lastOneLeft: false);
                 await PlayOptions(vm, buzzer, texts[1], lastOneLeft: true);
             }
-            if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0)
+            if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0 && Covers(Part.Board))
             {
                 var status = (await dal.GetSessionAsync(sessionId))!.Status;
                 Check(status == SessionStatus.Playing, $"the session is Playing once the game started (got {status})");
@@ -407,11 +432,12 @@ public static partial class Program
                 Check(cell.PlayedAt != null, "an opened question's cell is marked played in the database");
                 await ReplaceDuringTheGame(vm, setup, dal, sessionId, toOpen[0]);
             }
-            if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0) await RoundBoard(vm, toOpen[0]);
+            if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0 && Covers(Part.Board)) await RoundBoard(vm, toOpen[0]);
         }
 
         var allTypes = Enum.GetValues<QuestionTypeEnum>();
         Log($"question types played: {string.Join(", ", opened)}; not in this game: {string.Join(", ", allTypes.Except(opened))}");
+        if (!Covers(Part.Final)) return;
 
         // The game log: every kind of event, newest first.
         var log = vm.GameLog.ToList();
@@ -425,7 +451,7 @@ public static partial class Program
         Check(Has(e => e.Text == "Ready (RCA)") && Has(e => e.Text == "Reset"), "log: Ready and Reset");
         Check(Has(e => e.Text == $"Queue: {blueName}, {redName}"), "log: the queue by names in press order");
         Check(Has(e => e.Text == "Buttons connected"), "log: buttons connected");
-        Check(Has(e => e.Text == "Button test started") && Has(e => e.Text == "Button test ended"), "log: button test");
+        if (_part == "") Check(Has(e => e.Text == "Button test started") && Has(e => e.Text == "Button test ended"), "log: button test");
         Check(log.Zip(log.Skip(1)).All(p => p.First.At >= p.Second.At), "log: newest first");
 
         // Still in Results: the results file of this game, then the History screen.
@@ -470,6 +496,11 @@ public static partial class Program
         setup.GetTestQuestionsCommand.Execute(null);
         await Step(800);
         Check(vm.SessionId == Guid.Empty, "test questions are not the session's game: no start, names or played cells go to it");
+        if (_part == "") await AwayGame(setup);
+    }
+
+    private static async Task AwayGame(QuestionsSetupViewModel setup)
+    {
         var (awayId, awayPackage) = await AwayExport(setup);
         if (File.Exists(awayPackage)) await AwayTrip(setup, awayId, awayPackage);
     }
@@ -490,9 +521,19 @@ public static partial class Program
                     .Select(q => new { q.AuthorId, q.TopicId }).Distinct().ToListAsync())
                 .GroupBy(x => x.AuthorId).OrderBy(g => g.Count()).First().Key;
         }
-        var people = await dal.GetPeopleAsync();
-        var player = people.FirstOrDefault(p => p.AuthorId == author) ?? await dal.CreatePersonAsync("Smoke player", author);
-        var host = people.FirstOrDefault(p => p.Name == "Smoke host" && p.AuthorId == null) ?? await dal.CreatePersonAsync("Smoke host", null);
+        // One part at a time: the first run in a database creates these two people, and must not create them twice.
+        PersonDto player, host;
+        using (var onePart = new Semaphore(1, 1, "SvoyaIgra.GameSmoke.People"))
+        {
+            onePart.WaitOne(TimeSpan.FromSeconds(30));
+            try
+            {
+                var people = await dal.GetPeopleAsync();
+                player = people.FirstOrDefault(p => p.AuthorId == author) ?? await dal.CreatePersonAsync("Smoke player", author);
+                host = people.FirstOrDefault(p => p.Name == "Smoke host" && p.AuthorId == null) ?? await dal.CreatePersonAsync("Smoke host", null);
+            }
+            finally { onePart.Release(); }
+        }
 
         await setup.NewSessionAsync("Smoke");
         Check(setup.GameId != Guid.Empty && setup.SelectedSession?.Status == SessionStatus.Prepared, "a new session is prepared");
@@ -506,7 +547,7 @@ public static partial class Program
         Check(setup.ExcludedSummary.Contains("excluded"), $"the people step tells how many topics are excluded (got '{setup.ExcludedSummary}')");
 
         var id = setup.GameId;
-        await AddPersonKeepsTheHost(setup, dal, id, host.Id);
+        if (Covers(Part.Setup)) await AddPersonKeepsTheHost(setup, dal, id, host.Id);
         await dal.FillRandomAsync(id, onlyEmpty: false);
         var cat = await dal.RandomCatQuestionAsync(id);
         Check(cat != null, "a free topic for the Cat");
@@ -518,7 +559,7 @@ public static partial class Program
         var errors = (await dal.CheckAsync(id)).Where(p => p.IsError).ToList();
         Check(errors.Count == 0, $"the prepared board has no errors ({string.Join("; ", errors.Select(e => e.Text))})");
         await setup.OpenSessionAsync(id);
-        await BoardSteps(setup, dal, id);
+        if (Covers(Part.Setup)) await BoardSteps(setup, dal, id);
         return author;
     }
 
@@ -1104,11 +1145,9 @@ public static partial class Program
     {
         var name = $"{q.QuestionType}{(q.IsSpecial ? $"/{q.SpecialityType}" : "")} '{q.TopicName}' {q.Price}";
         Log($"  opening {name}");
-        if (_questionsPlayed == 0)
-        {
-            vm.QuestionIntroSeconds = 2; // keeps the run short
-            vm.QuestionTimerSeconds = 5; // the timer runs out in this question
-        }
+        var first = _questionsPlayed == 0 && Covers(Part.Board); // the long checks, once
+        vm.QuestionIntroSeconds = 2; // keeps the run short
+        if (first) vm.QuestionTimerSeconds = 5; // the timer runs out in this question
         vm.OpenQuestionCommand.Execute(q);
         await Step(500);
         if (!q.IsSpecial)
@@ -1117,7 +1156,7 @@ public static partial class Program
             Check(vm.IsQuestionIntroShown && intro.Contains(q.TopicName) && intro.Contains(q.Price.ToString()),
                 $"{name}: the play screen shows the topic and price first (got {string.Join(", ", intro)})");
             Check(!Views().Contains("TextQuestion") && !Views().Contains("PictureQuestion"), $"{name}: the question waits behind the topic and price");
-            if (_questionsPlayed == 0) SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-intro.png"));
+            if (first) SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-intro.png"));
             await WaitFor(() => !vm.IsQuestionIntroShown && !Views().Contains("QuestionIntro"), $"{name}: the topic and price give way to the question");
         }
         else Check(!vm.IsQuestionIntroShown, $"{name}: a special question keeps its own intro, no topic and price");
@@ -1165,7 +1204,7 @@ public static partial class Program
         Check(blocks.SequenceEqual([expectedBlock]), $"{name}: only the {expectedBlock} block shows (got {string.Join(", ", blocks)})");
         var clipped = ClippedInCockpit();
         Check(clipped.Count == 0, $"{name}: every button and text fits in the cockpit (cut: {string.Join(", ", clipped)})");
-        if (_questionsPlayed == 0)
+        if (first)
         {
             Check(!Texts("CockpitWindow").Any(t => t.Contains("NotSpecial")), $"{name}: a regular question does not say NotSpecial");
             vm.DismissQuestionPanelCommand.Execute(null); // the screenshots show the middle column, not the panel over it
@@ -1227,7 +1266,7 @@ public static partial class Program
         var fraction = vm.QuestionTimeFraction;
         await Step(1000);
         Check(vm.QuestionTimeFraction < fraction, $"{name}: the timer bars shrink ({fraction:0.00} -> {vm.QuestionTimeFraction:0.00})");
-        if (_questionsPlayed == 0)
+        if (first)
         {
             SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-timer.png"));
             await WaitFor(() => !vm.IsQuestionTimerRunning, $"{name}: the timer runs out");
@@ -1249,7 +1288,7 @@ public static partial class Program
         buzzer.Send("Red");
         await Step(1200);
         Check(vm.SelectedPlayerIndex == (int)PlayerIndexEnum.Blue, $"{name}: first buzzer (Blue) is selected, got {vm.SelectedPlayer.Name}");
-        if (_questionsPlayed == 0) await ScoreCorrectionInQuestion(vm, name);
+        if (first) await ScoreCorrectionInQuestion(vm, name);
         var lamps = Texts("QueueLamps");
         Check(lamps.Contains($"1. {vm.Players[(int)PlayerIndexEnum.Blue].Name}") && lamps.Contains($"2. {vm.Players[(int)PlayerIndexEnum.Red].Name}") && lamps.Contains("—"),
             $"{name}: the lamps show the queue in press order (got {string.Join(" | ", lamps)})");
@@ -1627,9 +1666,13 @@ public static partial class Program
         bitmap.Render(window);
         var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
         encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-        using var file = File.Create(path);
-        encoder.Save(file);
-        Log($"screenshot: {path}");
+        try
+        {
+            using var file = File.Create(path);
+            encoder.Save(file);
+            Log($"screenshot: {path}");
+        }
+        catch (IOException e) { Log($"no screenshot, another part writes it: {e.Message}"); }
     }
 
     /// <summary>How many visible elements of type T are inside the visible view of the given name.</summary>
@@ -1689,9 +1732,9 @@ public static partial class Program
             $"{what}: {expectedFile} (got {source ?? "nothing"})");
     }
 
-    private static WebSocketServerProvider StartButtonServer()
+    private static WebSocketServerProvider StartButtonServer(string address)
     {
-        var server = new WebSocketServerProvider();
+        var server = new WebSocketServerProvider(address);
         server.Received += message =>
         {
             var msg = JsonSerializer.Deserialize<Message>(message);
@@ -1743,7 +1786,8 @@ public static partial class Program
     private static void Log(string s) => Console.WriteLine($"{DateTime.Now:HH:mm:ss} {s}");
 
     /// <summary>Mode: "" the whole game on a database, "offline-startup" or "offline-game" (Offline.cs).</summary>
-    private sealed record Options(string Connection, string Provider, string Lang, string Mode = "", string? Package = null, string? ResultsOut = null);
+    private sealed record Options(string Connection, string Provider, string Lang, string Mode = "", string? Package = null, string? ResultsOut = null,
+        string Part = "", int Port = 81);
 
     private static Options? ParseArgs(string[] args)
     {
@@ -1751,6 +1795,8 @@ public static partial class Program
         var allowAzure = false;
         var mode = "";
         string? package = null, resultsOut = null;
+        var part = "";
+        var port = 81;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -1760,12 +1806,18 @@ public static partial class Program
                 case "--lang" when i + 1 < args.Length: lang = args[++i]; break;
                 case "--allow-azure": allowAzure = true; break;
                 case "--offline-startup": mode = "offline-startup"; break;
-                case "--themes": mode = "themes"; break;
+                case "--themes":
+                    mode = "themes";
+                    if (i + 1 < args.Length && args[i + 1] is "1" or "2") _part = args[++i];
+                    break;
+                case "--parallel": mode = "parallel"; break;
+                case "--part" when i + 1 < args.Length && Part.All.Contains(args[i + 1]): part = args[++i]; break;
+                case "--port" when i + 1 < args.Length: port = int.Parse(args[++i]); break;
                 case "--offline-game" when i + 1 < args.Length: mode = "offline-game"; package = args[++i]; break;
                 case "--results-out" when i + 1 < args.Length: resultsOut = args[++i]; break;
                 case "--stuck-after" when i + 1 < args.Length: _stuckAfter = TimeSpan.FromSeconds(int.Parse(args[++i])); break;
                 default:
-                    Console.Error.WriteLine($"Unknown argument {args[i]}. Use --connection, --provider, --lang, --allow-azure, --stuck-after <seconds>, --offline-startup, --themes.");
+                    Console.Error.WriteLine($"Unknown argument {args[i]}. Use --connection, --provider, --lang, --allow-azure, --stuck-after <seconds>, --offline-startup, --themes, --parallel, --part {string.Join('|', Part.All)}, --port.");
                     return null;
             }
         }
@@ -1779,6 +1831,6 @@ public static partial class Program
             Console.Error.WriteLine("--offline-game needs --results-out <file.sgresult>.");
             return null;
         }
-        return new Options(connection, provider, lang, mode, package, resultsOut);
+        return new Options(connection, provider, lang, mode, package, resultsOut, part, port);
     }
 }
