@@ -10,7 +10,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
-using SvoyaIgra.Game.Enums;
 using System.Runtime.ConstrainedExecution;
 using SvoyaIgra.Shared.Constants;
 using SvoyaIgra.Shared.Entities;
@@ -177,18 +176,18 @@ namespace SvoyaIgra.Game.ViewModels
                         string questionText = topic + " question " + k.ToString();
                         string answer = "answer for " + questionText;
                         string mediaLink = "00000000-0000-0000-0000-000000000000";
-                        if ((QuestionTypeEnum)k + 1 == QuestionTypeEnum.Musical)
+                        if ((QuestionType)k + 1 == QuestionType.Musical)
                         {
                             mediaLink = "00000000-0000-0000-0000-000000000001"; //default music
                         }
-                        else if ((QuestionTypeEnum)k + 1 == QuestionTypeEnum.Video)
+                        else if ((QuestionType)k + 1 == QuestionType.Video)
                         {
                             mediaLink = "00000000-0000-0000-0000-000000000002"; //default video
                         }
-                        listOfQuestions.Add(new Question(topic, questionText, answer, (k * 100 + 100) * (z + 1), (QuestionTypeEnum)k + 1, mediaLink));
+                        listOfQuestions.Add(new Question(topic, questionText, answer, (k * 100 + 100) * (z + 1), (QuestionType)k + 1, mediaLink));
                     }
                     if (i == 5) // the last topic starts with a question with options
-                        listOfQuestions[0] = new Question(topic, $"{topic} question 0\nA) option one\nB) option two\nC) option three\nD) option four", "option two", 100 * (z + 1), QuestionTypeEnum.Choice);
+                        listOfQuestions[0] = new Question(topic, $"{topic} question 0\nA) option one\nB) option two\nC) option three\nD) option four", "option two", 100 * (z + 1), QuestionType.Choice);
                     topics.Add(new Topic(listOfQuestions, "Round " + (z + 1).ToString() + " Topic " + i.ToString()));
                 }
                 rounds.Add(topics);

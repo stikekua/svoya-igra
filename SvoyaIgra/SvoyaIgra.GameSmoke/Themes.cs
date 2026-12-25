@@ -57,7 +57,7 @@ public static partial class Program
         vm.StartGameCommand.Execute(null);
         await Step(300);
 
-        var text = vm.AllRoundsQuestions[0][1].Questions.First(q => q.QuestionType == QuestionTypeEnum.Text);
+        var text = vm.AllRoundsQuestions[0][1].Questions.First(q => q.QuestionType == QuestionType.Text);
         text.QuestionText = LongQuestion;
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
         // Some history: scores and closed questions.
@@ -247,8 +247,8 @@ public static partial class Program
 
         async Task Questions(string when)
         {
-            foreach (var special in new[] { SpecialityTypesEnum.Cat, SpecialityTypesEnum.Auction, SpecialityTypesEnum.NotSpecial })
-                foreach (var type in new[] { QuestionTypeEnum.Text, QuestionTypeEnum.Musical, QuestionTypeEnum.Video })
+            foreach (var special in new[] { SpecialKind.Cat, SpecialKind.Auction, SpecialKind.None })
+                foreach (var type in new[] { QuestionType.Text, QuestionType.Musical, QuestionType.Video })
                 {
                     var q = vm.CurrentRoundQuestions[0].Questions.First(x => x.QuestionType == type);
                     var (link, id) = (q.MediaLink, Guid.NewGuid());
@@ -262,11 +262,11 @@ public static partial class Program
                     vm.OpenQuestionCommand.Execute(q);
                     Check(vm.IsQuestion && vm.CurrentQuestion == q, $"{when}: a {special} {type} question opens");
                     vm.CloseSpecialIntroCommand.Execute(null);
-                    if (type != QuestionTypeEnum.Text) vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
+                    if (type != QuestionType.Text) vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
                     vm.ShowAnswerCommand.Execute(null);
                     Check(vm.IsAnswerShown, $"{when}: a {special} {type} question shows its answer");
                     vm.CloseQuestionCommand.Execute(null);
-                    (q.MediaLink, q.SpecialityType) = (link, SpecialityTypesEnum.NotSpecial);
+                    (q.MediaLink, q.SpecialityType) = (link, SpecialKind.None);
                 }
             await Step(300);
         }
@@ -279,11 +279,11 @@ public static partial class Program
     private static async Task SameTypeTwice(GameViewModel vm)
     {
         var resources = Path.Combine(AppContext.BaseDirectory, "Resources");
-        foreach (var (type, view, role, file) in new (QuestionTypeEnum, Type, MediaRole?, string)[]
+        foreach (var (type, view, role, file) in new (QuestionType, Type, MediaRole?, string)[]
                  {
-                     (QuestionTypeEnum.Musical, typeof(MusicalQuestion), MediaRole.Music, Path.Combine(resources, "Sounds", "FinalTime.wav")),
-                     (QuestionTypeEnum.Video, typeof(VideoQuestion), MediaRole.Video, Path.Combine(resources, "Videos", "Cat.wmv")),
-                     (QuestionTypeEnum.Picture, typeof(PictureQuestion), null, ""), (QuestionTypeEnum.Text, typeof(TextQuestion), null, ""),
+                     (QuestionType.Musical, typeof(MusicalQuestion), MediaRole.Music, Path.Combine(resources, "Sounds", "FinalTime.wav")),
+                     (QuestionType.Video, typeof(VideoQuestion), MediaRole.Video, Path.Combine(resources, "Videos", "Cat.wmv")),
+                     (QuestionType.Picture, typeof(PictureQuestion), null, ""), (QuestionType.Text, typeof(TextQuestion), null, ""),
                  })
         {
             var (first, second) = (Of(0), Of(1));
@@ -293,7 +293,7 @@ public static partial class Program
             second.MediaLink = Guid.NewGuid().ToString(); // no files
             var folder = Directory.CreateDirectory(Path.Combine(OfflineRoot, "Media", first.MediaLink, "Question")).FullName;
             if (role != null) File.Copy(file, Path.Combine(folder, "first" + Path.GetExtension(file)));
-            if (type == QuestionTypeEnum.Picture)
+            if (type == QuestionType.Picture)
             {
                 var pixels = new RenderTargetBitmap(80, 60, 96, 96, PixelFormats.Pbgra32);
                 using var picture = File.Create(Path.Combine(folder, "first.png"));
@@ -308,7 +308,7 @@ public static partial class Program
                 vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
                 await WaitFor(() => Player(r) is { Source: not null, NaturalDuration.HasTimeSpan: true }, $"{type}: the first one plays");
             }
-            if (type == QuestionTypeEnum.Picture) Check(vm.ImageSourceQuestion != null, "the first picture is shown");
+            if (type == QuestionType.Picture) Check(vm.ImageSourceQuestion != null, "the first picture is shown");
             vm.CloseQuestionCommand.Execute(null);
 
             vm.OpenQuestionCommand.Execute(second);
@@ -316,7 +316,7 @@ public static partial class Program
             Check(Views().Contains(view.Name), $"{type} again: its view is on the play screen (got {Views()})");
             if (role is { } again) Check(Player(again)?.Source == null, $"{type} again: nothing of the question before (got {Player(again)?.Source})");
             Check(vm.ImageSourceQuestion == null, $"{type} again: no picture of the question before");
-            if (type == QuestionTypeEnum.Text) Check(Texts("TextQuestion").Contains(second.QuestionText) && !Texts("TextQuestion").Contains(first.QuestionText), "the second text, not the first");
+            if (type == QuestionType.Text) Check(Texts("TextQuestion").Contains(second.QuestionText) && !Texts("TextQuestion").Contains(first.QuestionText), "the second text, not the first");
             vm.CloseQuestionCommand.Execute(null);
             (first.MediaLink, second.MediaLink, first.NotYetAsked, second.NotYetAsked) = (links.Item1, links.Item2, true, true);
         }
@@ -362,15 +362,15 @@ public static partial class Program
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
         await Expect("a new game, nobody has points", "you decide", red, green, blue, yellow);
 
-        await Play(SpecialityTypesEnum.NotSpecial, (green, "+"));
+        await Play(SpecialKind.None, (green, "+"));
         await Expect("the right answer", "answered last", green);
-        await Play(SpecialityTypesEnum.NotSpecial);
+        await Play(SpecialKind.None);
         await Expect("nobody answered", "answered last", green);
-        await Play(SpecialityTypesEnum.NotSpecial, (blue, "-"), (yellow, "-"));
+        await Play(SpecialKind.None, (blue, "-"), (yellow, "-"));
         await Expect("two wrong answers", "answered last", yellow);
-        await Play(SpecialityTypesEnum.DailyDouble, (yellow, "-"));
+        await Play(SpecialKind.DailyDouble, (yellow, "-"));
         await Expect("a wrong answer to a Daily Double", "answered last", yellow);
-        await Play(SpecialityTypesEnum.Cat, (red, ""));
+        await Play(SpecialKind.Cat, (red, ""));
         await Expect("a Cat closed without a score", "answered last", red);
         vm.SelectCorrectionPlayerCommand.Execute(blue);
         vm.SetCorrectionAmountCommand.Execute(5000);
@@ -385,23 +385,23 @@ public static partial class Program
         vm.ClosePresentScreenCommand.Execute(null);
         await Step(300);
 
-        async Task Play(SpecialityTypesEnum special, params (int Player, string Sign)[] answers)
+        async Task Play(SpecialKind special, params (int Player, string Sign)[] answers)
         {
-            var q = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).First(x => x.NotYetAsked && x.QuestionType == QuestionTypeEnum.Text);
+            var q = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).First(x => x.NotYetAsked && x.QuestionType == QuestionType.Text);
             q.SpecialityType = special;
             vm.OpenQuestionCommand.Execute(q);
             Check(!vm.IsChooserShown, "no hint who chooses while a question is open");
-            if (special == SpecialityTypesEnum.DailyDouble) Check(vm.SpecialTitle.Contains(vm.Players[yellow].Name), $"a Daily Double names whose turn it was (got '{vm.SpecialTitle}')");
+            if (special == SpecialKind.DailyDouble) Check(vm.SpecialTitle.Contains(vm.Players[yellow].Name), $"a Daily Double names whose turn it was (got '{vm.SpecialTitle}')");
             vm.CloseSpecialIntroCommand.Execute(null);
             foreach (var (player, sign) in answers)
             {
-                if (special == SpecialityTypesEnum.NotSpecial) vm.SelectPlayerCommand.Execute(player);
+                if (special == SpecialKind.None) vm.SelectPlayerCommand.Execute(player);
                 else vm.ChooseSpecialPlayerCommand.Execute(player);
                 if (sign != "") vm.ChangePlayerScoreCommand.Execute(sign);
             }
             await Step(100);
             vm.CloseQuestionCommand.Execute(null);
-            q.SpecialityType = SpecialityTypesEnum.NotSpecial;
+            q.SpecialityType = SpecialKind.None;
         }
 
         async Task Expect(string when, string reason, params int[] players)
@@ -446,10 +446,10 @@ public static partial class Program
         var resources = Path.Combine(AppContext.BaseDirectory, "Resources");
         foreach (var (type, answerFile, media, screen) in new[]
                  {
-                     (QuestionTypeEnum.Text, picture, MediaType.Image, "answer-picture"),
-                     (QuestionTypeEnum.Picture, Path.Combine(resources, "Sounds", "FinalTime.wav"), MediaType.Audio, "answer-sound"),
-                     (QuestionTypeEnum.Musical, Path.Combine(resources, "Videos", "Cat.wmv"), MediaType.Video, "answer-video"),
-                     (QuestionTypeEnum.Video, null, MediaType.None, "answer-text"),
+                     (QuestionType.Text, picture, MediaType.Image, "answer-picture"),
+                     (QuestionType.Picture, Path.Combine(resources, "Sounds", "FinalTime.wav"), MediaType.Audio, "answer-sound"),
+                     (QuestionType.Musical, Path.Combine(resources, "Videos", "Cat.wmv"), MediaType.Video, "answer-video"),
+                     (QuestionType.Video, null, MediaType.None, "answer-text"),
                  })
         {
             var q = vm.CurrentRoundQuestions[2].Questions.First(x => x.QuestionType == type);
@@ -499,7 +499,7 @@ public static partial class Program
     /// </summary>
     private static async Task IntrosHideTheQuestion(GameViewModel vm)
     {
-        foreach (var special in new[] { SpecialityTypesEnum.Cat, SpecialityTypesEnum.Auction })
+        foreach (var special in new[] { SpecialKind.Cat, SpecialKind.Auction })
             foreach (var q in vm.CurrentRoundQuestions[5].Questions.Concat(vm.CurrentRoundQuestions[4].Questions.Take(1)).ToList())
             {
                 q.SpecialityType = special;
@@ -512,7 +512,7 @@ public static partial class Program
                     foreach (var t in Descendants<TextBlock>(PlayScreen()).Where(t => t.IsVisible && t.Text != "" && !names.Contains(t.Text))) seen.Add(t.Text);
                 }
                 for (var i = 0; i < 8; i++) { await Look(); await Step(40); }
-                if (q.QuestionType == QuestionTypeEnum.Text)
+                if (q.QuestionType == QuestionType.Text)
                 {
                     await WaitFor(() => Player(MediaRole.Special)!.NaturalDuration.HasTimeSpan, "the intro video opens");
                     Player(MediaRole.Special)!.Position = Player(MediaRole.Special)!.NaturalDuration.TimeSpan;
@@ -521,7 +521,7 @@ public static partial class Program
                 }
                 Check(seen.Count == 0, $"{special}/{q.QuestionType}: no text on the screen during the intro (got {string.Join(" | ", seen)})");
                 vm.CloseQuestionCommand.Execute(null);
-                q.SpecialityType = SpecialityTypesEnum.NotSpecial;
+                q.SpecialityType = SpecialKind.None;
                 q.NotYetAsked = true;
             }
     }
@@ -534,8 +534,8 @@ public static partial class Program
     {
         foreach (var (type, name, said) in new[]
                  {
-                     (QuestionTypeEnum.Text, "damaged.png", "cannot be read"), (QuestionTypeEnum.Picture, "damaged.mp4", "cannot be played"),
-                     (QuestionTypeEnum.Musical, "damaged.mp3", "cannot be played"), (QuestionTypeEnum.Text, "notes.psd", "unknown kind of file"),
+                     (QuestionType.Text, "damaged.png", "cannot be read"), (QuestionType.Picture, "damaged.mp4", "cannot be played"),
+                     (QuestionType.Musical, "damaged.mp3", "cannot be played"), (QuestionType.Text, "notes.psd", "unknown kind of file"),
                  })
         {
             var q = vm.CurrentRoundQuestions[2].Questions.First(x => x.QuestionType == type);
@@ -597,14 +597,14 @@ public static partial class Program
             await Look(kind, Player(MediaRole.Intro)!, sponsor);
         }
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
-        foreach (var (special, kind) in new[] { (SpecialityTypesEnum.Cat, StudioIntroKind.Cat), (SpecialityTypesEnum.Auction, StudioIntroKind.Auction), (SpecialityTypesEnum.DailyDouble, StudioIntroKind.DailyDouble) })
+        foreach (var (special, kind) in new[] { (SpecialKind.Cat, StudioIntroKind.Cat), (SpecialKind.Auction, StudioIntroKind.Auction), (SpecialKind.DailyDouble, StudioIntroKind.DailyDouble) })
         {
             var q = vm.CurrentRoundQuestions[4].Questions[0];
             q.SpecialityType = special;
             vm.OpenQuestionCommand.Execute(q);
             await Look(kind, Player(MediaRole.Special)!, 0);
             vm.CloseQuestionCommand.Execute(null);
-            (q.SpecialityType, q.NotYetAsked) = (SpecialityTypesEnum.NotSpecial, true);
+            (q.SpecialityType, q.NotYetAsked) = (SpecialKind.None, true);
         }
         await Step(200);
         Check(Scene() == null, $"{theme}: no scene is left behind");
@@ -614,7 +614,7 @@ public static partial class Program
     private static async Task PictureScreen(GameViewModel vm, Func<string, Task> shot, string theme)
     {
         Border Behind() => Descendants<Border>(PlayScreen()).First(b => b.Name == "BehindPicture");
-        var q = vm.CurrentRoundQuestions[4].Questions.First(x => x.QuestionType == QuestionTypeEnum.Picture);
+        var q = vm.CurrentRoundQuestions[4].Questions.First(x => x.QuestionType == QuestionType.Picture);
         var pixels = new RenderTargetBitmap(1000, 700, 96, 96, PixelFormats.Pbgra32);
         var drawing = new DrawingVisual();
         using (var dc = drawing.RenderOpen()) dc.DrawRectangle(new LinearGradientBrush(Colors.Bisque, Colors.SaddleBrown, 60), null, new Rect(0, 0, 1000, 700));
@@ -642,7 +642,7 @@ public static partial class Program
     {
         var q = vm.CurrentRoundQuestions[5].Questions[0];
         var (text, answer) = (q.QuestionText, q.QuestionAnswer);
-        Check(q.QuestionType == QuestionTypeEnum.Choice, "the test questions have one with options");
+        Check(q.QuestionType == QuestionType.Choice, "the test questions have one with options");
         async Task Open(string questionText, string right, int count, string screen, ImageSource? picture = null)
         {
             (q.QuestionText, q.QuestionAnswer) = (questionText, right);
@@ -682,7 +682,7 @@ public static partial class Program
     /// <summary>A series of three pictures: one after another, then all of them together with their numbers, and no fourth place.</summary>
     private static async Task SeriesScreen(GameViewModel vm, Func<string, Task> shot, string theme)
     {
-        var q = vm.CurrentRoundQuestions[2].Questions.First(x => x.QuestionType == QuestionTypeEnum.PictureSeries);
+        var q = vm.CurrentRoundQuestions[2].Questions.First(x => x.QuestionType == QuestionType.PictureSeries);
         var link = q.MediaLink;
         q.MediaLink = Guid.NewGuid().ToString();
         var folder = Directory.CreateDirectory(Path.Combine(OfflineRoot, "Media", q.MediaLink, "Question")).FullName;
@@ -750,29 +750,29 @@ public static partial class Program
         vm.QuestionIntroSeconds = 0;
         text.NotYetAsked = true;
         // Two special questions and a musical one.
-        foreach (var (special, screen, price) in new[] { (SpecialityTypesEnum.Cat, "cat", 0), (SpecialityTypesEnum.Auction, "auction", 1) })
+        foreach (var (special, screen, price) in new[] { (SpecialKind.Cat, "cat", 0), (SpecialKind.Auction, "auction", 1) })
         {
             var q = vm.CurrentRoundQuestions[4].Questions[price];
             q.SpecialityType = special;
             vm.OpenQuestionCommand.Execute(q); await Shot(screen);
             var shown = Texts("SpecialQuestionIntro").Where(t => t != "").ToList();
-            Check(theme != "2024" ? shown.Count == 0 : special == SpecialityTypesEnum.Cat ? shown.Count == 0 : shown.Count == 1,
+            Check(theme != "2024" ? shown.Count == 0 : special == SpecialKind.Cat ? shown.Count == 0 : shown.Count == 1,
                 $"{theme}: a cat hides its topic, an auction shows it beside the pictogram (got {string.Join(", ", shown)})");
             Check(Player(MediaRole.Special)!.Source != null, $"{theme}: the {screen} plays its video, at least for the sound");
             vm.CloseQuestionCommand.Execute(null);
-            q.SpecialityType = SpecialityTypesEnum.NotSpecial;
+            q.SpecialityType = SpecialKind.None;
             q.NotYetAsked = true;
         }
         var daily = vm.CurrentRoundQuestions[4].Questions[1];
-        daily.SpecialityType = SpecialityTypesEnum.DailyDouble;
+        daily.SpecialityType = SpecialKind.DailyDouble;
         vm.OpenQuestionCommand.Execute(daily); await Step(900); await Shot("daily-double");
         var words = Texts("SpecialQuestionIntro").Where(t => t != "").ToList();
         Check(words.SequenceEqual(theme == "TV studio" ? [] : ["DAILY DOUBLE"]), // there the name is drawn
             $"{theme}: a daily double shows its name only (got {string.Join(", ", words)})");
         vm.CloseQuestionCommand.Execute(null);
-        daily.SpecialityType = SpecialityTypesEnum.NotSpecial;
+        daily.SpecialityType = SpecialKind.None;
         daily.NotYetAsked = true;
-        var music = vm.CurrentRoundQuestions[4].Questions.First(q => q.QuestionType == QuestionTypeEnum.Musical);
+        var music = vm.CurrentRoundQuestions[4].Questions.First(q => q.QuestionType == QuestionType.Musical);
         vm.OpenQuestionCommand.Execute(music);
         await Shot("music");
         // The clef turns, in a theme with pictograms the record: seen at two moments.

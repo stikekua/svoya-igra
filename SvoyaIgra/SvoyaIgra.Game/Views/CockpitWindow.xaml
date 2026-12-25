@@ -345,7 +345,7 @@
                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                 <Setter Property="VerticalAlignment" Value="Center"/>
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Cat}">
+                                                    <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static sharedEntities:SpecialKind.Cat}">
                                                         <Setter Property="Visibility" Value="Visible"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>

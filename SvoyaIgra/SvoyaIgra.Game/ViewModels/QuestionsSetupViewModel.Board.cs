@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Entities;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -133,9 +134,9 @@ namespace SvoyaIgra.Game.ViewModels
                 if (SelectedTopic is { } t && Convert.ToInt32(p) is var round && round != t.Round)
                     await MoveTopicAsync(t, round, SessionSetupService.TopicsPerRound - 1);
             });
-            SetSpecialCommand = new RelayCommand(async p => await SetSpecialAsync((CellSpecial)Convert.ToInt32(p)));
+            SetSpecialCommand = new RelayCommand(async p => await SetSpecialAsync((SpecialKind)Convert.ToInt32(p)));
             CatFromTopicCommand = new RelayCommand(async p => { if (p is TopicOptionDto o) await CatFromTopicAsync(o); });
-            RandomCatCommand = new RelayCommand(async _ => await SetSpecialAsync(CellSpecial.Cat, random: true));
+            RandomCatCommand = new RelayCommand(async _ => await SetSpecialAsync(SpecialKind.Cat, random: true));
             SetCatPriceCommand = new RelayCommand(async p => await SetCatPriceAsync(Convert.ToInt32(p)));
             EditTextCommand = new RelayCommand(_ =>
             {
@@ -235,16 +236,16 @@ namespace SvoyaIgra.Game.ViewModels
         });
 
         /// <summary>Regular, Auction, or a Cat with a random question from a free topic and the cell's nominal as its price.</summary>
-        public Task SetSpecialAsync(CellSpecial special, bool random = false) => ChangeCellAsync(async c =>
+        public Task SetSpecialAsync(SpecialKind special, bool random = false) => ChangeCellAsync(async c =>
         {
-            if (special != CellSpecial.Cat)
+            if (special != SpecialKind.Cat)
             {
                 await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, special);
                 return;
             }
-            var question = c.Cell.Special == CellSpecial.Cat && !random ? c.Cell.Question : await _setup.RandomCatQuestionAsync(SelectedSession.Id);
+            var question = c.Cell.Special == SpecialKind.Cat && !random ? c.Cell.Question : await _setup.RandomCatQuestionAsync(SelectedSession.Id);
             if (question == null) throw new SetupRuleException("No free topic for a Cat in a bag: every round topic of this language is on the board or excluded.");
-            await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, CellSpecial.Cat, question.Id,
+            await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, SpecialKind.Cat, question.Id,
                 c.Cell.CatPrice ?? SessionSetupService.Nominal(c.Cell.Key.Round, c.Cell.Key.Level));
         });
 
@@ -252,13 +253,13 @@ namespace SvoyaIgra.Game.ViewModels
         {
             var questions = (await _questionService.GetQuestionsByTopicAsync(topic.TopicId))?.ToList() ?? [];
             if (questions.Count == 0) throw new SetupRuleException($"{topic.Name} has no question.");
-            await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, CellSpecial.Cat, questions[Random.Shared.Next(questions.Count)].Id,
+            await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, SpecialKind.Cat, questions[Random.Shared.Next(questions.Count)].Id,
                 c.Cell.CatPrice ?? SessionSetupService.Nominal(c.Cell.Key.Round, c.Cell.Key.Level));
         });
 
         private Task SetCatPriceAsync(int price) => ChangeCellAsync(c =>
-            c.Cell.Special == CellSpecial.Cat && c.Cell.Question != null
-                ? _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, CellSpecial.Cat, c.Cell.Question.Id, price)
+            c.Cell.Special == SpecialKind.Cat && c.Cell.Question != null
+                ? _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, SpecialKind.Cat, c.Cell.Question.Id, price)
                 : throw new SetupRuleException("Make the cell a Cat in a bag first."));
 
         public Task SaveTextAsync() => ChangeCellAsync(async c =>

@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Tests;

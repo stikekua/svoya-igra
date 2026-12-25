@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.MultimediaProvider;
 using SvoyaIgra.Shared.Entities;
@@ -54,7 +53,7 @@ namespace SvoyaIgra.Game.ViewModels
         public string QuestionPanelText => IsChoiceQuestionOpen ? ChoiceText : CurrentQuestion?.QuestionText;
 
         /// <summary>A question with options that can be played is open, also in the final.</summary>
-        public bool IsChoiceQuestionOpen => IsQuestion && CurrentQuestion?.QuestionType == QuestionTypeEnum.Choice && ChoiceOptions.Count > 0;
+        public bool IsChoiceQuestionOpen => IsQuestion && CurrentQuestion?.QuestionType == QuestionType.Choice && ChoiceOptions.Count > 0;
 
         /// <summary>The right option is on the screen: nobody answers any more.</summary>
         public bool IsChoiceDecided => IsChoiceQuestionOpen && ChoiceOptions.Any(o => o.IsRevealed);

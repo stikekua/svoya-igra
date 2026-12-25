@@ -1,10 +1,8 @@
+using SvoyaIgra.Shared.Entities;
 namespace SvoyaIgra.Dal.Dto;
 
 /// <summary>Prepared: not started. Playing: left PreGame, no Results yet. Played: reached Results.</summary>
 public enum SessionStatus { Prepared, Playing, Played }
-
-/// <summary>0 regular, 1 Cat in a bag, 2 Auction: the values of the Game's SpecialityTypesEnum.</summary>
-public enum CellSpecial { None = 0, Cat = 1, Auction = 2, DailyDouble = 3 }
 
 /// <summary>A board cell: round 1-3 with level 1-5, or the final as round 4 with level 6.</summary>
 public sealed record CellKey(int Round, int TopicOrder, int Level)
@@ -24,7 +22,7 @@ public sealed record PlayedBeforeDto(Guid SessionId, DateTime StartedAt, IReadOn
 /// </summary>
 public sealed record BoardCellDto(
     CellKey Key, int TopicId, string TopicName, QuestionDto? Question, string? AuthorName, string? SourceTopicName,
-    CellSpecial Special, int? CatPrice, string? TextOverride, string? AnswerOverride, bool IsChosen, DateTime? PlayedAt,
+    SpecialKind Special, int? CatPrice, string? TextOverride, string? AnswerOverride, bool IsChosen, DateTime? PlayedAt,
     bool AuthorPlays, IReadOnlyList<PlayedBeforeDto> PlayedBefore);
 
 public sealed record QuestionOptionDto(QuestionDto Question, string AuthorName, IReadOnlyList<PlayedBeforeDto> PlayedBefore);

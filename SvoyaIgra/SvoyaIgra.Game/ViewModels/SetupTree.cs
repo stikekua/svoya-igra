@@ -23,9 +23,9 @@ public class SetupRoundNode : ViewModelBase
         Round = round;
         var list = cells.ToList();
         Counts = round == CellKey.FinalRound ? ""
-            : $"🐱 {list.Count(c => c.Special == CellSpecial.Cat)}/{SessionSetupService.MaxSpecialsPerRound} · " +
-              $"🔨 {list.Count(c => c.Special == CellSpecial.Auction)}/{SessionSetupService.MaxSpecialsPerRound} · " +
-              $"⚡ {list.Count(c => c.Special == CellSpecial.DailyDouble)}/{SessionSetupService.MaxSpecialsPerRound}";
+            : $"🐱 {list.Count(c => c.Special == SpecialKind.Cat)}/{SessionSetupService.MaxSpecialsPerRound} · " +
+              $"🔨 {list.Count(c => c.Special == SpecialKind.Auction)}/{SessionSetupService.MaxSpecialsPerRound} · " +
+              $"⚡ {list.Count(c => c.Special == SpecialKind.DailyDouble)}/{SessionSetupService.MaxSpecialsPerRound}";
         Topics = new ObservableCollection<SetupTopicNode>(list.GroupBy(c => c.Key.TopicOrder).OrderBy(g => g.Key)
             .Select(g => new SetupTopicNode(round, g.Key, g.OrderBy(c => c.Key.Level).ToList())));
     }
@@ -76,7 +76,7 @@ public class SetupCellNode : ViewModelBase
         Cell = cell;
         Price = cell.Key.IsFinal ? 0 : SessionSetupService.Nominal(cell.Key.Round, cell.Key.Level);
         Icons = string.Concat(
-            cell.Special switch { CellSpecial.Cat => "🐱", CellSpecial.Auction => "🔨", CellSpecial.DailyDouble => "⚡", _ => "" },
+            cell.Special switch { SpecialKind.Cat => "🐱", SpecialKind.Auction => "🔨", SpecialKind.DailyDouble => "⚡", _ => "" },
             cell.Question?.Type switch
             {
                 QuestionType.Picture => "🖼", QuestionType.PictureSeries => "🖼🖼", QuestionType.Musical => "🎵", QuestionType.Video => "🎬", QuestionType.Choice => "☑", _ => "",

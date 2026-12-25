@@ -123,7 +123,7 @@ public sealed class OfflineSessionSetupService(OfflineGames games) : ISessionSet
     public Task ReplaceTopicAsync(Guid sessionId, int round, int topicOrder, int topicId) => Refused();
     public Task<IReadOnlyDictionary<int, int>> GetTopicLevelCountsAsync(int topicId) => Refused<IReadOnlyDictionary<int, int>>();
     public Task MoveTopicAsync(Guid sessionId, int round, int topicOrder, int toRound, int toTopicOrder) => Refused();
-    public Task SetSpecialAsync(Guid sessionId, CellKey cell, CellSpecial special, int? catQuestionId = null, int? catPrice = null) => Refused();
+    public Task SetSpecialAsync(Guid sessionId, CellKey cell, SpecialKind special, int? catQuestionId = null, int? catPrice = null) => Refused();
     public Task<OptionsDto<TopicOptionDto>> GetCatTopicOptionsAsync(Guid sessionId) => Refused<OptionsDto<TopicOptionDto>>();
     public Task<QuestionDto?> RandomCatQuestionAsync(Guid sessionId) => Refused<QuestionDto?>();
     public Task SetTeamCountAsync(Guid sessionId, int count) => Refused();
@@ -191,7 +191,7 @@ public sealed class OfflineSessionSetupService(OfflineGames games) : ISessionSet
                 Text = c.BankText ?? "", Answer = c.BankAnswer ?? "", MultimediaId = c.MultimediaId,
             }
             : null;
-        return new BoardCellDto(key, c.TopicId, c.TopicName, question, null, c.SourceTopicName, (CellSpecial)c.Special, c.CatPrice,
+        return new BoardCellDto(key, c.TopicId, c.TopicName, question, null, c.SourceTopicName, (SpecialKind)c.Special, c.CatPrice,
             patch != null ? patch.Text : c.TextOverride, patch != null ? patch.Answer : c.AnswerOverride,
             c.IsChosen, playedAt, false, []);
     }

@@ -178,8 +178,8 @@ public static partial class Program
         await WaitFor(() => vm.AllRoundsQuestions.Sum(r => r.Count) > 0, "round questions loaded");
         if (Covers(Part.Setup)) await CheckLoadedBoard(vm, dal, sessionId, playingAuthor);
         await setup.SelectNodeAsync(setup.Tree[2].Topics[0].Cells[0]);
-        await setup.SetSpecialAsync(CellSpecial.Auction);
-        Check(vm.AllRoundsQuestions[2][0].Questions[0].SpecialityType == SpecialityTypesEnum.Auction,
+        await setup.SetSpecialAsync(SpecialKind.Auction);
+        Check(vm.AllRoundsQuestions[2][0].Questions[0].SpecialityType == SpecialKind.Auction,
             $"a change after Load into game, before Start, reaches the game (got {vm.AllRoundsQuestions[2][0].Questions[0].SpecialityType}; {setup.SetupMessage})");
         await Task.Delay(1500);
         Log($"game {setup.GameId}: rounds [{string.Join(",", vm.AllRoundsQuestions.Select(r => r.Count))}], final questions {setup.FinalQuestions?.Count ?? 0}");
@@ -230,7 +230,7 @@ public static partial class Program
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-setup.png"));
         }
 
-        var opened = new HashSet<QuestionTypeEnum>();
+        var opened = new HashSet<QuestionType>();
         var phases = new (GamePhaseEnum Phase, string View, string? IntroVideo)[]
         {
             (GamePhaseEnum.PreGame, "PreGame", null),
@@ -414,7 +414,7 @@ public static partial class Program
             // One question of each type not played yet, skipping ones whose media files are missing
             // (a data problem the game reports with a MessageBox; listed as a warning instead).
             var regular = _part == "" ? roundQuestions : roundQuestions.Where(q => !q.IsSpecial);
-            if (_part == Part.Final) regular = regular.Where(q => q.QuestionType == QuestionTypeEnum.Text); // one question for the log and the history
+            if (_part == Part.Final) regular = regular.Where(q => q.QuestionType == QuestionType.Text); // one question for the log and the history
             if (_part is Part.Specials or Part.Bids) regular = [];
             foreach (var group in regular.GroupBy(q => q.QuestionType).Where(g => !opened.Contains(g.Key)))
             {
@@ -432,7 +432,7 @@ public static partial class Program
             }
             foreach (var q in toOpen) await PlayQuestion(vm, buzzer, q);
             // Questions with options, made of text questions of this board: the bank may have none yet.
-            var texts = roundQuestions.Where(q => q is { QuestionType: QuestionTypeEnum.Text, IsSpecial: false, NotYetAsked: true }).ToList();
+            var texts = roundQuestions.Where(q => q is { QuestionType: QuestionType.Text, IsSpecial: false, NotYetAsked: true }).ToList();
             if (phase == GamePhaseEnum.FirstRound && Covers(Part.Specials))
             {
                 Check(texts.Count >= 2, "two text questions left for the questions with options");
@@ -450,7 +450,7 @@ public static partial class Program
             if (phase == GamePhaseEnum.FirstRound && toOpen.Count > 0 && Covers(Part.Board)) await RoundBoard(vm, toOpen[0]);
         }
 
-        var allTypes = Enum.GetValues<QuestionTypeEnum>();
+        var allTypes = Enum.GetValues<QuestionType>();
         Log($"question types played: {string.Join(", ", opened)}; not in this game: {string.Join(", ", allTypes.Except(opened))}");
         if (!Covers(Part.Final)) return;
 
@@ -566,11 +566,11 @@ public static partial class Program
         await dal.FillRandomAsync(id, onlyEmpty: false);
         var cat = await dal.RandomCatQuestionAsync(id);
         Check(cat != null, "a free topic for the Cat");
-        await dal.SetSpecialAsync(id, new CellKey(1, 5, 1), CellSpecial.Cat, cat!.Id, 100);
-        await dal.SetSpecialAsync(id, new CellKey(1, 4, 2), CellSpecial.Auction);
-        await dal.SetSpecialAsync(id, new CellKey(2, 5, 1), CellSpecial.Auction);
-        await dal.SetSpecialAsync(id, new CellKey(1, 3, 5), CellSpecial.DailyDouble);
-        await dal.SetSpecialAsync(id, new CellKey(2, 3, 5), CellSpecial.DailyDouble);
+        await dal.SetSpecialAsync(id, new CellKey(1, 5, 1), SpecialKind.Cat, cat!.Id, 100);
+        await dal.SetSpecialAsync(id, new CellKey(1, 4, 2), SpecialKind.Auction);
+        await dal.SetSpecialAsync(id, new CellKey(2, 5, 1), SpecialKind.Auction);
+        await dal.SetSpecialAsync(id, new CellKey(1, 3, 5), SpecialKind.DailyDouble);
+        await dal.SetSpecialAsync(id, new CellKey(2, 3, 5), SpecialKind.DailyDouble);
         var errors = (await dal.CheckAsync(id)).Where(p => p.IsError).ToList();
         Check(errors.Count == 0, $"the prepared board has no errors ({string.Join("; ", errors.Select(e => e.Text))})");
         await setup.OpenSessionAsync(id);
@@ -636,10 +636,10 @@ public static partial class Program
 
         // A second Cat in round 1 is fine, a third is refused with the reason.
         await setup.SelectNodeAsync(setup.Tree[0].Topics[1].Cells[1]);
-        await setup.SetSpecialAsync(SvoyaIgra.Dal.Dto.CellSpecial.Cat);
+        await setup.SetSpecialAsync(SpecialKind.Cat);
         Check(setup.Tree[0].Counts.StartsWith("🐱 2/2"), $"a second Cat in round 1 (got '{setup.Tree[0].Counts}', '{setup.SetupMessage}')");
         await setup.SelectNodeAsync(setup.Tree[0].Topics[2].Cells[3]);
-        await setup.SetSpecialAsync(SvoyaIgra.Dal.Dto.CellSpecial.Cat);
+        await setup.SetSpecialAsync(SpecialKind.Cat);
         Check(setup.SetupMessage.Length > 0 && setup.Tree[0].Counts.StartsWith("🐱 2/2"), $"a third Cat is refused with a reason (got '{setup.SetupMessage}')");
 
         // A topic moves from round 1 to round 2 (swapped with the one there).
@@ -743,16 +743,16 @@ public static partial class Program
         await using (var db = await factory.CreateDbContextAsync())
         {
             var topics = board.Select(c => c.TopicId).Distinct().ToList();
-            var cats = board.Where(c => c.Special == CellSpecial.Cat).Select(c => c.Question!.TopicId).ToList();
+            var cats = board.Where(c => c.Special == SpecialKind.Cat).Select(c => c.Question!.TopicId).ToList();
             Check(!await db.Set<SvoyaIgra.Dal.Bo.Question>().AnyAsync(q => q.AuthorId == playingAuthor && (topics.Contains(q.TopicId) || cats.Contains(q.TopicId))),
                 "the player's author has no question in any board or Cat topic");
         }
         var catCell = board.Single(c => c.Key == new CellKey(1, 5, 1));
         var catQuestion = vm.AllRoundsQuestions[0][5].Questions[0];
-        Check(catQuestion.SpecialityType == SpecialityTypesEnum.Cat && catQuestion.SpecialityCatPrice == 100 && catQuestion.TopicName == catCell.SourceTopicName,
+        Check(catQuestion.SpecialityType == SpecialKind.Cat && catQuestion.SpecialityCatPrice == 100 && catQuestion.TopicName == catCell.SourceTopicName,
             $"the Cat is where the setup put it, with its own topic and price (got {catQuestion.SpecialityType} {catQuestion.TopicName} {catQuestion.SpecialityCatPrice})");
-        Check(vm.AllRoundsQuestions[0][4].Questions[1].SpecialityType == SpecialityTypesEnum.Auction &&
-              vm.AllRoundsQuestions[1][5].Questions[0].SpecialityType == SpecialityTypesEnum.Auction, "the Auctions are where the setup put them");
+        Check(vm.AllRoundsQuestions[0][4].Questions[1].SpecialityType == SpecialKind.Auction &&
+              vm.AllRoundsQuestions[1][5].Questions[0].SpecialityType == SpecialKind.Auction, "the Auctions are where the setup put them");
         Check(vm.AllRoundsQuestions.SelectMany(r => r).SelectMany(t => t.Questions).All(q => q.QuestionId != null && q.Level is >= 1 and <= 5),
             "every round question knows its cell and question");
         Check(vm.AllRoundsQuestions[2][3].Questions[4].Price == 1500, "prices are level x 100 x round");
@@ -775,7 +775,7 @@ public static partial class Program
         vm.UpdateNamesCommand.Execute(null);
         await Step(1000);
         Check(vm.AllRoundsQuestions[0][2].Questions[0].QuestionText == "Smoke patched text", "the game gets the patched text, not the bank's");
-        Check(vm.AllRoundsQuestions[0][1].Questions[1].SpecialityType == SpecialityTypesEnum.Cat, "the second Cat set in the tree is in the game");
+        Check(vm.AllRoundsQuestions[0][1].Questions[1].SpecialityType == SpecialKind.Cat, "the second Cat set in the tree is in the game");
     }
 
     /// <summary>
@@ -835,7 +835,7 @@ public static partial class Program
         Check(setup.IsReadOnly, "during the game the setup is read-only except replaces and patches");
 
         SetupCellNode? target = null;
-        foreach (var node in setup.Tree[0].Topics.SelectMany(t => t.Cells).Where(c => c.Cell.PlayedAt == null && c.Cell.Special == CellSpecial.None))
+        foreach (var node in setup.Tree[0].Topics.SelectMany(t => t.Cells).Where(c => c.Cell.PlayedAt == null && c.Cell.Special == SpecialKind.None))
         {
             await setup.SelectNodeAsync(node);
             if (setup.QuestionOptions?.Options.Count > 1) { target = node; break; }
@@ -1177,7 +1177,7 @@ public static partial class Program
 
     private static bool HasMedia(IMultimediaService media, Question q)
     {
-        if (q.QuestionType == QuestionTypeEnum.Text) return true;
+        if (q.QuestionType == QuestionType.Text) return true;
         try { return media.GetMultimediaConfig(q.MediaLink).QuestionFiles.Any(); }
         catch (Exception) { return false; }
     }
@@ -1217,31 +1217,31 @@ public static partial class Program
         if (q.IsSpecial)
         {
             Check(Views().Contains("SpecialQuestionIntro"), $"{name}: special intro shown");
-            if (q.SpecialityType == SpecialityTypesEnum.DailyDouble)
+            if (q.SpecialityType == SpecialKind.DailyDouble)
             {
                 var intro = Texts("SpecialQuestionIntro");
                 Check((intro.Contains("DAILY DOUBLE") || Descendants<SvoyaIgra.Game.Views.PlayScreen.StudioIntro>(PlayScreen()).Any(i => i.IsVisible && i.Kind == SvoyaIgra.Game.Views.PlayScreen.StudioIntroKind.DailyDouble)) && !intro.Contains(q.TopicName) && Player(MediaRole.Special)?.Source == null, $"{name}: its name before the question, the topic is for the host to say (got {string.Join(" | ", intro)})");
             }
-            else CheckMedia(Player(MediaRole.Special), q.SpecialityType == SpecialityTypesEnum.Cat ? "Cat.wmv" : "Auction.wmv", $"{name}: special intro video");
+            else CheckMedia(Player(MediaRole.Special), q.SpecialityType == SpecialKind.Cat ? "Cat.wmv" : "Auction.wmv", $"{name}: special intro video");
             vm.CloseSpecialIntroCommand.Execute(null);
             await Step(1500);
         }
 
         var expectedView = q.QuestionType switch
         {
-            QuestionTypeEnum.Picture => "PictureQuestion",
-            QuestionTypeEnum.PictureSeries => "PictureSeriesQuestion",
-            QuestionTypeEnum.Musical => "MusicalQuestion",
-            QuestionTypeEnum.Video => "VideoQuestion",
+            QuestionType.Picture => "PictureQuestion",
+            QuestionType.PictureSeries => "PictureSeriesQuestion",
+            QuestionType.Musical => "MusicalQuestion",
+            QuestionType.Video => "VideoQuestion",
             _ => "TextQuestion",
         };
         Check(Views().Contains(expectedView), $"{name}: shows {expectedView}");
         Check(!vm.QuestionTime.IsRunning && !Views().Contains("QuestionTimerBars"), $"{name}: no timer before Ready (RCA)");
         string[] expectedBlocks = q.QuestionType switch
         {
-            QuestionTypeEnum.PictureSeries => ["Picture series", "Answer"],
-            QuestionTypeEnum.Musical => ["Music", "Answer"],
-            QuestionTypeEnum.Video => ["Video", "Answer"],
+            QuestionType.PictureSeries => ["Picture series", "Answer"],
+            QuestionType.Musical => ["Music", "Answer"],
+            QuestionType.Video => ["Video", "Answer"],
             _ => ["Answer"],
         };
         var blocks = CockpitHeaders().Intersect(TypeBlocks).ToList();
@@ -1250,7 +1250,7 @@ public static partial class Program
         Check(clipped.Count == 0, $"{name}: every button and text fits in the cockpit (cut: {string.Join(", ", clipped)})");
         if (first)
         {
-            Check(!Texts("CockpitWindow").Any(t => t.Contains("NotSpecial")), $"{name}: a regular question does not say NotSpecial");
+            Check(!Texts("CockpitWindow").Any(t => t.Contains("None")), $"{name}: a regular question does not say None");
             vm.DismissQuestionPanelCommand.Execute(null); // the screenshots show the middle column, not the panel over it
             // A smaller screen: the cockpit at 1280 x 800 must still fit.
             var cockpit = Application.Current.Windows.Cast<Window>().First(w => w.GetType().Name == "CockpitWindow");
@@ -1268,7 +1268,7 @@ public static partial class Program
         }
 
         // The answer of any question, whatever it is itself: the text always, with the file of its Answer folder if it has one.
-        if (q.QuestionType == QuestionTypeEnum.Text)
+        if (q.QuestionType == QuestionType.Text)
             Check(!vm.IsAnswerShown && Texts("TextQuestion").Contains(q.QuestionText), $"{name}: the play screen shows the question text");
         vm.ShowAnswerCommand.Execute(null);
         await Step(500);
@@ -1281,19 +1281,19 @@ public static partial class Program
         vm.ShowQuestionCommand.Execute(null);
         await Step(500);
         Check(!vm.IsAnswerShown && Views().Contains(expectedView) && !Views().Contains("AnswerScreen"), $"{name}: Back to question brings it back");
-        if (q.QuestionType == QuestionTypeEnum.Text) vm.ShowAnswerCommand.Execute(null); // left shown: the next question must open with itself
+        if (q.QuestionType == QuestionType.Text) vm.ShowAnswerCommand.Execute(null); // left shown: the next question must open with itself
 
-        if (q.QuestionType is QuestionTypeEnum.Picture or QuestionTypeEnum.PictureSeries)
+        if (q.QuestionType is QuestionType.Picture or QuestionType.PictureSeries)
         {
             vm.ShowPictureInQuestionCommand.Execute(MultimediaForEnum.Question);
             await Step(1000);
             Check(vm.ImageSourceQuestion != null, $"{name}: picture loaded");
         }
-        if (q.QuestionType is QuestionTypeEnum.Musical or QuestionTypeEnum.Video)
+        if (q.QuestionType is QuestionType.Musical or QuestionType.Video)
         {
             vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
             await Step(2000);
-            var element = Player(q.QuestionType == QuestionTypeEnum.Musical ? MediaRole.Music : MediaRole.Video);
+            var element = Player(q.QuestionType == QuestionType.Musical ? MediaRole.Music : MediaRole.Video);
             Check(element?.Source != null, $"{name}: media element got its file (behaviors work)");
             vm.StopMediaInQuestionCommand.Execute(null);
         }
@@ -1359,8 +1359,8 @@ public static partial class Program
     /// </summary>
     private static async Task PlaySpecial(GameViewModel vm, WebSocketClientProvider buzzer, Question q, string name)
     {
-        var daily = q.SpecialityType == SpecialityTypesEnum.DailyDouble;
-        var bid = daily || q.SpecialityType == SpecialityTypesEnum.Auction;
+        var daily = q.SpecialityType == SpecialKind.DailyDouble;
+        var bid = daily || q.SpecialityType == SpecialKind.Auction;
         const int green = (int)PlayerIndexEnum.Green;
         var texts = Texts("SpecialPanel");
         Check(vm.Players.All(p => texts.Contains(p.Name) && texts.Contains(p.Score.ToString())), $"{name}: the panel shows every player with the score (got {string.Join(" | ", texts)})");
@@ -1443,7 +1443,7 @@ public static partial class Program
     private static async Task PlayOptions(GameViewModel vm, WebSocketClientProvider buzzer, Question q, bool lastOneLeft)
     {
         string[] options = lastOneLeft ? ["Нил", "Амазонка", "Волга"] : ["Нил", "Амазонка", "Волга", "Янцзы"];
-        q.QuestionType = QuestionTypeEnum.Choice;
+        q.QuestionType = QuestionType.Choice;
         q.QuestionText = "Самая длинная река?\n" + string.Join("\n", options.Select((o, i) => $"{(char)('A' + i)}) {o}"));
         q.QuestionAnswer = "Амазонка";
         var name = $"Options '{q.TopicName}' {q.Price}";

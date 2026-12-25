@@ -1,8 +1,7 @@
+using SvoyaIgra.Shared.Entities;
 using System.Globalization;
 
 namespace SvoyaIgra.Shared.Rules;
-
-public enum SpecialKind { Cat, Auction, DailyDouble }
 
 /// <summary>An unusual amount is only pointed out: the host decides.</summary>
 public enum BidRemark { None, BelowLowest, MoreThanScore }

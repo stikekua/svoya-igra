@@ -1,4 +1,4 @@
-using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Shared.Rules;
 using static SvoyaIgra.Game.Tests.TestGame;
 
@@ -33,7 +33,7 @@ public sealed class TimeTests : IDisposable
     public void A_special_question_has_no_topic_and_price()
     {
         _game.Vm.QuestionIntroSeconds = 3;
-        _game.Open(0, 1, SpecialityTypesEnum.Auction);
+        _game.Open(0, 1, SpecialKind.Auction);
 
         Assert.False(_game.Vm.IntroTime.IsRunning);
     }

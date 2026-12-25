@@ -1,7 +1,7 @@
+using SvoyaIgra.Shared.Entities;
 using System;
 using System.Globalization;
 using System.Windows.Data;
-using SvoyaIgra.Game.Enums;
 
 namespace SvoyaIgra.Game.ViewModels.Helpers
 {
@@ -10,11 +10,11 @@ namespace SvoyaIgra.Game.ViewModels.Helpers
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value switch
         {
-            QuestionTypeEnum.Picture => "🖼",
-            QuestionTypeEnum.PictureSeries => "🎞",
-            QuestionTypeEnum.Musical => "🎵",
-            QuestionTypeEnum.Video => "🎬",
-            QuestionTypeEnum.Choice => "☑",
+            QuestionType.Picture => "🖼",
+            QuestionType.PictureSeries => "🎞",
+            QuestionType.Musical => "🎵",
+            QuestionType.Video => "🎬",
+            QuestionType.Choice => "☑",
             _ => null,
         };
 
@@ -26,9 +26,9 @@ namespace SvoyaIgra.Game.ViewModels.Helpers
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value switch
         {
-            SpecialityTypesEnum.Cat => "🐱",
-            SpecialityTypesEnum.Auction => "🔨",
-            SpecialityTypesEnum.DailyDouble => "⚡",
+            SpecialKind.Cat => "🐱",
+            SpecialKind.Auction => "🔨",
+            SpecialKind.DailyDouble => "⚡",
             _ => null,
         };
 

@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Dal.Dto;
 
 namespace SvoyaIgra.Dal.Services;
@@ -69,7 +70,7 @@ public interface ISessionSetupService
     /// A Cat needs a question of a round topic that is not on the board and a price; going back from a Cat
     /// puts a random question of the cell's own topic and level into it again.
     /// </summary>
-    Task SetSpecialAsync(Guid sessionId, CellKey cell, CellSpecial special, int? catQuestionId = null, int? catPrice = null);
+    Task SetSpecialAsync(Guid sessionId, CellKey cell, SpecialKind special, int? catQuestionId = null, int? catPrice = null);
 
     /// <summary>Round topics a Cat can take its question from: off the board, not excluded.</summary>
     Task<OptionsDto<TopicOptionDto>> GetCatTopicOptionsAsync(Guid sessionId);

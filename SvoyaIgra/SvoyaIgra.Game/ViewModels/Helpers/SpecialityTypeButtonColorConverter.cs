@@ -1,8 +1,8 @@
-﻿using System;
+﻿using SvoyaIgra.Shared.Entities;
+using System;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows;
-using SvoyaIgra.Game.Enums;
 
 namespace SvoyaIgra.Game.ViewModels.Helpers
 {
@@ -12,11 +12,11 @@ namespace SvoyaIgra.Game.ViewModels.Helpers
         {         
             switch (value)
             {                    
-                case SpecialityTypesEnum.Cat:
+                case SpecialKind.Cat:
                     return "#0000FF";
-                case SpecialityTypesEnum.Auction:
+                case SpecialKind.Auction:
                     return "#FF0000";
-                case SpecialityTypesEnum.DailyDouble:
+                case SpecialKind.DailyDouble:
                     return "#C2410C";
                 default:
                     return "#000000";

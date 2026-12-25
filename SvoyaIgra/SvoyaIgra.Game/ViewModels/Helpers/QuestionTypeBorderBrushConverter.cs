@@ -1,8 +1,8 @@
-﻿using System;
+﻿using SvoyaIgra.Shared.Entities;
+using System;
 using System.Globalization;
 using System.Windows.Data;
 using System.Windows;
-using SvoyaIgra.Game.Enums;
 
 namespace SvoyaIgra.Game.ViewModels.Helpers
 {
@@ -12,11 +12,11 @@ namespace SvoyaIgra.Game.ViewModels.Helpers
         {
             switch (value)
             {
-                case QuestionTypeEnum.Picture:
+                case QuestionType.Picture:
                     return "#964002";
-                case QuestionTypeEnum.Musical:
+                case QuestionType.Musical:
                     return "#2dc200";
-                case QuestionTypeEnum.Video:
+                case QuestionType.Video:
                     return "#40164a";
                 default:
                     return "#000000";

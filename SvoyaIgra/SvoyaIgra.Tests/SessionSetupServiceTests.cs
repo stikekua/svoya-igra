@@ -140,7 +140,7 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
             Assert.NotNull(c.Question);
             Assert.Equal(c.TopicId, c.Question.TopicId);
             Assert.Equal(c.Key.Level, (int)c.Question.Difficulty);
-            Assert.Equal(CellSpecial.None, c.Special);
+            Assert.Equal(SpecialKind.None, c.Special);
         });
         var final = board.Where(c => c.Key.Round == 4).ToList();
         Assert.Equal(5, final.Count);
@@ -341,14 +341,14 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         var id = await SessionWithBoardAsync(roundTopics: 24);
         var cat = await OffBoardQuestionAsync(id);
 
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 2), CellSpecial.Cat, cat, 300);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 1, 3), CellSpecial.Cat, await OffBoardQuestionAsync(id), 300);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 2), SpecialKind.Cat, cat, 300);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 1, 3), SpecialKind.Cat, await OffBoardQuestionAsync(id), 300);
         var refused = await Assert.ThrowsAsync<SetupRuleException>(() =>
-            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 2, 4), CellSpecial.Cat, cat, 300));
+            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 2, 4), SpecialKind.Cat, cat, 300));
 
         Assert.Contains("2", refused.Message);
-        Assert.Equal(2, (await Dal.Setup.GetBoardAsync(id)).Count(c => c.Special == CellSpecial.Cat));
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 1), CellSpecial.Cat, await OffBoardQuestionAsync(id), 200);
+        Assert.Equal(2, (await Dal.Setup.GetBoardAsync(id)).Count(c => c.Special == SpecialKind.Cat));
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 1), SpecialKind.Cat, await OffBoardQuestionAsync(id), 200);
     }
 
     [Fact]
@@ -356,11 +356,11 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
     {
         var id = await SessionWithBoardAsync();
 
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(3, 4, 1), CellSpecial.Auction);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(3, 4, 1), SpecialKind.Auction);
 
-        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(3, 4, 5), CellSpecial.Auction));
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(3, 5, 5), CellSpecial.Auction);
-        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(3, 0, 5), CellSpecial.Auction));
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(3, 4, 5), SpecialKind.Auction));
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(3, 5, 5), SpecialKind.Auction);
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(3, 0, 5), SpecialKind.Auction));
         var auction = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(3, 4, 1));
         Assert.Equal(auction.TopicId, auction.Question!.TopicId); // an Auction keeps its own question
     }
@@ -371,15 +371,15 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         var id = await SessionWithBoardAsync();
         var before = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(2, 1, 4)).Question!.Id;
 
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 4), CellSpecial.DailyDouble);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 4), SpecialKind.DailyDouble);
 
-        Assert.Contains("Daily Doubles", (await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 5), CellSpecial.DailyDouble))).Message);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 5), CellSpecial.Auction); // another kind in the same topic is fine
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 3, 5), CellSpecial.DailyDouble);
-        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(2, 4, 5), CellSpecial.DailyDouble));
-        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(4, 0, 6), CellSpecial.DailyDouble));
+        Assert.Contains("Daily Doubles", (await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 5), SpecialKind.DailyDouble))).Message);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 1, 5), SpecialKind.Auction); // another kind in the same topic is fine
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 3, 5), SpecialKind.DailyDouble);
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(2, 4, 5), SpecialKind.DailyDouble));
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(4, 0, 6), SpecialKind.DailyDouble));
         var cell = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(2, 1, 4));
-        Assert.Equal((CellSpecial.DailyDouble, before), (cell.Special, cell.Question!.Id));
+        Assert.Equal((SpecialKind.DailyDouble, before), (cell.Special, cell.Question!.Id));
         Assert.DoesNotContain(await Dal.Setup.CheckAsync(id), p => p.IsError);
     }
 
@@ -388,11 +388,11 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
     {
         var id = await SessionWithBoardAsync(roundTopics: 22);
 
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 2, 1), CellSpecial.Auction);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 2, 4), CellSpecial.Cat, await OffBoardQuestionAsync(id), 800);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 2, 1), SpecialKind.Auction);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 2, 4), SpecialKind.Cat, await OffBoardQuestionAsync(id), 800);
 
         var row = (await Dal.Setup.GetBoardAsync(id)).Where(c => c.Key.Round == 2 && c.Key.TopicOrder == 2).ToList();
-        Assert.Equal([CellSpecial.Auction, CellSpecial.None, CellSpecial.None, CellSpecial.Cat, CellSpecial.None], row.Select(c => c.Special));
+        Assert.Equal([SpecialKind.Auction, SpecialKind.None, SpecialKind.None, SpecialKind.Cat, SpecialKind.None], row.Select(c => c.Special));
     }
 
     [Fact]
@@ -405,7 +405,7 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         Assert.NotNull(random);
         Assert.Contains(options.Options, o => o.TopicId == random.TopicId);
 
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 3, 2), CellSpecial.Cat, random.Id, 400);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 3, 2), SpecialKind.Cat, random.Id, 400);
 
         var cell = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == new CellKey(1, 3, 2));
         Assert.Equal(random.Id, cell.Question!.Id);
@@ -416,7 +416,7 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         Assert.Equal([100, 200, 300, 400, 500], SessionSetupService.CatPrices(1));
         Assert.Equal([300, 600, 900, 1200, 1500], SessionSetupService.CatPrices(3));
 
-        await Dal.Setup.SetSpecialAsync(id, cell.Key, CellSpecial.None);
+        await Dal.Setup.SetSpecialAsync(id, cell.Key, SpecialKind.None);
         var back = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Key == cell.Key);
         Assert.Equal(back.TopicId, back.Question!.TopicId);
         Assert.Equal(2, (int)back.Question.Difficulty);
@@ -436,11 +436,11 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
             annaQuestion = await ctx.Set<Question>().Where(q => q.TopicId == annaTopic).Select(q => q.Id).FirstAsync();
 
         await Assert.ThrowsAsync<SetupRuleException>(() =>
-            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Cat, board.Single(c => c.Key == new CellKey(2, 0, 3)).Question!.Id, 100));
+            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), SpecialKind.Cat, board.Single(c => c.Key == new CellKey(2, 0, 3)).Question!.Id, 100));
         await Assert.ThrowsAsync<SetupRuleException>(() =>
-            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Cat, annaQuestion, 100));
+            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), SpecialKind.Cat, annaQuestion, 100));
         await Assert.ThrowsAsync<SetupRuleException>(() =>
-            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Cat, null, 100));
+            Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), SpecialKind.Cat, null, 100));
         Assert.Null(await Dal.Setup.RandomCatQuestionAsync(id)); // the only free topic is Anna's
         Assert.Equal(1, (await Dal.Setup.GetCatTopicOptionsAsync(id)).HiddenCount);
     }
@@ -449,9 +449,9 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
     public async Task Moving_a_topic_into_a_round_with_two_cats_is_refused()
     {
         var id = await SessionWithBoardAsync(roundTopics: 24);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Cat, await OffBoardQuestionAsync(id), 100);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 1, 1), CellSpecial.Cat, await OffBoardQuestionAsync(id), 100);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 1), CellSpecial.Cat, await OffBoardQuestionAsync(id), 200);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), SpecialKind.Cat, await OffBoardQuestionAsync(id), 100);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 1, 1), SpecialKind.Cat, await OffBoardQuestionAsync(id), 100);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 1), SpecialKind.Cat, await OffBoardQuestionAsync(id), 200);
         var before = await Dal.Setup.GetBoardAsync(id);
 
         await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.MoveTopicAsync(id, 2, 0, 1, 5));
@@ -464,11 +464,11 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
     public async Task Moving_a_cat_resets_its_price_to_the_new_round()
     {
         var id = await SessionWithBoardAsync(roundTopics: 22);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 2, 3), CellSpecial.Cat, await OffBoardQuestionAsync(id), 500);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 2, 3), SpecialKind.Cat, await OffBoardQuestionAsync(id), 500);
 
         await Dal.Setup.MoveTopicAsync(id, 1, 2, 3, 4);
 
-        var cat = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Special == CellSpecial.Cat);
+        var cat = (await Dal.Setup.GetBoardAsync(id)).Single(c => c.Special == SpecialKind.Cat);
         Assert.Equal(new CellKey(3, 4, 3), cat.Key);
         Assert.Equal(900, cat.CatPrice);
     }
@@ -480,7 +480,7 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
 
         var final = (await Dal.Setup.GetBoardAsync(id)).Where(c => c.Key.IsFinal).ToList();
 
-        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, final[0].Key, CellSpecial.Auction));
+        await Assert.ThrowsAsync<SetupRuleException>(() => Dal.Setup.SetSpecialAsync(id, final[0].Key, SpecialKind.Auction));
     }
 
     // ---- player count ----
@@ -566,7 +566,7 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         await Dal.Setup.MarkStartedAsync(id);
 
         await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.MoveTopicAsync(id, 1, 0, 2, 0));
-        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Auction));
+        await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), SpecialKind.Auction));
         await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.FillRandomAsync(id, onlyEmpty: true));
         var options = await Dal.Setup.GetTopicOptionsAsync(id, 1, 0);
         await Assert.ThrowsAsync<SetupLockedException>(() => Dal.Setup.ReplaceTopicAsync(id, 1, 0, options.Options[0].TopicId));
@@ -736,8 +736,8 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
     public async Task Check_of_a_filled_board_has_no_errors()
     {
         var id = await SessionWithBoardAsync(roundTopics: 22);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 3), CellSpecial.Cat, await OffBoardQuestionAsync(id), 300);
-        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 3), CellSpecial.Auction);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 3), SpecialKind.Cat, await OffBoardQuestionAsync(id), 300);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(2, 0, 3), SpecialKind.Auction);
 
         var problems = await Dal.Setup.CheckAsync(id);
 
@@ -789,7 +789,7 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
             () => Dal.Setup.ReplaceQuestionAsync(id, cell.Key, cell.Question!.Id),
             () => Dal.Setup.ReplaceTopicAsync(id, 1, 0, topic),
             () => Dal.Setup.MoveTopicAsync(id, 1, 0, 2, 0),
-            () => Dal.Setup.SetSpecialAsync(id, cell.Key, CellSpecial.Auction),
+            () => Dal.Setup.SetSpecialAsync(id, cell.Key, SpecialKind.Auction),
             () => Dal.Setup.SetTeamCountAsync(id, 3),
             () => Dal.Setup.SetOverrideAsync(id, cell.Key, "x", null),
             () => Dal.Setup.AddNoteAsync(id, "note"),

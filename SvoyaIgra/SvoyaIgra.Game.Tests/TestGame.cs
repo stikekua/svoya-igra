@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.Reflection;
 using Microsoft.Extensions.Options;
 using SvoyaIgra.Dal.Services;
-using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Game.ViewModels;
@@ -85,7 +84,7 @@ public sealed class TestGame : IDisposable
     public GamePhaseEnum Phase => (GamePhaseEnum)Vm.GamePhase;
 
     /// <summary>Opens a question of the board on the screen: a topic from 0, a level from 1.</summary>
-    public Question Open(int topic, int level, SpecialityTypesEnum special = SpecialityTypesEnum.NotSpecial)
+    public Question Open(int topic, int level, SpecialKind special = SpecialKind.None)
     {
         var question = Vm.CurrentRoundQuestions[topic].Questions[level - 1];
         question.SpecialityType = special;

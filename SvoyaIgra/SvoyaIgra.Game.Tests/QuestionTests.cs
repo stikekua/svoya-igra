@@ -1,4 +1,3 @@
-using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Shared.Entities;
@@ -15,11 +14,11 @@ public sealed class QuestionTests : IDisposable
     private Question OpenChoice(int topic = 0)
     {
         var question = _game.Vm.CurrentRoundQuestions[topic].Questions[0];
-        (question.QuestionType, question.QuestionText, question.QuestionAnswer) = (QuestionTypeEnum.Choice, "The longest river?\nA) Nile\nB) Amazon\nC) Volga", "Amazon");
+        (question.QuestionType, question.QuestionText, question.QuestionAnswer) = (QuestionType.Choice, "The longest river?\nA) Nile\nB) Amazon\nC) Volga", "Amazon");
         return _game.Open(topic, 1);
     }
 
-    private void Special(SpecialityTypesEnum special, int player, string? amount = null)
+    private void Special(SpecialKind special, int player, string? amount = null)
     {
         _game.Open(0, 3, special);
         _game.Vm.CloseSpecialIntroCommand.Execute(null);
@@ -28,10 +27,10 @@ public sealed class QuestionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(SpecialityTypesEnum.Cat)]
-    [InlineData(SpecialityTypesEnum.Auction)]
-    [InlineData(SpecialityTypesEnum.DailyDouble)]
-    public void In_a_special_question_the_buttons_choose_nobody_and_after_a_wrong_answer_nobody_else_plays(SpecialityTypesEnum special)
+    [InlineData(SpecialKind.Cat)]
+    [InlineData(SpecialKind.Auction)]
+    [InlineData(SpecialKind.DailyDouble)]
+    public void In_a_special_question_the_buttons_choose_nobody_and_after_a_wrong_answer_nobody_else_plays(SpecialKind special)
     {
         _game.Open(0, 3, special);
         _game.Hub(1, Blue);
@@ -58,7 +57,7 @@ public sealed class QuestionTests : IDisposable
     [InlineData("300 ")]
     public void A_bid_that_is_no_amount_cannot_be_played(string amount)
     {
-        Special(SpecialityTypesEnum.Auction, Red, amount);
+        Special(SpecialKind.Auction, Red, amount);
 
         Assert.False(_game.Vm.IsAvailableForScoreChange);
         Assert.False(_game.Vm.CanStartSpecialAnswer);
@@ -67,7 +66,7 @@ public sealed class QuestionTests : IDisposable
     [Fact]
     public void The_price_of_a_Cat_is_recorded_with_it()
     {
-        Special(SpecialityTypesEnum.Cat, Yellow, "100");
+        Special(SpecialKind.Cat, Yellow, "100");
         _game.Right();
 
         var score = Assert.Single(_game.Events);
@@ -75,10 +74,18 @@ public sealed class QuestionTests : IDisposable
     }
 
     [Fact]
+    public void A_regular_question_is_recorded_with_the_word_of_the_files_so_far()
+    {
+        _game.Play(0, 2, Red, right: true);
+
+        Assert.All(_game.Events, e => Assert.Equal(("Text", "NotSpecial"), (e.Question!.Type, e.Question.Special)));
+    }
+
+    [Fact]
     public void A_special_question_closed_without_a_score_counts_for_who_was_to_play_it()
     {
         _game.Play(1, 1, Red, right: true);
-        Special(SpecialityTypesEnum.Auction, Blue);
+        Special(SpecialKind.Auction, Blue);
         _game.Close();
 
         Assert.Equal(["Player Blue"], _game.Vm.Choosers.Select(p => p.Name));
@@ -87,7 +94,7 @@ public sealed class QuestionTests : IDisposable
     [Fact]
     public void The_intro_of_a_Cat_plays_until_it_is_closed_and_hides_the_answer()
     {
-        _game.Open(0, 3, SpecialityTypesEnum.Cat);
+        _game.Open(0, 3, SpecialKind.Cat);
         Assert.Contains("Special Cat.wmv", _game.Media.Calls);
         _game.Vm.ShowAnswerCommand.Execute(null);
         Assert.False(_game.Vm.IsAnswerShown);
@@ -174,7 +181,7 @@ public sealed class QuestionTests : IDisposable
     public void Music_plays_when_the_host_says_so_and_a_new_question_starts_without_it()
     {
         var question = _game.Vm.CurrentRoundQuestions[0].Questions[0];
-        question.QuestionType = QuestionTypeEnum.Musical;
+        question.QuestionType = QuestionType.Musical;
         _game.Files.Add(question, MultimediaForEnum.Question, "tune.mp3", MediaType.Audio);
         _game.Open(0, 1);
         Assert.DoesNotContain("Music tune.mp3", _game.Media.Calls);
@@ -190,7 +197,7 @@ public sealed class QuestionTests : IDisposable
     [Fact]
     public void A_question_without_its_file_says_so_in_the_log()
     {
-        _game.Vm.CurrentRoundQuestions[0].Questions[0].QuestionType = QuestionTypeEnum.Musical;
+        _game.Vm.CurrentRoundQuestions[0].Questions[0].QuestionType = QuestionType.Musical;
         _game.Open(0, 1);
         _game.Vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
 

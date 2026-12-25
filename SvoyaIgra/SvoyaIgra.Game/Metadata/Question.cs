@@ -1,4 +1,4 @@
-﻿using SvoyaIgra.Game.Enums;
+﻿using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.Shared.GameResults;
 using System;
@@ -26,21 +26,21 @@ namespace SvoyaIgra.Game.Metadata
         public ResultsQuestion ForResults() => new()
         {
             Topic = TopicName,
-            Price = SpecialityType == SpecialityTypesEnum.Cat ? SpecialityCatPrice : Price,
+            Price = SpecialityType == SpecialKind.Cat ? SpecialityCatPrice : Price,
             Type = QuestionType.ToString(),
-            Special = SpecialityType.ToString(),
+            Special = IsSpecial ? SpecialityType.ToString() : "NotSpecial", // the word of every results file so far
             TopicOrder = Level > 0 ? TopicOrder : null,
             Level = Level > 0 ? Level : null,
         };
 
         public bool IsSpecial
         {
-            get {  return SpecialityType== SpecialityTypesEnum.NotSpecial ? false:true;  }
+            get {  return SpecialityType== SpecialKind.None ? false:true;  }
         }
 
 
-        private SpecialityTypesEnum _specialityType = SpecialityTypesEnum.NotSpecial;
-        public SpecialityTypesEnum SpecialityType
+        private SpecialKind _specialityType = SpecialKind.None;
+        public SpecialKind SpecialityType
         {
             get { return _specialityType; }
             set
@@ -98,9 +98,9 @@ namespace SvoyaIgra.Game.Metadata
         }
 
 
-        public QuestionTypeEnum QuestionType { get; set; } = QuestionTypeEnum.Text;
+        public QuestionType QuestionType { get; set; } = QuestionType.Text;
        
-        public Question(string questionText, string questionAnswer, int price, QuestionTypeEnum questionType = QuestionTypeEnum.Text, bool notYetAsked = true, string topicName="" )
+        public Question(string questionText, string questionAnswer, int price, QuestionType questionType = QuestionType.Text, bool notYetAsked = true, string topicName="" )
         {
             QuestionText = questionText;
             QuestionAnswer = questionAnswer;
@@ -109,7 +109,7 @@ namespace SvoyaIgra.Game.Metadata
             QuestionType = questionType;
             TopicName=topicName;
         }
-        public Question(string topicName, string questionText, string questionAnswer, int price, QuestionTypeEnum questionType = QuestionTypeEnum.Text, string mediaLink = "00000000-0000-0000-0000-000000000000")
+        public Question(string topicName, string questionText, string questionAnswer, int price, QuestionType questionType = QuestionType.Text, string mediaLink = "00000000-0000-0000-0000-000000000000")
         {
             TopicName = topicName;
             QuestionText = questionText;

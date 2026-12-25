@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Offline;
 using SvoyaIgra.Shared.Offline;
@@ -64,7 +65,7 @@ public sealed class OfflineSessionSetupServiceTests : IDisposable
         var board = await service.GetBoardAsync(id);
         Assert.Equal(3, board.Count);
         var cat = board.Single(c => c.Key == new CellKey(1, 0, 2));
-        Assert.Equal(("Films", "Cars", CellSpecial.Cat, 100, "Patched at home", 101), (cat.TopicName, cat.SourceTopicName, cat.Special, cat.CatPrice, cat.TextOverride, cat.Question!.Id));
+        Assert.Equal(("Films", "Cars", SpecialKind.Cat, 100, "Patched at home", 101), (cat.TopicName, cat.SourceTopicName, cat.Special, cat.CatPrice, cat.TextOverride, cat.Question!.Id));
         var picture = board.Single(c => c.Key == new CellKey(1, 0, 1));
         Assert.Equal(("Bank text", "Bank answer", MediaId), (picture.Question!.Text, picture.Question.Answer, picture.Question.MultimediaId));
         Assert.Equal(2, (int)picture.Question.Type);
@@ -122,7 +123,7 @@ public sealed class OfflineSessionSetupServiceTests : IDisposable
         await Assert.ThrowsAsync<SetupLockedException>(() => service.FillRandomAsync(id, onlyEmpty: true));
         await Assert.ThrowsAsync<SetupLockedException>(() => service.ReplaceQuestionAsync(id, new CellKey(1, 0, 1), 5));
         await Assert.ThrowsAsync<SetupLockedException>(() => service.CreateSessionAsync("ru", null));
-        await Assert.ThrowsAsync<SetupLockedException>(() => service.SetSpecialAsync(id, new CellKey(1, 0, 1), CellSpecial.Auction));
+        await Assert.ThrowsAsync<SetupLockedException>(() => service.SetSpecialAsync(id, new CellKey(1, 0, 1), SpecialKind.Auction));
         await Assert.ThrowsAsync<SetupLockedException>(() => service.SetTeamCountAsync(id, 3));
     }
 

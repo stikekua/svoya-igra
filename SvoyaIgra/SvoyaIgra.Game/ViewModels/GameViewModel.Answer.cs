@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
-using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.MultimediaProvider;

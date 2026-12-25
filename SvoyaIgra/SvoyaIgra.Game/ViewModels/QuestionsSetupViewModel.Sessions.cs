@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Entities;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -5,7 +6,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
-using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.Shared.GameResults;
@@ -425,11 +425,11 @@ namespace SvoyaIgra.Game.ViewModels
         private static Question QuestionOf(BoardCellDto c)
         {
             var q = c.Question;
-            var special = (SpecialityTypesEnum)(int)c.Special;
-            return new Question(special == SpecialityTypesEnum.Cat ? c.SourceTopicName ?? c.TopicName : c.TopicName,
+            var special = c.Special;
+            return new Question(special == SpecialKind.Cat ? c.SourceTopicName ?? c.TopicName : c.TopicName,
                 c.TextOverride ?? q?.Text ?? "", c.AnswerOverride ?? q?.Answer ?? "",
                 c.Key.IsFinal ? 0 : SessionSetupService.Nominal(c.Key.Round, c.Key.Level),
-                q == null ? QuestionTypeEnum.Text : (QuestionTypeEnum)q.Type, q?.MultimediaId ?? Guid.Empty.ToString())
+                q == null ? QuestionType.Text : q.Type, q?.MultimediaId ?? Guid.Empty.ToString())
             {
                 SpecialityType = special,
                 SpecialityCatPrice = c.CatPrice ?? 0,

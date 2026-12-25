@@ -13,7 +13,7 @@ public class GameSessionCell
     public int Level { get; set; }
     public int TopicId { get; set; }
     public int? QuestionId { get; set; }
-    /// <summary>0 regular, 1 Cat, 2 Auction (the values of the Game's SpecialityTypesEnum).</summary>
+    /// <summary>A <see cref="SvoyaIgra.Shared.Entities.SpecialKind"/>.</summary>
     public int Special { get; set; }
     public int? CatPrice { get; set; }
     public string? TextOverride { get; set; }

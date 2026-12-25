@@ -144,11 +144,11 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         return cells.OrderBy(c => c.Round).ThenBy(c => c.TopicOrder).ThenBy(c => c.Level).Select(c =>
         {
             var q = c.QuestionId is { } qid && questions.TryGetValue(qid, out var found) ? found : null;
-            var special = (CellSpecial)c.Special;
+            var special = (SpecialKind)c.Special;
             return new BoardCellDto(
                 new CellKey(c.Round, c.TopicOrder, c.Level), c.TopicId, topics.GetValueOrDefault(c.TopicId, "?"),
                 q?.ToDto(), q == null ? null : authors.GetValueOrDefault(q.AuthorId),
-                special == CellSpecial.Cat && q != null ? topics.GetValueOrDefault(q.TopicId) : null,
+                special == SpecialKind.Cat && q != null ? topics.GetValueOrDefault(q.TopicId) : null,
                 special, c.CatPrice, c.TextOverride, c.AnswerOverride, c.IsChosen, c.PlayedAt,
                 excluded.Contains(c.TopicId) || (q != null && excluded.Contains(q.TopicId)),
                 q == null ? [] : playedBefore.Questions.GetValueOrDefault(q.Id, []));
@@ -188,7 +188,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                 if (row.All(c => c.Level != level))
                     cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = row.Key.Round, TopicOrder = row.Key.TopicOrder, Level = level, TopicId = row.First().TopicId }));
 
-        await FillQuestionsAsync(db, cells.Where(c => c.QuestionId == null && c.Special != (int)CellSpecial.Cat).ToList());
+        await FillQuestionsAsync(db, cells.Where(c => c.QuestionId == null && c.Special != (int)SpecialKind.Cat).ToList());
         await db.SaveChangesAsync();
     }
 
@@ -198,7 +198,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var cell = await CellAsync(db, sessionId, key);
         var topicId = await QuestionTopicOfCell(db, cell);
         var questions = await db.Set<Question>().AsNoTracking()
-            .Where(q => q.TopicId == topicId && (cell.Special == (int)CellSpecial.Cat || (int)q.Difficulty == key.Level))
+            .Where(q => q.TopicId == topicId && (cell.Special == (int)SpecialKind.Cat || (int)q.Difficulty == key.Level))
             .OrderBy(q => q.Id).ToListAsync();
         var excluded = await ExcludedTopics(db, sessionId).AnyAsync(t => t == topicId);
         if (excluded) return new OptionsDto<QuestionOptionDto>([], questions.Count);
@@ -219,7 +219,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var topicId = await QuestionTopicOfCell(db, cell);
         var question = await db.Set<Question>().AsNoTracking().FirstOrDefaultAsync(q => q.Id == questionId)
                        ?? throw new SetupRuleException("This question no longer exists.");
-        if (question.TopicId != topicId || (cell.Special != (int)CellSpecial.Cat && (int)question.Difficulty != key.Level))
+        if (question.TopicId != topicId || (cell.Special != (int)SpecialKind.Cat && (int)question.Difficulty != key.Level))
             throw new SetupRuleException("The question must be of the same topic and level.");
         if (await ExcludedTopics(db, sessionId).AnyAsync(t => t == topicId))
             throw new SetupRuleException("A person who plays today has a question in this topic.");
@@ -295,7 +295,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
             var from = c.Round == round && c.TopicOrder == topicOrder;
             var copy = Copy(c);
             (copy.Round, copy.TopicOrder) = from ? (toRound, toTopicOrder) : (round, topicOrder);
-            if (copy.Special == (int)CellSpecial.Cat && copy.Round != c.Round) copy.CatPrice = Nominal(copy.Round, copy.Level);
+            if (copy.Special == (int)SpecialKind.Cat && copy.Round != c.Round) copy.CatPrice = Nominal(copy.Round, copy.Level);
             return copy;
         }).ToList();
         CheckSpecialLimits(await db.Set<GameSessionCell>().AsNoTracking()
@@ -326,9 +326,9 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
 
     private static void CheckSpecialLimits(IEnumerable<GameSessionCell> cells)
     {
-        foreach (var kind in new[] { CellSpecial.Cat, CellSpecial.Auction, CellSpecial.DailyDouble })
+        foreach (var kind in new[] { SpecialKind.Cat, SpecialKind.Auction, SpecialKind.DailyDouble })
         {
-            var name = kind switch { CellSpecial.Cat => "Cats in a bag", CellSpecial.Auction => "Auctions", _ => "Daily Doubles" };
+            var name = kind switch { SpecialKind.Cat => "Cats in a bag", SpecialKind.Auction => "Auctions", _ => "Daily Doubles" };
             var marked = cells.Where(c => c.Special == (int)kind && c.Round <= RoundsCount).ToList();
             if (marked.GroupBy(c => c.Round).FirstOrDefault(g => g.Count() > MaxSpecialsPerRound) is { } round)
                 throw new SetupRuleException($"Round {round.Key} would have more than {MaxSpecialsPerRound} {name} (at most {MaxSpecialsPerRound} per round).");
@@ -337,7 +337,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         }
     }
 
-    public async Task SetSpecialAsync(Guid sessionId, CellKey key, CellSpecial special, int? catQuestionId = null, int? catPrice = null)
+    public async Task SetSpecialAsync(Guid sessionId, CellKey key, SpecialKind special, int? catQuestionId = null, int? catPrice = null)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var session = await WritableSessionAsync(db, sessionId);
@@ -350,8 +350,8 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
             Round = c.Round, TopicOrder = c.TopicOrder, Level = c.Level, Special = (int)special,
         } : c));
 
-        var wasCat = cell.Special == (int)CellSpecial.Cat;
-        if (special == CellSpecial.Cat)
+        var wasCat = cell.Special == (int)SpecialKind.Cat;
+        if (special == SpecialKind.Cat)
         {
             if (catPrice is not > 0) throw new SetupRuleException("A Cat in a bag needs a price.");
             if (catQuestionId == null) throw new SetupRuleException("A Cat in a bag needs a question from another topic.");
@@ -373,7 +373,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
             }
             cell.CatPrice = null;
         }
-        if (wasCat || special == CellSpecial.Cat)
+        if (wasCat || special == SpecialKind.Cat)
         {
             cell.TextOverride = null;
             cell.AnswerOverride = null;
@@ -448,7 +448,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     /// <summary>The topic a cell's question comes from: its own, or for a Cat the topic of the Cat's question.</summary>
     private static async Task<int> QuestionTopicOfCell(SvoyaIgraDbContext db, GameSessionCell cell)
     {
-        if (cell.Special != (int)CellSpecial.Cat || cell.QuestionId == null) return cell.TopicId;
+        if (cell.Special != (int)SpecialKind.Cat || cell.QuestionId == null) return cell.TopicId;
         return await db.Set<Question>().Where(q => q.Id == cell.QuestionId).Select(q => (int?)q.TopicId).FirstOrDefaultAsync() ?? cell.TopicId;
     }
 
@@ -465,7 +465,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     {
         var cells = db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId);
         var catTopics = db.Set<Question>()
-            .Where(q => cells.Any(c => c.Special == (int)CellSpecial.Cat && c.QuestionId == q.Id)).Select(q => q.TopicId);
+            .Where(q => cells.Any(c => c.Special == (int)SpecialKind.Cat && c.QuestionId == q.Id)).Select(q => q.TopicId);
         return cells.Select(c => c.TopicId).Union(catTopics);
     }
 
@@ -636,7 +636,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                 else if (c.Question == null) Error(c.Key, $"{Label(c)}: its question was deleted from the bank.");
                 if (c.Question != null && ChoiceQuestion.ProblemOf(c.Question.Type, c.TextOverride ?? c.Question.Text, c.AnswerOverride ?? c.Question.Answer) is { } problem)
                     Error(c.Key, $"{Label(c)}: a question with options: {problem}.");
-                if (c.Special == CellSpecial.Cat)
+                if (c.Special == SpecialKind.Cat)
                 {
                     if (c.CatPrice is not > 0) Error(c.Key, $"{Label(c)}: the Cat in a bag has no price.");
                     if (c.Question != null && excluded.Contains(c.Question.TopicId))

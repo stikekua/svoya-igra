@@ -1,8 +1,8 @@
+using SvoyaIgra.Shared.Entities;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.Shared.GameResults;
 using SvoyaIgra.Shared.Rules;
@@ -23,8 +23,8 @@ namespace SvoyaIgra.Game.ViewModels
         public bool IsSpecialQuestionOpen =>
             IsQuestion && _resultsRound != GameResultsFile.FinalRound && CurrentQuestion is { IsSpecial: true };
 
-        public bool IsAuctionOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialityTypesEnum.Auction;
-        public bool IsDailyDoubleOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialityTypesEnum.DailyDouble;
+        public bool IsAuctionOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialKind.Auction;
+        public bool IsDailyDoubleOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialKind.DailyDouble;
 
         /// <summary>The name of a Daily Double is on the play screen, before its question.</summary>
         public bool IsDailyDoubleIntro => IsDailyDoubleOpen && CurrentQuestion.SpecialIntroWasNotPlayed;

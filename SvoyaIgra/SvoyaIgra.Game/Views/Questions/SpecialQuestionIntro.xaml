@@ -6,7 +6,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:SvoyaIgra.Game.Views.Questions"
              xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen"
-             xmlns:enums="clr-namespace:SvoyaIgra.Game.Enums"
+             xmlns:entities="clr-namespace:SvoyaIgra.Shared.Entities;assembly=SvoyaIgra.Shared"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
     <Grid>        
@@ -18,9 +18,9 @@
             <play:StudioIntro.Style>
                 <Style TargetType="play:StudioIntro">
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Cat}"><Setter Property="Kind" Value="Cat"/></DataTrigger>
-                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Auction}"><Setter Property="Kind" Value="Auction"/></DataTrigger>
-                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.DailyDouble}"><Setter Property="Kind" Value="DailyDouble"/></DataTrigger>
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static entities:SpecialKind.Cat}"><Setter Property="Kind" Value="Cat"/></DataTrigger>
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static entities:SpecialKind.Auction}"><Setter Property="Kind" Value="Auction"/></DataTrigger>
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static entities:SpecialKind.DailyDouble}"><Setter Property="Kind" Value="DailyDouble"/></DataTrigger>
                     </Style.Triggers>
                 </Style>
             </play:StudioIntro.Style>
@@ -33,7 +33,7 @@
                 <Style TargetType="ContentControl" BasedOn="{StaticResource QuestionPanel}">
                     <Setter Property="Visibility" Value="Collapsed"/>
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.DailyDouble}">
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static entities:SpecialKind.DailyDouble}">
                             <Setter Property="Visibility" Value="Visible"/>
                         </DataTrigger>
                     </Style.Triggers>
@@ -68,7 +68,7 @@
             <Grid.Style>
                 <Style TargetType="Grid">
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.DailyDouble}">
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static entities:SpecialKind.DailyDouble}">
                             <Setter Property="Visibility" Value="Collapsed"/>
                         </DataTrigger>
                     </Style.Triggers>
@@ -80,7 +80,7 @@
                     <Style TargetType="play:CubeScreen" BasedOn="{StaticResource {x:Type play:CubeScreen}}">
                         <Setter Property="Pictogram" Value="{StaticResource CatPictogram}"/>
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Auction}">
+                            <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static entities:SpecialKind.Auction}">
                                 <Setter Property="Pictogram" Value="{StaticResource AuctionPictogram}"/>
                             </DataTrigger>
                         </Style.Triggers>

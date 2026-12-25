@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Entities;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -6,7 +7,6 @@ using System.Media;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Game.Services;
@@ -173,10 +173,10 @@ public static class GameFiles
     };
 
     /// <summary>The intro video of a Cat or an Auction, or null; a Daily Double has none.</summary>
-    public static string IntroOf(SpecialityTypesEnum special) => special switch
+    public static string IntroOf(SpecialKind special) => special switch
     {
-        SpecialityTypesEnum.Cat => Video("Cat.wmv"),
-        SpecialityTypesEnum.Auction => Video("Auction.wmv"),
+        SpecialKind.Cat => Video("Cat.wmv"),
+        SpecialKind.Auction => Video("Auction.wmv"),
         _ => null,
     };
 

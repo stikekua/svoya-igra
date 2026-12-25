@@ -7,7 +7,6 @@
 // Without either the parts run as one game, phase after phase: slower, and the only run that goes through every Next.
 using System.Diagnostics;
 using System.IO;
-using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.GameSmoke;

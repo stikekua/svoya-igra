@@ -573,18 +573,18 @@ namespace SvoyaIgra.Game.ViewModels
         public IReadOnlyList<SpecialIntroTopic> SpecialIntroTopics =>
             (CurrentRoundQuestions ?? []).Select(t =>
             {
-                var open = CurrentQuestion.SpecialityType == SpecialityTypesEnum.Auction && t.Questions.Contains(CurrentQuestion);
+                var open = CurrentQuestion.SpecialityType == SpecialKind.Auction && t.Questions.Contains(CurrentQuestion);
                 return new SpecialIntroTopic(open ? t.Name : "", open);
             }).ToList();
 
-        public bool IsPictureQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Picture;
-        public bool IsPictureSeriesQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries;
+        public bool IsPictureQuestion => CurrentQuestion.QuestionType == QuestionType.Picture;
+        public bool IsPictureSeriesQuestion => CurrentQuestion.QuestionType == QuestionType.PictureSeries;
         /// <summary>The play screen shows a picture question now: not its topic and price, a special intro or the final's topic.</summary>
         public bool IsPictureOnScreen =>
             IsQuestion && (IsPictureQuestion || IsPictureSeriesQuestion) && !IntroTime.IsRunning && !Final.IsTopicOnScreen && !IsAnswerScreenShown
             && !(CurrentQuestion.IsSpecial && CurrentQuestion.SpecialIntroWasNotPlayed);
-        public bool IsMusicQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Musical;
-        public bool IsVideoQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Video;
+        public bool IsMusicQuestion => CurrentQuestion.QuestionType == QuestionType.Musical;
+        public bool IsVideoQuestion => CurrentQuestion.QuestionType == QuestionType.Video;
         public bool IsMediaQuestion => IsMusicQuestion || IsVideoQuestion;
 
 
@@ -1108,9 +1108,9 @@ namespace SvoyaIgra.Game.ViewModels
                     ImageSourceQuestion = null;
                     LoadAnswer();
 
-                    if (CurrentQuestion.QuestionType == QuestionTypeEnum.Picture) ShowPictureInQuestionMethod(MultimediaForEnum.Question);
-                    else if (CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries) LoadPictureSeries();
-                    else if (CurrentQuestion.QuestionType == QuestionTypeEnum.Choice) LoadChoice();
+                    if (CurrentQuestion.QuestionType == QuestionType.Picture) ShowPictureInQuestionMethod(MultimediaForEnum.Question);
+                    else if (CurrentQuestion.QuestionType == QuestionType.PictureSeries) LoadPictureSeries();
+                    else if (CurrentQuestion.QuestionType == QuestionType.Choice) LoadChoice();
                     break;
 
                 default:
@@ -1181,8 +1181,8 @@ namespace SvoyaIgra.Game.ViewModels
         {
             var preferred = mediaFor == MultimediaForEnum.Answer ? MediaType.None : CurrentQuestion.QuestionType switch
             {
-                QuestionTypeEnum.Musical => MediaType.Audio,
-                QuestionTypeEnum.Video => MediaType.Video,
+                QuestionType.Musical => MediaType.Audio,
+                QuestionType.Video => MediaType.Video,
                 _ => MediaType.Image,
             };
             var choice = _multimediaService.ChooseMultimedia(CurrentQuestion.MediaLink, mediaFor, preferred);
@@ -1327,7 +1327,7 @@ namespace SvoyaIgra.Game.ViewModels
             Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} opened");
             // A Cat or an Auction has its own intro video; a regular question shows its topic and price first.
             if (!CurrentQuestion.IsSpecial && QuestionIntroSeconds > 0) IntroTime.Start(QuestionIntroSeconds);
-            if (CurrentQuestion.SpecialityType == SpecialityTypesEnum.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
+            if (CurrentQuestion.SpecialityType == SpecialKind.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
             else ScoreBoardText = CurrentQuestion.Price.ToString();
 
             OnPropertyChanged(nameof(CurrentRoundQuestions));
@@ -1343,11 +1343,11 @@ namespace SvoyaIgra.Game.ViewModels
                 return;
             }
 
-            if (CurrentQuestion.QuestionType == QuestionTypeEnum.Musical)
+            if (CurrentQuestion.QuestionType == QuestionType.Musical)
             {
                 _media.Play(MediaRole.Music, whatToPlay.path);
             }
-            else if (CurrentQuestion.QuestionType == QuestionTypeEnum.Video)
+            else if (CurrentQuestion.QuestionType == QuestionType.Video)
             {
                 _media.Play(MediaRole.Video, whatToPlay.path);
             }
