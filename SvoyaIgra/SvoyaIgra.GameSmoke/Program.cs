@@ -31,6 +31,7 @@ using SvoyaIgra.Dal.Services;
 using SvoyaIgra.Btn.WSTestServer;
 using SvoyaIgra.Game;
 using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Game.ViewModels;

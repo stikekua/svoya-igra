@@ -1,6 +1,6 @@
 using System;
 using System.Windows.Markup;
-using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Game.Views.PlayScreen;
 

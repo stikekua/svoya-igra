@@ -8,6 +8,7 @@
 using System.Diagnostics;
 using System.IO;
 using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.GameSmoke;
 

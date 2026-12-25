@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
 using SvoyaIgra.Game;
 using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Game.ViewModels;

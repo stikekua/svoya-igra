@@ -17,6 +17,7 @@ using SvoyaIgra.Shared.Entities;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Game.Helpers;
 using Topic = SvoyaIgra.Game.Metadata.Topic;
 using Question = SvoyaIgra.Game.Metadata.Question;
@@ -242,14 +243,7 @@ namespace SvoyaIgra.Game.ViewModels
                 if (_gamePhase != value)
                 {
                     _gamePhase = value;
-                    _resultsRound = (GamePhaseEnum)value switch
-                    {
-                        GamePhaseEnum.FirstRound => 1,
-                        GamePhaseEnum.SecondRound => 2,
-                        GamePhaseEnum.ThirdRound => 3,
-                        GamePhaseEnum.FinalRoundIntro or GamePhaseEnum.FinalRound => GameResultsFile.FinalRound,
-                        _ => _resultsRound,
-                    };
+                    _resultsRound = GamePhases.RoundOf((GamePhaseEnum)value) ?? _resultsRound;
                     if (value != (int)GamePhaseEnum.Results) IsHistoryShown = false;
                     else OnGameFinished();
                     OnPropertyChanged(nameof(GamePhase));
@@ -259,7 +253,7 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(CanStartButtonTest));
                     NotifyPhaseNavigation();
                     NotifyLayout();
-                    if (value != (int)GamePhaseEnum.Question) Log($"Phase: {PhaseName((GamePhaseEnum)value)}");
+                    if (value != (int)GamePhaseEnum.Question) Log($"Phase: {GamePhases.Name((GamePhaseEnum)value)}");
                     if (value != (int)GamePhaseEnum.PreGame && !_isGameStarted)
                     {
                         _isGameStarted = true;
@@ -628,34 +622,6 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region Phase navigation
 
-        /// <summary>Order of Back / Next. PreGame is not in it: after Start the setup is the Setup overlay.</summary>
-        public static IReadOnlyList<GamePhaseEnum> PhaseOrder { get; } =
-        [
-            GamePhaseEnum.GameIntro, GamePhaseEnum.TopicsPreview,
-            GamePhaseEnum.FirstRoundIntro, GamePhaseEnum.FirstRound,
-            GamePhaseEnum.SecondRoundIntro, GamePhaseEnum.SecondRound,
-            GamePhaseEnum.ThirdRoundIntro, GamePhaseEnum.ThirdRound,
-            GamePhaseEnum.FinalRoundIntro, GamePhaseEnum.FinalRound, GamePhaseEnum.Results,
-        ];
-
-        /// <summary>Phase names as on the cockpit's phase radio buttons.</summary>
-        public static string PhaseName(GamePhaseEnum phase) => phase switch
-        {
-            GamePhaseEnum.PreGame => "PreGame",
-            GamePhaseEnum.GameIntro => "Game Intro",
-            GamePhaseEnum.TopicsPreview => "Topics preview",
-            GamePhaseEnum.FirstRoundIntro => "1st round Intro",
-            GamePhaseEnum.FirstRound => "1st round",
-            GamePhaseEnum.SecondRoundIntro => "2nd round Intro",
-            GamePhaseEnum.SecondRound => "2nd round",
-            GamePhaseEnum.ThirdRoundIntro => "3rd round Intro",
-            GamePhaseEnum.ThirdRound => "3rd round",
-            GamePhaseEnum.FinalRoundIntro => "Final round Intro",
-            GamePhaseEnum.FinalRound => "Final round",
-            GamePhaseEnum.Results => "Results",
-            _ => phase.ToString(),
-        };
-
         public bool HasFinalQuestion => !string.IsNullOrWhiteSpace(FinalQuestion?.QuestionText);
 
         /// <summary>The final is the Question phase with the final question (FinalRound switches to Question at once).</summary>
@@ -671,28 +637,14 @@ namespace SvoyaIgra.Game.ViewModels
         public GamePhaseEnum? BackPhase => StepPhase(-1);
         public string NextPhaseLabel =>
             IsFinalStrikePhase && NextPhase == GamePhaseEnum.Question ? "Next: Final question ▶"
-            : NextPhase is { } p ? $"Next: {PhaseName(p)} ▶" : "Next ▶";
-        public string BackPhaseLabel => BackPhase is { } p ? $"◀ Back: {PhaseName(p)}" : "◀ Back";
+            : NextPhase is { } p ? $"Next: {GamePhases.Name(p)} ▶" : "Next ▶";
+        public string BackPhaseLabel => BackPhase is { } p ? $"◀ Back: {GamePhases.Name(p)}" : "◀ Back";
 
         public RelayCommand NextPhaseCommand { get; set; }
         public RelayCommand BackPhaseCommand { get; set; }
 
-        private GamePhaseEnum? StepPhase(int direction)
-        {
-            if (IsFinalQuestionOpen) return direction > 0 ? GamePhaseEnum.Results : GamePhaseEnum.FinalRound;
-            if (IsQuestion) return null; // close the round question first
-            // Strikes first: Next opens the final question once one topic is left.
-            if (IsFinalStrikePhase) return direction > 0 ? (CanOpenFinal ? GamePhaseEnum.Question : null) : GamePhaseEnum.FinalRoundIntro;
-            var order = (IList<GamePhaseEnum>)PhaseOrder;
-            var i = order.IndexOf((GamePhaseEnum)GamePhase);
-            if (i < 0) return null;
-            for (i += direction; i >= 0 && i < order.Count; i += direction)
-            {
-                if (order[i] == GamePhaseEnum.FinalRound && !HasFinalTopics) continue; // no empty final on the play screen
-                return order[i];
-            }
-            return null;
-        }
+        private GamePhaseEnum? StepPhase(int direction) =>
+            GamePhases.Step((GamePhaseEnum)GamePhase, direction, new PhaseState(IsQuestion && !IsFinalQuestionOpen, IsFinalQuestionOpen, HasFinalTopics, CanOpenFinal));
 
         private void NotifyPhaseNavigation()
         {

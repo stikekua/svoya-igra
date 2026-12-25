@@ -1,4 +1,4 @@
-﻿namespace SvoyaIgra.Game.Enums;
+namespace SvoyaIgra.Shared.Rules;
 
 public enum GamePhaseEnum
 {

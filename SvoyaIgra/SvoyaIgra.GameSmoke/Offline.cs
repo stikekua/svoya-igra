@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Offline;
 using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Game.Helpers;
 using SvoyaIgra.Shared.GameResults;
 using SvoyaIgra.Dal.Services;
