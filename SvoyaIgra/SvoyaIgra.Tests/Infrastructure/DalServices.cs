@@ -24,7 +24,7 @@ public abstract class DalTestBase<TDb>(TDb db) : IAsyncLifetime where TDb : Test
     protected Seed Seed { get; } = new(db);
     protected DalServices Dal { get; } = new(db);
 
-    public Task InitializeAsync() => Db.ResetAsync();
+    public async ValueTask InitializeAsync() => await Db.ResetAsync();
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

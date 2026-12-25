@@ -32,13 +32,13 @@ public abstract class TestDatabase : IAsyncLifetime
     public virtual GameDbMigrationContext CreateGameMigrationContext() =>
         new(Options<GameDbMigrationContext>(DbConstants.SchemaGame));
 
-    public virtual async Task InitializeAsync()
+    public virtual async ValueTask InitializeAsync()
     {
         await using (var qbank = CreateQBankMigrationContext()) await qbank.Database.MigrateAsync();
         await using (var game = CreateGameMigrationContext()) await game.Database.MigrateAsync();
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         await using var ctx = CreateContext();
         await ctx.Database.EnsureDeletedAsync();
@@ -108,7 +108,7 @@ public sealed class PostgreSqlTestDatabase : TestDatabase
     public override GameDbMigrationContext CreateGameMigrationContext() =>
         new GameDbMigrationPostgreSqlContext(Options<GameDbMigrationPostgreSqlContext>(DbConstants.SchemaGame));
 
-    public override async Task InitializeAsync()
+    public override async ValueTask InitializeAsync()
     {
         var container = await Container.Value;
         _connectionString = new NpgsqlConnectionStringBuilder(container.GetConnectionString())

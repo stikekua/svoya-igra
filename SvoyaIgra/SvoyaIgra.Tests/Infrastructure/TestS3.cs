@@ -38,7 +38,7 @@ public sealed class TestS3 : IAsyncLifetime
     /// <summary>A client of the test bucket, for arranging and checking objects behind the store's back.</summary>
     public IAmazonS3 Client { get; private set; } = null!;
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         var container = await Container.Value;
         Options = new MultimediaStoreOptions
@@ -70,7 +70,7 @@ public sealed class TestS3 : IAsyncLifetime
     public async Task PutAsync(string key, string content) =>
         await Client.PutObjectAsync(new PutObjectRequest { BucketName = Bucket, Key = key, ContentBody = content });
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         var objects = await Client.ListObjectsV2Async(new ListObjectsV2Request { BucketName = Bucket });
         foreach (var o in objects.S3Objects ?? []) await Client.DeleteObjectAsync(Bucket, o.Key);

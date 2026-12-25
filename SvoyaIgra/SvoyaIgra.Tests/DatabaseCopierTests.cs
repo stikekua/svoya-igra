@@ -11,13 +11,13 @@ namespace SvoyaIgra.Tests;
 public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, PostgreSqlTestDatabase postgreSql)
     : IClassFixture<SqlServerTestDatabase>, IClassFixture<PostgreSqlTestDatabase>, IAsyncLifetime
 {
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await sqlServer.ResetAsync();
         await postgreSql.ResetAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Fact]
     public async Task Sql_server_to_postgresql_keeps_ids_and_rows_and_converts_local_game_times_to_utc()

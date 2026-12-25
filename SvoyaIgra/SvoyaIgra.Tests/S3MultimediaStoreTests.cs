@@ -10,9 +10,9 @@ public sealed class S3MultimediaStoreTests : IAsyncLifetime
 {
     private readonly TestS3 _s3 = new();
 
-    public Task InitializeAsync() => _s3.InitializeAsync();
+    public ValueTask InitializeAsync() => _s3.InitializeAsync();
 
-    public Task DisposeAsync() => _s3.DisposeAsync();
+    public ValueTask DisposeAsync() => _s3.DisposeAsync();
 
     [Fact]
     public async Task Saved_file_is_in_the_bucket_under_a_lower_case_id_and_in_the_cache()
