@@ -40,7 +40,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261028125144_InitialCreate') THEN
     INSERT INTO "Game"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261028125144_InitialCreate', '10.0.14');
+    VALUES ('20261028125144_InitialCreate', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -87,7 +87,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261105144537_GameResults') THEN
     INSERT INTO "Game"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261105144537_GameResults', '10.0.14');
+    VALUES ('20261105144537_GameResults', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -214,7 +214,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083449_AddSessionSetup') THEN
     INSERT INTO "Game"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261111083449_AddSessionSetup', '10.0.14');
+    VALUES ('20261111083449_AddSessionSetup', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -253,7 +253,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "Game"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111181153_AddAway') THEN
     INSERT INTO "Game"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261111181153_AddAway', '10.0.14');
+    VALUES ('20261111181153_AddAway', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;

@@ -84,7 +84,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261028125142_InitialCreate') THEN
     INSERT INTO "QBank"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261028125142_InitialCreate', '10.0.14');
+    VALUES ('20261028125142_InitialCreate', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -115,7 +115,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261111083439_AddPerson') THEN
     INSERT INTO "QBank"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261111083439_AddPerson', '10.0.14');
+    VALUES ('20261111083439_AddPerson', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
