@@ -1799,52 +1799,23 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                if (SelectedPlayerIndex > -1)
-                {
-                    switch ((string)obj)
-                    {
-                        case "+":
-                            Players[SelectedPlayerIndex].Score += ScoreToChange;
-                            OnPropertyChanged(nameof(Players));
-                            RecordScoreChange(SelectedPlayerIndex, ScoreToChange); // before an auto-close records the question
-                            if (IsChoiceQuestionOpen)
-                            {
-                                RevealChoice(); // the right option lights up: the host closes the question when everybody saw it
-                                SelectPlayerMethod(-1);
-                            }
-                            else if (GamePhase == (int)GamePhaseEnum.Question && AutoCloseuestionOnPositiveAnswer)
-                            {
-                                CloseQuestionMethod(null);
-                                //ChangeGamePhaseMethod(ActualRoundGamePhase);
-                            }
-                            if (!IsChoiceQuestionOpen) ScoreBoardText = "0"; // still open there, with its price
-                            break;
-                        case "-":
-                            Players[SelectedPlayerIndex].Score -= ScoreToChange;
-                            OnPropertyChanged(nameof(Players));
-                            RecordScoreChange(SelectedPlayerIndex, -ScoreToChange);
-                            if (IsSpecialQuestionOpen || IsChoiceDecided)
-                            {
-                                StopQuestionTimer();
-                                SelectPlayerMethod(-1); // nobody else answers a Cat, an Auction or the last option left
-                            }
-                            else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && AutoNextPLayerOnNegativeAnswer)
-                            {
-                                // After the fourth press the server has no next one and repeats its message, so nothing would deselect.
-                                if (AnswerQueue.Count > 0 && AnswerQueue[^1].IsCurrent) SelectPlayerMethod(-1);
-                                RequestNextPlayerMethod(null);
-                            }
+                if (SelectedPlayerIndex < 0 || obj is not ("+" or "-")) return;
+                var isRight = obj is "+";
+                var outcome = AnswerRules.After(new AnswerSituation(isRight, IsChoiceQuestionOpen, IsChoiceDecided, IsSpecialQuestionOpen,
+                    IsManualSelection, IsQuestion && AutoCloseuestionOnPositiveAnswer, AutoNextPLayerOnNegativeAnswer,
+                    IsLastInQueue: AnswerQueue.Count > 0 && AnswerQueue[^1].IsCurrent));
 
-                            break;
-                        default:
-                            break;
-                    }
-                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Manual)
-                    {
-                        SelectPlayerMethod(-1);
-                    }
+                var delta = isRight ? ScoreToChange : -ScoreToChange;
+                Players[SelectedPlayerIndex].Score += delta;
+                OnPropertyChanged(nameof(Players));
+                RecordScoreChange(SelectedPlayerIndex, delta); // before the question is closed, which is recorded too
 
-                }
+                if (outcome.RevealRight) RevealChoice();
+                if (outcome.StopTimer) StopQuestionTimer();
+                if (outcome.Close) CloseQuestionMethod(null);
+                if (outcome.ClearAmount) ScoreBoardText = "0";
+                if (outcome.Deselect) SelectPlayerMethod(-1);
+                if (outcome.AskNext) RequestNextPlayerMethod(null);
             }
             catch (Exception e)
             {
