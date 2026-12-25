@@ -13,7 +13,7 @@
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsButtonsConnected}" Value="True">
+                                <DataTrigger Binding="{Binding Buttons.IsConnected}" Value="True">
                                     <Setter Property="Visibility" Value="Collapsed"/>
                                 </DataTrigger>
                             </Style.Triggers>
@@ -21,9 +21,9 @@
                     </StackPanel.Style>
                     <TextBlock Text="Buttons are not connected" FontSize="16" FontWeight="Bold" Foreground="#C62828"
                                VerticalAlignment="Center" Margin="0 0 12 0"/>
-                    <TextBox Text="{Binding ButtonServerAddress}" Width="170" FontSize="15" VerticalAlignment="Center" Margin="0 0 8 0"/>
-                    <Button Content="Connect" Command="{Binding ConnectButtonsServerCommand}" FontSize="15" Padding="12 6"/>
-                    <TextBlock Text="{Binding ButtonsConnectionStatus}" FontSize="14" Foreground="#555"
+                    <TextBox Text="{Binding Buttons.Address}" Width="170" FontSize="15" VerticalAlignment="Center" Margin="0 0 8 0"/>
+                    <Button Content="Connect" Command="{Binding Buttons.ConnectCommand}" FontSize="15" Padding="12 6"/>
+                    <TextBlock Text="{Binding Buttons.Status}" FontSize="14" Foreground="#555"
                                VerticalAlignment="Center" Margin="12 0 0 0"/>
                 </StackPanel>
 

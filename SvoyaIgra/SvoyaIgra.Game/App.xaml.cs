@@ -60,6 +60,7 @@ namespace SvoyaIgra.Game
                 services.AddDiRegistration(_config);
 
                 // Register all ViewModels.
+                services.AddSingleton<ButtonsViewModel>();
                 services.AddSingleton<GameViewModel>();
                 services.AddSingleton<QuestionsSetupViewModel>();
                 services.AddSingleton<ThemeViewModel>();

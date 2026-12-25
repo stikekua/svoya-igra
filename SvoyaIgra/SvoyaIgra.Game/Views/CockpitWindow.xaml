@@ -110,7 +110,7 @@
                 </TextBlock>
                 <TextBlock Style="{StaticResource DefaultTextBlock}" Margin="0 0 20 0">
                     <Run Text="Buttons:" FontWeight="Bold"/>
-                    <Run Text="{Binding ButtonsConnectionStatus, Mode=OneWay}"/>
+                    <Run Text="{Binding Buttons.Status, Mode=OneWay}"/>
                 </TextBlock>
                 <Button Content="📝 Note" Command="{Binding ShowNoteCommand}" Padding="12 4" Margin="0 0 8 0"
                         ToolTip="A note to this game: what to fix or check (N in the question panel)"/>
@@ -310,8 +310,8 @@
                                     </Style>
                                 </StackPanel.Resources>
                                 <Button Content="Ready (RCA)" Command="{Binding SetReadyForAnswersCommand}"/>
-                                <Button Content="Next" Command="{Binding RequestNextPlayerCommand}"/>
-                                <Button Content="Reset" Command="{Binding ResetButtonsStateCommand}"/>
+                                <Button Content="Next" Command="{Binding Buttons.NextCommand}"/>
+                                <Button Content="Reset" Command="{Binding Buttons.ResetCommand}"/>
                             </StackPanel>
                         </StackPanel>
                     </GroupBox>

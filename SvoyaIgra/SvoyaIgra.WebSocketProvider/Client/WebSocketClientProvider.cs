@@ -9,7 +9,20 @@ namespace SvoyaIgra.WebSocketProvider.Client
     public delegate void ErrorEventHandler(string message);
     public delegate void MessageReceivedEventHandler(string message);
 
-    public class WebSocketClientProvider : IDisposable
+    /// <summary>One connection to a button server; its events come on a thread of its own.</summary>
+    public interface IWebSocketClient : IDisposable
+    {
+        event ClosedEventHandler? Closed;
+        event OpenedEventHandler? Opened;
+        event ErrorEventHandler? Error;
+        event MessageReceivedEventHandler? Received;
+
+        /// <summary>False when the server is not there.</summary>
+        bool Connect();
+        bool Send(string message);
+    }
+
+    public class WebSocketClientProvider : IWebSocketClient
     {
         private static readonly ILog _log = LogManager.GetLogger(typeof(WebSocketClientProvider));
 

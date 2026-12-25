@@ -12,6 +12,7 @@ using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Shared.GameResults;
 using SvoyaIgra.Shared.Rules;
+using SvoyaIgra.WebSocketProvider.Client;
 
 namespace SvoyaIgra.Game.Tests;
 
@@ -30,6 +31,7 @@ public sealed class TestGame : IDisposable
     public FakeWindows Windows { get; } = new();
     public FakeMessages Messages { get; } = new();
     public FakeFiles Files { get; } = new();
+    public FakeConnection Connection { get; } = new();
     public GameResultsRecorder Results { get; }
     public string Folder { get; }
     public Guid Session { get; }
@@ -37,7 +39,8 @@ public sealed class TestGame : IDisposable
     private readonly bool _ownsFolder;
 
     /// <param name="before">The same session after a restart: a new view model on the same results file.</param>
-    public TestGame(int players = 4, TestGame? before = null)
+    /// <param name="connected">False: a game without buttons.</param>
+    public TestGame(int players = 4, TestGame? before = null, bool connected = true)
     {
         _ownsFolder = before == null;
         Folder = before?.Folder ?? Directory.CreateTempSubdirectory("svoyaigra-game-tests").FullName;
@@ -46,12 +49,14 @@ public sealed class TestGame : IDisposable
         var setup = DispatchProxy.Create<ISessionSetupService, FakeSetup>();
         Setup = (FakeSetup)(object)setup;
         Vm = new GameViewModel(Files, Results, setup,
-            new PlayScreenThemeService(Options.Create(new PlayScreenThemeOptions { Path = Path.Combine(Folder, "theme.json") })), Messages, Media, Windows)
+            new PlayScreenThemeService(Options.Create(new PlayScreenThemeOptions { Path = Path.Combine(Folder, "theme.json") })), Messages, Media, Windows,
+            new ButtonsViewModel(address => { Connection.Address = address; return Connection; }, Messages))
         {
             QuestionIntroSeconds = 0,
             AutoCloseuestionOnPositiveAnswer = false,
             AutoNextPLayerOnNegativeAnswer = true,
         };
+        if (connected) Vm.Buttons.ConnectCommand.Execute(null);
         // As Load into game does it.
         Vm.SetPlayerCount(players);
         Vm.SessionId = Session;
@@ -89,7 +94,7 @@ public sealed class TestGame : IDisposable
 
     /// <summary>What the hub sends: who pressed, in order, and which of them it has selected (1 = the first).</summary>
     public void Hub(int selected, params int[] pressed) =>
-        Vm.ButtonsMessageText = $"{selected};{string.Join(";", Enumerable.Range(0, 4).Select(i => i < pressed.Length ? 1 << pressed[i] : 0))}";
+        Connection.Receive($"{selected};{string.Join(";", Enumerable.Range(0, 4).Select(i => i < pressed.Length ? 1 << pressed[i] : 0))}");
 
     public void Right() => Vm.ChangePlayerScoreCommand.Execute("+");
     public void Wrong() => Vm.ChangePlayerScoreCommand.Execute("-");
@@ -152,6 +157,42 @@ public sealed class FakeMedia : IPlayScreenMedia
         Calls.Add(call);
         if (Failure != null) throw Failure;
     }
+}
+
+/// <summary>The hub of the buttons.</summary>
+public sealed class FakeConnection : IWebSocketClient
+{
+    public string? Address { get; set; }
+    public List<string> Sent { get; } = [];
+
+    /// <summary>What Connect answers; with an exception it throws.</summary>
+    public bool IsThere { get; set; } = true;
+    public Exception? Failure { get; set; }
+    public bool IsDisposed { get; private set; }
+
+    public event ClosedEventHandler? Closed;
+    public event OpenedEventHandler? Opened;
+    public event SvoyaIgra.WebSocketProvider.Client.ErrorEventHandler? Error; // System.IO has one too
+    public event MessageReceivedEventHandler? Received;
+
+    public bool Connect()
+    {
+        if (Failure != null) throw Failure;
+        if (IsThere) Opened?.Invoke();
+        else Closed?.Invoke(); // as WebSocketSharp does it
+        return IsThere;
+    }
+
+    public bool Send(string message)
+    {
+        Sent.Add(message);
+        return true;
+    }
+
+    public void Receive(string message) => Received?.Invoke(message);
+    public void Drop() => Closed?.Invoke();
+    public void Fail(string message) => Error?.Invoke(message);
+    public void Dispose() => IsDisposed = true;
 }
 
 public sealed class FakeWindows : IGameWindows

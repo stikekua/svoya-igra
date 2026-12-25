@@ -225,21 +225,21 @@ public static partial class Program
 
         // The spare Yellow button of a 3-player game queues nobody.
         vm.PlayerSelectionMode = PlayerSelectionModeEnum.Auto;
-        vm.ButtonsMessageText = "1;8;0;0;0";
+        vm.Buttons.Receive("1;8;0;0;0");
         await Step(300);
         Check(vm.AnswerQueue.Count == 0 && vm.Players.All(p => !p.isInQueue && !p.isSelected), "offline: a press of the spare Yellow button queues nobody");
-        vm.ButtonsMessageText = "1;8;1;0;0";
+        vm.Buttons.Receive("1;8;1;0;0");
         await Step(300);
         Check(vm.AnswerQueue.Select(e => e.Name).SequenceEqual([vm.Players[0].Name]) && vm.Players[0].isInQueue,
             $"offline: Red after the spare button is queued (got {string.Join(", ", vm.AnswerQueue.Select(e => e.Name))})");
         Check(vm.AnswerQueue.All(e => !e.IsCurrent) && vm.SelectedPlayerIndex == -1, "offline: the spare button selected by the server lights no lamp");
-        vm.ButtonsMessageText = "2;8;1;0;0";
+        vm.Buttons.Receive("2;8;1;0;0");
         await Step(300);
         Check(vm.AnswerQueue.Single().IsCurrent && vm.SelectedPlayerIndex == 0, "offline: Red selected by the server after the spare button is lit");
-        vm.ButtonsMessageText = "2;1;8;2;0";
+        vm.Buttons.Receive("2;1;8;2;0");
         await Step(300);
         Check(vm.AnswerQueue.All(e => !e.IsCurrent) && vm.SelectedPlayerIndex == -1, "offline: the spare button selected after Red lights no lamp, not Green's");
-        vm.ButtonsMessageText = ButtonMessageDecoder.EmptyMessage;
+        vm.Buttons.Receive(ButtonMessageDecoder.EmptyMessage);
         vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
         var mediaRoot = Environment.GetEnvironmentVariable("MultimediaStore__RootPath")!;
         var withMedia = game.Cells.FirstOrDefault(c => c.MultimediaId != "00000000-0000-0000-0000-000000000000");

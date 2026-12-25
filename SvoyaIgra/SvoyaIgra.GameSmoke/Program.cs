@@ -161,15 +161,15 @@ public static partial class Program
         // Button test before any server connection: says so, no MessageBox.
         vm.StartButtonTestCommand.Execute(null);
         await Step(500);
-        Check(vm.IsButtonTestRunning && !vm.IsButtonsConnected, "button test runs without a buttons server");
+        Check(vm.IsButtonTestRunning && !vm.Buttons.IsConnected, "button test runs without a buttons server");
         Check(Texts("ButtonTestPanel").Contains("Connect"), "the test without a server offers Connect");
         vm.EndButtonTestCommand.Execute(null);
         await Step(300);
         Check(!vm.IsButtonTestRunning, "button test ends without a buttons server");
         }
 
-        vm.ButtonServerAddress = buttons;
-        vm.ConnectButtonsServerCommand.Execute(null);
+        vm.Buttons.Address = buttons;
+        vm.Buttons.ConnectCommand.Execute(null);
         var dal = App.ServiceProvider.GetRequiredService<ISessionSetupService>();
         var playingAuthor = await PrepareSession(setup, dal, lang);
         var sessionId = setup.GameId;
@@ -1140,7 +1140,7 @@ public static partial class Program
         Check(vm.CanStartButtonTest, $"{where}: button test can start");
         vm.StartButtonTestCommand.Execute(null);
         await Step(800);
-        Check(vm.IsButtonTestRunning && vm.IsButtonsConnected, $"{where}: button test runs with buttons connected");
+        Check(vm.IsButtonTestRunning && vm.Buttons.IsConnected, $"{where}: button test runs with buttons connected");
         Check(Views().Contains("ButtonTestPanel") && Views().Contains("ButtonTestScreen"), $"{where}: the test shows in the cockpit and on the play screen");
         buzzer.Send("Green");
         await Step(1200);
@@ -1490,7 +1490,7 @@ public static partial class Program
         vm.CloseQuestionCommand.Execute(null);
         _questionsPlayed++;
         await Step(1000);
-        Check(vm.GamePhase != (int)GamePhaseEnum.Question && !vm.IsChoiceQuestionOpen && vm.ButtonsMessageText.EndsWith("0;0;0;0"), $"{name}: closes back to the round, the queue is empty");
+        Check(vm.GamePhase != (int)GamePhaseEnum.Question && !vm.IsChoiceQuestionOpen && vm.Buttons.Queue.EndsWith("0;0;0;0"), $"{name}: closes back to the round, the queue is empty");
     }
 
     /// <summary>Clicks the button of the visible Cat / Auction panel with that command parameter: the bindings are checked too.</summary>

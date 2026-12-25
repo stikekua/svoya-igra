@@ -133,7 +133,7 @@
                 <Border.Style>
                     <Style TargetType="Border" BasedOn="{StaticResource Step}">
                         <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsButtonsConnected}" Value="False">
+                            <DataTrigger Binding="{Binding Buttons.IsConnected}" Value="False">
                                 <Setter Property="BorderBrush" Value="{StaticResource Unfinished}"/>
                             </DataTrigger>
                         </Style.Triggers>
@@ -142,15 +142,15 @@
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="3. Buttons" Style="{StaticResource StepTitle}"/>
-                        <TextBox Text="{Binding ButtonServerAddress}" Width="170" FontSize="15" VerticalAlignment="Center" Margin="0 0 8 0"/>
-                        <Button Content="Connect" Command="{Binding ConnectButtonsServerCommand}"/>
-                        <Button Content="Disconnect" Command="{Binding DisconnectButtonsServerCommand}"/>
-                        <TextBlock Text="{Binding ButtonsConnectionStatus}" Style="{StaticResource StepStatus}"/>
+                        <TextBox Text="{Binding Buttons.Address}" Width="170" FontSize="15" VerticalAlignment="Center" Margin="0 0 8 0"/>
+                        <Button Content="Connect" Command="{Binding Buttons.ConnectCommand}"/>
+                        <Button Content="Disconnect" Command="{Binding Buttons.DisconnectCommand}"/>
+                        <TextBlock Text="{Binding Buttons.Status}" Style="{StaticResource StepStatus}"/>
                     </StackPanel>
                     <Expander Header="Log" Margin="150 8 0 0" IsExpanded="False">
                         <StackPanel>
-                            <ListView ItemsSource="{Binding WsLogOC}" Height="110"
-                                      SelectedIndex="{Binding WsLogSelectedIndex, Mode=OneWay}"
+                            <ListView ItemsSource="{Binding Buttons.Log}" Height="110"
+                                      SelectedIndex="{Binding Buttons.LogSelectedIndex, Mode=OneWay}"
                                       SelectionChanged="Log_SelectionChanged">
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
@@ -158,7 +158,7 @@
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
-                            <Button Content="Clear log" HorizontalAlignment="Left" Margin="0 6 0 0" Command="{Binding ClearWsLogCommand}"/>
+                            <Button Content="Clear log" HorizontalAlignment="Left" Margin="0 6 0 0" Command="{Binding Buttons.ClearLogCommand}"/>
                         </StackPanel>
                     </Expander>
                 </StackPanel>

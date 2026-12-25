@@ -38,90 +38,24 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region Buttons
 
-        #region WS
+        /// <summary>The connection to the buttons.</summary>
+        public ButtonsViewModel Buttons { get; }
 
-        public WebSocketClientProvider WebSocketClient { get; set; }
-
-        string _buttonServerAddress = "ws://localhost:81"; 
-        public string ButtonServerAddress
+        /// <summary>The hub sent another queue: who pressed, and who of them answers.</summary>
+        private void OnQueueChanged()
         {
-            get { return _buttonServerAddress; }
-            set
+            if (IsButtonTestRunning)
             {
-                if (_buttonServerAddress != value)
-                {
-                    _buttonServerAddress = value;
-                    OnPropertyChanged(nameof(ButtonServerAddress));
-                }
+                // The test only shows the queue: nobody is selected, whatever the selection mode.
+                UpdateAnswerQueue();
+            }
+            else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && !IsSpecialQuestionOpen && !IsChoiceDecided) // the host chooses who plays; nobody plays any more
+            {
+                SelectPlayerMethod((int)ButtonMessageDecoder.GetSelectedPlayerIndex(Buttons.Queue, Players.Count));
+                PlayerInQueueDetector(Buttons.Queue);
+                UpdateAnswerQueue();
             }
         }
-        
-        ObservableCollection<string> _wsLogOC = new ObservableCollection<string>();
-        public ObservableCollection<string> WsLogOC
-        {
-            get { return _wsLogOC; }
-            set
-            {
-                if (_wsLogOC != value)
-                {
-                    _wsLogOC = value;
-                    OnPropertyChanged(nameof(WsLogOC));
-                    OnPropertyChanged(nameof(WsLogSelectedIndex));
-                }
-            }
-        }
-
-        public int WsLogSelectedIndex =>  WsLogOC.Count > 0 ? WsLogOC.Count - 1 : -1;
-
-        private string _buttonsConnectionStatus = BtnsConnectionStatus.Unknown;
-        public string ButtonsConnectionStatus
-        {
-            get { return _buttonsConnectionStatus; }
-            set
-            {
-                if (_buttonsConnectionStatus != value)
-                {
-                    _buttonsConnectionStatus = value;
-                    OnPropertyChanged(nameof(ButtonsConnectionStatus));
-                    OnPropertyChanged(nameof(IsButtonsConnected));
-                }
-            }
-        }
-
-        string _buttonsMessageText = ButtonMessageDecoder.EmptyMessage;
-        public string ButtonsMessageText
-        {
-            get { return _buttonsMessageText; }
-            set
-            {
-                if (_buttonsMessageText != value)
-                {
-                    _buttonsMessageText = value;
-                    OnPropertyChanged(nameof(ButtonsMessageText));
-
-                    if (IsButtonTestRunning)
-                    {
-                        // The test only shows the queue: nobody is selected, whatever the selection mode.
-                        UpdateAnswerQueue();
-                    }
-                    else if (PlayerSelectionMode==PlayerSelectionModeEnum.Auto && !IsSpecialQuestionOpen && !IsChoiceDecided) // the host chooses who plays; nobody plays any more
-                    {
-                        SelectPlayerMethod((int)ButtonMessageDecoder.GetSelectedPlayerIndex(ButtonsMessageText, Players.Count));
-                        PlayerInQueueDetector(ButtonsMessageText);
-                        UpdateAnswerQueue();
-                    }
-                }
-            }
-        }
-
-        public bool IsButtonsConnected => ButtonsConnectionStatus == BtnsConnectionStatus.Connected;
-
-        public RelayCommand ConnectButtonsServerCommand { get; set; }
-        public RelayCommand DisconnectButtonsServerCommand { get; set; }
-        public RelayCommand RequestNextPlayerCommand { get; set; }
-        public RelayCommand ResetButtonsStateCommand { get; set; }
-        public RelayCommand ClearWsLogCommand { get; set; }
-        #endregion
         
         PlayerSelectionModeEnum _playerSelectionMode = PlayerSelectionModeEnum.Auto;
         public PlayerSelectionModeEnum PlayerSelectionMode
@@ -137,7 +71,7 @@ namespace SvoyaIgra.Game.ViewModels
 
                     if (_playerSelectionMode == PlayerSelectionModeEnum.Manual)
                     {
-                        ButtonsMessageText = ButtonMessageDecoder.EmptyMessage;
+                        Buttons.ForgetQueue();
                         SelectPlayerMethod(-1);
                     }
 
@@ -157,7 +91,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     _readyToCollectAnswers = value;
                     OnPropertyChanged(nameof(ReadyToCollectAnswers));
-                    if (value && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
+                    if (value) Buttons.Reset();
                 }
             }
         }
@@ -1160,11 +1094,14 @@ namespace SvoyaIgra.Game.ViewModels
         #endregion
 
         public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup, PlayScreenThemeService themes,
-            IHostMessages messages, IPlayScreenMedia media, IGameWindows windows)
+            IHostMessages messages, IPlayScreenMedia media, IGameWindows windows, ButtonsViewModel buttons)
         {
             _multimediaService = multimediaService;
             _results = results;
             _messages = messages;
+            Buttons = buttons;
+            Buttons.Said += line => Log(line);
+            Buttons.QueueChanged += OnQueueChanged;
             _media = media;
             _windows = windows;
             _windows.PlayScreenChanged += () =>
@@ -1232,13 +1169,8 @@ namespace SvoyaIgra.Game.ViewModels
 
             #region Buttons control
 
-            ConnectButtonsServerCommand = new RelayCommand(ConnectButtonsServerMethod, ConnectButtonsServer_CanExecute);
-            DisconnectButtonsServerCommand = new RelayCommand(DisconnectButtonsServerMethod, DisconnectButtonsServer_CanExecute);
-            RequestNextPlayerCommand = new RelayCommand(RequestNextPlayerMethod);
-            ResetButtonsStateCommand = new RelayCommand(ResetButtonsStateMethod);
             SetReadyForAnswersCommand = new RelayCommand(SetReadyForAnswersMethod);
 
-            ClearWsLogCommand = new RelayCommand(ClearWsLogMethod);
             #endregion
         
         }
@@ -1262,84 +1194,7 @@ namespace SvoyaIgra.Game.ViewModels
                 StartQuestionTimer();
             }
 
-            if (WebSocketClient == null)
-            {
-                AddToLogList("Buttons server is not connected");
-                return;
-            }
-            if (WebSocketClient.Send(WsMessages.StartCommand))
-            {
-                AddToLogList($"C: {WsMessages.StartCommand}");
-            }
-            //_log.Info("OnStartButtonPressed");
-        }
-
-        private void ResetButtonsStateMethod(object obj)
-        {
-            if (ButtonsConnectionStatus == BtnsConnectionStatus.Connected)
-            {
-                if (WebSocketClient.Send(WsMessages.ResetCommand))
-                {
-                    AddToLogList($"C: {WsMessages.ResetCommand}");
-                    Log("Reset");
-                }
-            }
-            //_log.Info("OnResetButtonPressed");
-   
-        }
-
-        private void RequestNextPlayerMethod(object obj)
-        {
-            if (WebSocketClient?.Send(WsMessages.NextCommand) == true) // without buttons the host goes on by hand
-            {
-                AddToLogList($"C: {WsMessages.NextCommand}");
-            }
-            //_log.Info("OnNextButtonPressed");
-
-        }
-
-        private bool ConnectButtonsServer_CanExecute(object obj)
-        {
-            return ButtonsConnectionStatus != BtnsConnectionStatus.Connected && ButtonsConnectionStatus != BtnsConnectionStatus.Connecting;
-        }
-        private void DisconnectButtonsServerMethod(object obj)
-        {
-            WebSocketClient.Dispose();
-            AddToLogList("Connected to buttons server");
-
-            ButtonsConnectionStatus = "Disconnected";
-
-
-        }
-        private void ConnectButtonsServerMethod(object obj)
-        {
-            try
-            {
-                WebSocketClient = new WebSocketClientProvider(ButtonServerAddress);
-                // They come on the connection's own thread, where nothing else would catch an error.
-                WebSocketClient.Opened += () => Guard("Buttons", Wss_Opened);
-                WebSocketClient.Closed += () => Guard("Buttons", Wss_Closed);
-                WebSocketClient.Error += message => Guard("Buttons", () => Wss_Error(message));
-                WebSocketClient.Received += message => Guard("Buttons", () => Wss_NewMessage(message));
-
-                ButtonsConnectionStatus = BtnsConnectionStatus.Connecting;
-                if (WebSocketClient.Connect())
-                {
-                    AddToLogList("Connected to buttons server");
-                    Log("Buttons connected");
-                    ButtonsConnectionStatus = BtnsConnectionStatus.Connected;
-                }
-                else
-                {
-                    AddToLogList("Error while connection to buttons server");
-                    ButtonsConnectionStatus = BtnsConnectionStatus.Error;
-                }
-            }
-            catch (Exception e)
-            {
-                ButtonsConnectionStatus = BtnsConnectionStatus.Error; // not Connecting for ever: Connect is on again
-                _messages.Error("Buttons", e);
-            }
+            Buttons.Start();
         }
 
         /// <summary>For what must not take the rest along when it fails.</summary>
@@ -1349,10 +1204,6 @@ namespace SvoyaIgra.Game.ViewModels
             catch (Exception e) { _messages.Error(what, e); }
         }
 
-        private bool DisconnectButtonsServer_CanExecute(object obj)
-        {
-            return ButtonsConnectionStatus == BtnsConnectionStatus.Connected || ButtonsConnectionStatus == BtnsConnectionStatus.Error;
-        }
         #endregion
 
         #region Game phase
@@ -1364,18 +1215,18 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 case (int)GamePhaseEnum.FirstRound:
                     CurrentRoundQuestions = AllRoundsQuestions[0];
-                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
+                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto) Buttons.Reset();
                     break;
 
                 case (int)GamePhaseEnum.SecondRound:
                     CurrentRoundQuestions = AllRoundsQuestions[1];
-                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
+                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto) Buttons.Reset();
 
                     break;
 
                 case (int)GamePhaseEnum.ThirdRound:
                     CurrentRoundQuestions = AllRoundsQuestions[2];
-                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
+                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto) Buttons.Reset();
 
                     break;
 
@@ -1565,7 +1416,7 @@ namespace SvoyaIgra.Game.ViewModels
             if (outcome.Close) CloseQuestionMethod(null);
             if (outcome.ClearAmount) ScoreBoardText = "0";
             if (outcome.Deselect) SelectPlayerMethod(-1);
-            if (outcome.AskNext) RequestNextPlayerMethod(null);
+            if (outcome.AskNext) Buttons.Next();
         }
 
         private void SelectPlayerMethod(object obj)
@@ -1691,41 +1542,6 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
-        #region WS        
-
-        private void Wss_Opened()
-        {
-            AddToLogList($"Opened");
-        }
-        private void Wss_Closed()
-        {
-            AddToLogList($"Closed");
-            ButtonsConnectionStatus = BtnsConnectionStatus.Disconnected;
-            Log("Buttons disconnected");
-        }
-        private void Wss_Error(string message)
-        {
-            AddToLogList($"Error {message}");
-            ButtonsConnectionStatus = BtnsConnectionStatus.Error;
-            Log($"Buttons error: {message}");
-        }
-        private void Wss_NewMessage(string message)
-        {
-            AddToLogList($"S: {message}");
-            ButtonsMessageText = message;
-        }
-        private void AddToLogList(string message)
-        {
-            _dispatcher.Invoke(() => WsLogOC.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}\t {message}"));
-            OnPropertyChanged(nameof(WsLogSelectedIndex));
-        }
-        private void ClearWsLogMethod(object obj)
-        {
-            WsLogOC.Clear();
-        }
-
-        #endregion
-
         #region Score history
 
         /// <summary>
@@ -1796,15 +1612,15 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (!IsButtonTestRunning) return;
             AnswerQueue = [];
-            if (!IsButtonsConnected) return;
-            ResetButtonsStateMethod(null);
+            if (!Buttons.IsConnected) return;
+            Buttons.Reset();
             SetReadyForAnswersMethod(null); // outside a question it only sends the start command
         }
 
         private void EndButtonTestMethod(object obj)
         {
             if (!IsButtonTestRunning) return;
-            if (IsButtonsConnected) ResetButtonsStateMethod(null);
+            Buttons.Reset();
             IsButtonTestRunning = false;
             Log("Button test ended");
             AnswerQueue = [];
@@ -1815,23 +1631,14 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void UpdateAnswerQueue()
         {
-            try
-            {
-                var (pressed, selected) = ButtonMessageDecoder.GetQueue(ButtonsMessageText, Players.Count);
-                AnswerQueue = pressed
-                    .Select((p, i) => new AnswerQueueEntry(i + 1, Players[(int)p].Name, Players[(int)p].ColorCode, i + 1 == selected))
-                    .ToList();
-                var names = string.Join(", ", AnswerQueue.Select(e => e.Name));
-                if (names != _lastLoggedQueue)
-                {
-                    _lastLoggedQueue = names;
-                    if (names.Length > 0) Log($"Queue: {names}");
-                }
-            }
-            catch (Exception e)
-            {
-                AddToLogList($"Cannot read the queue: {e.Message}");
-            }
+            var (pressed, selected) = ButtonMessageDecoder.GetQueue(Buttons.Queue, Players.Count);
+            AnswerQueue = pressed
+                .Select((p, i) => new AnswerQueueEntry(i + 1, Players[(int)p].Name, Players[(int)p].ColorCode, i + 1 == selected))
+                .ToList();
+            var names = string.Join(", ", AnswerQueue.Select(e => e.Name));
+            if (names == _lastLoggedQueue) return;
+            _lastLoggedQueue = names;
+            if (names.Length > 0) Log($"Queue: {names}");
         }
 
         private void ToggleHistoryMethod(object obj)

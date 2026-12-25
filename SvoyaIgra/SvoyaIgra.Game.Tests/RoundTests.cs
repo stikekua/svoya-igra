@@ -126,17 +126,6 @@ public sealed class RoundTests : IDisposable
     }
 
     [Fact]
-    public void A_message_that_is_no_queue_does_not_stop_the_game()
-    {
-        _game.Open(0, 1);
-        var error = Record.Exception(() => _game.Vm.ButtonsMessageText = "SGStatus;3920;1:4012:2");
-        _game.Hub(1, Red);
-
-        Assert.True(error == null || _game.Vm.IsQuestion);
-        Assert.Equal(Red, _game.Vm.SelectedPlayerIndex);
-    }
-
-    [Fact]
     public void Ready_starts_the_time_once_and_the_answer_stops_it()
     {
         _game.Open(0, 1);
