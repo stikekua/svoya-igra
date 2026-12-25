@@ -138,6 +138,12 @@ Smoke parts: `rounds`, `specials`.
 - The full run once, at the end.
 - A smoke part that fails is explained before it is run again.
 
+## Done (2026-12-25)
+
+All six steps. 75 tests on the rules; `GameViewModel` went from 3450 to 3309 lines, less than the 300 expected below: what
+carries a decision out and notifies the views stays there. Differences from the steps above: `SpecialBid.Remark` instead of
+`Usual`, and `FinalRules.CanScore`.
+
 ## What it gives
 
 About 40 tests on rules that have none, and about 300 lines fewer in `GameViewModel`. It stays large (about 3100 lines of 3450): the
