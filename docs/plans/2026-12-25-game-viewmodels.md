@@ -86,6 +86,14 @@ there. A wrong name in a binding is no compiler error, but the smoke run has fai
 Per step: all tests without a database (seconds), then the parts of the smoke run the step touches, once. The full run once at the end. With
 step 1 a mistake in the game shows in seconds instead of two minutes, and the smoke run is needed less often from then on.
 
+## Done (2026-12-26): steps 1 and 2
+
+- Step 1: 55 tests in two seconds. Eight mistakes put into the game on purpose were each caught by the test meant for them.
+- Step 2: `ButtonsViewModel` with 14 tests; `GameViewModel` from 2745 to 2552 lines. The button test stayed in `GameViewModel`: it belongs to the
+  phases and shows the queue with the players. A message that is no queue is only logged now, so a hub with `SGStatus` does no harm to
+  this version of the Game.
+- Steps 3 to 6 are not started.
+
 ## What it gives
 
 Step 1: the game itself under test. Steps 2 to 5: `GameViewModel` from 2745 to about 1800 lines and four parts with one job each.
