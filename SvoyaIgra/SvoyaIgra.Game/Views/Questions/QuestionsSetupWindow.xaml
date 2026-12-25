@@ -2,32 +2,12 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:System="clr-namespace:System;assembly=mscorlib"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:system="clr-namespace:System;assembly=mscorlib"
         xmlns:local="clr-namespace:SvoyaIgra.Game.Views.Questions"
-        xmlns:enums="clr-namespace:SvoyaIgra.Game.Enums"
         xmlns:setup="clr-namespace:SvoyaIgra.Game.Views.QuestionsSetup"
         mc:Ignorable="d"
         Title="Question setup" Height="900" Width="1020"
         DataContext="{Binding Source={StaticResource Locator}, Path=QuestionsSetupViewModel}">
-    <Window.Resources>
-        <ObjectDataProvider x:Key="SpecialityTypesEnum"
-                            MethodName="GetValues" 
-                            ObjectType="{x:Type System:Enum}">
-            <ObjectDataProvider.MethodParameters>
-                <x:Type TypeName="enums:SpecialityTypesEnum"/>
-            </ObjectDataProvider.MethodParameters>
-        </ObjectDataProvider>
-        <ObjectDataProvider x:Key="QuestionTypeEnum"
-                            MethodName="GetValues" 
-                            ObjectType="{x:Type System:Enum}">
-            <ObjectDataProvider.MethodParameters>
-                <x:Type TypeName="enums:QuestionTypeEnum"/>
-            </ObjectDataProvider.MethodParameters>
-        </ObjectDataProvider>
-    </Window.Resources>
-
     <!-- The steps of preparing a game: 1 Game, 2 People, 3 Board, 4 Final, 5 Check; at the bottom, Load into game. -->
     <DockPanel>
         <ListBox DockPanel.Dock="Top" x:Name="Steps" SelectedIndex="{Binding SetupStep}" BorderThickness="0" Margin="8 8 8 0">

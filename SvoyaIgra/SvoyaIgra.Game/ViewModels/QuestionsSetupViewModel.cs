@@ -21,9 +21,7 @@ namespace SvoyaIgra.Game.ViewModels
 {
     public partial class QuestionsSetupViewModel:ViewModelBase
     {
-        private readonly ITopicService _topicService;
         private readonly IQuestionService _questionService;
-        private readonly IGameService _gameService;
         private readonly IMultimediaService _multimediaService;
         private readonly IAwayService _away;
         private readonly OfflineGames _offlineGames;
@@ -90,7 +88,6 @@ namespace SvoyaIgra.Game.ViewModels
 
         public RelayCommand GetTestQuestionsCommand { get; set; }
         public RelayCommand CreateGameCommand { get; set; }
-        public RelayCommand GetLastGameCommand { get; set; }
 
         #endregion
 
@@ -121,249 +118,13 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
-        private int _currentRoundIndex = 0;
-        public int CurrentRoundIndex
-        {
-            get { return _currentRoundIndex; }
-            set
-            {
-                if (_currentRoundIndex != value)
-                {
-                    _currentRoundIndex = value;
-                    OnPropertyChanged(nameof(CurrentRoundIndex));
-                    RefreshQuestionMethod(null);
-                }
-            }
-        }
-
-        private int _currentTopicIndex = 0;
-        public int CurrentTopicIndex
-        {
-            get { return _currentTopicIndex; }
-            set
-            {
-                if (_currentTopicIndex != value)
-                {
-                    _currentTopicIndex = value;
-                    OnPropertyChanged(nameof(CurrentTopicIndex));
-                    RefreshQuestionMethod(null);
-                }
-            }
-        }
-
-        private int _currentQuestionIndex = 0;
-        public int CurrentQuestionIndex
-        {
-            get { return _currentQuestionIndex; }
-            set
-            {
-                if (_currentQuestionIndex != value)
-                {
-                    _currentQuestionIndex = value;
-                    OnPropertyChanged(nameof(CurrentQuestionIndex));
-                    RefreshQuestionMethod(null);
-                }
-            }
-        }
-
         #endregion
 
-        private Question _currentQuestion = new Question();
-        public Question CurrentQuestion
-        {
-            get { return _currentQuestion; }
-            set
-            {
-                if (_currentQuestion != value)
-                {
-                    _currentQuestion = value;
-                    OnPropertyChanged(nameof(CurrentQuestion));
-                }
-            }
-        }
-
         #endregion
-
-        #region New question
-
-        private string _newQuestionText = "Some Text";
-        public string NewQuestionText
-        {
-            get { return _newQuestionText; }
-            set
-            {
-                if (_newQuestionText != value)
-                {
-                    _newQuestionText = value;
-                    OnPropertyChanged(nameof(NewQuestionText));
-                }
-            }
-        }
-
-        private string _newQuestionAnswer = "Some answer";
-        public string NewQuestionAnswer
-        {
-            get { return _newQuestionAnswer; }
-            set
-            {
-                if (_newQuestionAnswer != value)
-                {
-                    _newQuestionAnswer = value;
-                    OnPropertyChanged(nameof(NewQuestionAnswer));
-                }
-            }
-        }
-
-        private string _newQuestionMediaLink = "";
-        public string NewQuestionMediaLink
-        {
-            get { return _newQuestionMediaLink; }
-            set
-            {
-                if (_newQuestionMediaLink != value)
-                {
-                    _newQuestionMediaLink = value;
-                    OnPropertyChanged(nameof(NewQuestionMediaLink));
-                }
-            }
-        }
-
-        private string _newTopicName = "some new topic name";
-        public string NewTopicName
-        {
-            get { return _newTopicName; }
-            set
-            {
-                if (_newTopicName != value)
-                {
-                    _newTopicName = value;
-                    OnPropertyChanged(nameof(NewTopicName));
-                }
-            }
-        }
-
-        private string _newQuestionSpecialityCatPrice = "100";
-        public string NewQuestionSpecialityCatPrice
-        {
-            get { return _newQuestionSpecialityCatPrice; }
-            set
-            {
-                if (_newQuestionSpecialityCatPrice != value)
-                {
-                    _newQuestionSpecialityCatPrice = value;
-                    OnPropertyChanged(nameof(NewQuestionSpecialityCatPrice));
-                }
-            }
-        }
-
-        private QuestionTypeEnum _newQuestionType;
-        public QuestionTypeEnum NewQuestionType
-        {
-            get { return _newQuestionType; }
-            set
-            {
-                if (_newQuestionType != value)
-                {
-                    _newQuestionType = value;
-                    OnPropertyChanged(nameof(NewQuestionType));
-                    if (NewQuestionType==QuestionTypeEnum.Text)
-                    {
-                        NewQuestionMediaLink = "00000000-0000-0000-0000-000000000000";
-                    }
-                }
-            }
-        }
-
-        private SpecialityTypesEnum _newQuestionSpecialityType;
-        public SpecialityTypesEnum NewQuestionSpecialityType
-        {
-            get { return _newQuestionSpecialityType; }
-            set
-            {
-                if (_newQuestionSpecialityType != value)
-                {
-                    _newQuestionSpecialityType = value;
-                    OnPropertyChanged(nameof(NewQuestionSpecialityType));
-                }
-            }
-        }
-
-        public RelayCommand GetRandomCatQuestionsCommand { get; set; }
-        public RelayCommand ApplyQuestionChangesCommand { get; set; }
-        public RelayCommand ClearNewQuestionFieldsCommand { get; set; }
-        public RelayCommand RefreshQuestionCommand{ get; set; }
-
-
-    #endregion
 
         #region Final question
 
-        private Question _finalQuestionSetup = new Question();
-        public Question FinalQuestionSetup
-        {
-            get { return _finalQuestionSetup; }
-            set
-            {
-                if (_finalQuestionSetup != value)
-                {
-                    _finalQuestionSetup = value;
-                    OnPropertyChanged(nameof(FinalQuestionSetup));
-                    ViewModelLocator.GameViewModel.FinalQuestion = FinalQuestionSetup;
-                }
-            }
-        }
-
-
-        private string _newFinalQuestionText = "Some Final Text";
-        public string NewFinalQuestionText
-        {
-            get { return _newFinalQuestionText; }
-            set
-            {
-                if (_newFinalQuestionText != value)
-                {
-                    _newFinalQuestionText = value;
-                    OnPropertyChanged(nameof(NewFinalQuestionText));
-                }
-            }
-        }
-
-
-        private string _newFinalQuestionAnswer = "Some final answer";
-        public string NewFinalQuestionAnswer
-        {
-            get { return _newFinalQuestionAnswer; }
-            set
-            {
-                if (_newFinalQuestionAnswer != value)
-                {
-                    _newFinalQuestionAnswer = value;
-                    OnPropertyChanged(nameof(NewFinalQuestionAnswer));
-                }
-            }
-        }
-
-
-        private string _newFinalQuestionTopicName = "Some final topic";
-        public string NewFinalQuestionTopicName
-        {
-            get { return _newFinalQuestionTopicName; }
-            set
-            {
-                if (_newFinalQuestionTopicName != value)
-                {
-                    _newFinalQuestionTopicName = value;
-                    OnPropertyChanged(nameof(NewFinalQuestionTopicName));
-                }
-            }
-        }
-
         public List<Question> FinalQuestions { get; set; }
-        public int SelectedFinalQuestionIndex { get; set; } = 0;
-
-        public RelayCommand ApplyFinalQuestionChangesCommand { get; set; }
-        public RelayCommand GetNewFinalQuestionCommand { get; set; }
-
         #endregion
 
         #endregion
@@ -374,19 +135,15 @@ namespace SvoyaIgra.Game.ViewModels
         /// </summary>
         public QuestionsSetupViewModel(IMultimediaService multimediaService, ISessionSetupService sessionSetup,
             GameResultsRecorder results, IOptions<MultimediaStoreOptions> mediaOptions,
-            ITopicService topicService = null, IQuestionService questionService = null, IGameService gameService = null,
-            IAuthorService authorService = null, IAwayService away = null, OfflineGames offlineGames = null, AwayExporter exporter = null)
+            IQuestionService questionService = null, IAuthorService authorService = null, IAwayService away = null, OfflineGames offlineGames = null, AwayExporter exporter = null)
         {
             _away = away;
             _offlineGames = offlineGames;
             ViewModelLocator = new ViewModelLocator();
 
-            _topicService = topicService;
             _questionService = questionService;
-            _gameService = gameService;
             _multimediaService = multimediaService;
 
-            ApplyQuestionChangesCommand = new RelayCommand(ApplyQuestionChangesMethod);
             GetTestQuestionsCommand = new RelayCommand(async p => await SafeAsync(() =>
             {
                 RefuseWhileGameRuns();
@@ -394,12 +151,6 @@ namespace SvoyaIgra.Game.ViewModels
                 return Task.CompletedTask;
             }));
             CreateGameCommand = new RelayCommand(CreateGame_Execute, CreateGame_CanExecute);
-            GetLastGameCommand = new RelayCommand(GetLastGame_Execute);
-            GetRandomCatQuestionsCommand = new RelayCommand(GetRandomCatQuestionsMethod);
-            ApplyFinalQuestionChangesCommand = new RelayCommand(ApplyFinalQuestionChangesMethod);
-            GetNewFinalQuestionCommand = new RelayCommand(GetNewFinalQuestionMethod);
-            ClearNewQuestionFieldsCommand = new RelayCommand(ClearNewQuestionFieldsMethod);
-            RefreshQuestionCommand = new RelayCommand(RefreshQuestionMethod);
             InitSessionSteps(sessionSetup, authorService);
             InitAway(exporter, results, mediaOptions.Value.RootPath);
         }
@@ -455,7 +206,6 @@ namespace SvoyaIgra.Game.ViewModels
                     .ToList();
                 ViewModelLocator.GameViewModel.ResetFinal();
                 ViewModelLocator.GameViewModel.SetFinalTopics(FinalQuestions);
-                RefreshQuestionMethod(null);
                 // Shown here and in the cockpit's step 1, instead of the last loaded game.
                 GameId = Guid.Empty;
                 MediaStatus = "Test questions loaded. Next: Start game in the cockpit.";
@@ -488,34 +238,6 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
-        private async void GetLastGame_Execute(object obj)
-        {
-            try
-            {
-                await RefreshSessionsAsync();
-                if (Sessions.FirstOrDefault() is { } last) await OpenSessionAsync(last.Id);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in GetLastGame_Execute, message: {e.Message}");
-            }
-        }
-
-        private bool GetRealQuestionsFromDb_CanExecute(object obj)
-        {
-            try
-            {
-                return SelectedSession != null;
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in GetRealQuestionsFromDb_CanExecute, message: {e.Message}");
-                return false;
-            }
-            
-        }
-
-
         /// <summary>
         /// Fetches the media of every loaded question into the local cache, so the game does not wait for
         /// the storage mid-question, and shows which media are missing.
@@ -545,159 +267,8 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
-        void GetCurrentQuestion()
-        {
-            try
-            {
-                if (AllRoundsQuestions.Count > 0)
-                {
-                    CurrentQuestion = AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex];
-                    OnPropertyChanged(nameof(CurrentQuestion));
-                }
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in GetCurrentQuestion, message: {e.Message}");
-            }
-        }
-
         #endregion
 
-        #region Round qustions change
-
-        private async void GetRandomCatQuestionsMethod(object obj)
-        {
-            try
-            {
-                var catTopicFromDB = await _gameService.GetCatQuestionAsync(GameId);
-                if (catTopicFromDB == null)
-                {
-                    MessageBox.Show("No topic is left for a Cat in a bag: every round topic of this language with a question is already in the game.");
-                    return;
-                }
-                var questionItself = catTopicFromDB.Questions.ToList()[0];
-                var q = questionItself.Type;
-
-                Question questionFromDb = new Question(questionItself.Text, questionItself.Answer, 0, (QuestionTypeEnum)questionItself.Type, true, catTopicFromDB.Name);
-                questionFromDb.MediaLink = questionItself.MultimediaId;
-
-                NewQuestionText = questionFromDb.QuestionText;
-                NewQuestionAnswer = questionFromDb.QuestionAnswer;
-                NewQuestionSpecialityType = SpecialityTypesEnum.Cat;
-                NewTopicName = questionFromDb.TopicName;
-                NewQuestionType = (QuestionTypeEnum)questionFromDb.QuestionType;
-                NewQuestionMediaLink = questionFromDb.MediaLink;
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in GetRandomCatQuestionsMethod, message: {e.Message}");
-            }
-        }
-        private void ApplyQuestionChangesMethod(object obj)
-        {
-            try
-            {
-                int newCatPrice = 0;
-                if (!NewQuestionAnswer.Equals(string.Empty) && !NewQuestionText.Equals(string.Empty) && Int32.TryParse(NewQuestionSpecialityCatPrice, out newCatPrice))
-                {
-                    AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex].QuestionText = NewQuestionText;
-                    AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex].QuestionAnswer = NewQuestionAnswer;
-                    AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex].SpecialityType = NewQuestionSpecialityType;
-                    AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex].QuestionType = NewQuestionType;
-
-                    if (NewQuestionType != QuestionTypeEnum.Text)
-                    {
-                        AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex].MediaLink = NewQuestionMediaLink;
-                    }
-                    if (NewQuestionSpecialityType == SpecialityTypesEnum.Cat)
-                    {
-                        AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex].SpecialityCatPrice = newCatPrice;
-                        AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex].TopicName = NewTopicName;
-                    }
-                }
-                OnPropertyChanged(nameof(AllRoundsQuestions));
-
-                MessageBox.Show($"In round {CurrentRoundIndex + 1} in topic {AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Name} Question number {CurrentQuestionIndex + 1} was changed, new question type is {AllRoundsQuestions[CurrentRoundIndex][CurrentTopicIndex].Questions[CurrentQuestionIndex].QuestionType}");
-                RefreshQuestionMethod(null);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ApplyQuestionChangesMethod, message: {e.Message}");
-            }
-        }
-
-        private void ClearNewQuestionFieldsMethod(object obj)
-        {
-            try
-            {
-                NewQuestionText = "";
-                NewQuestionAnswer = "";
-                NewQuestionSpecialityType = SpecialityTypesEnum.NotSpecial;
-                NewTopicName = "";
-                NewQuestionType = QuestionTypeEnum.Text;
-                NewQuestionMediaLink = "00000000-0000-0000-0000-000000000000";
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ClearNewQuestionFieldsMethod, message: {e.Message}");
-            }
-        }
-
-        private void RefreshQuestionMethod(object obj)
-        {
-            try
-            {
-                GetCurrentQuestion();
-                if (CurrentQuestion != null)
-                {
-                    NewQuestionText = CurrentQuestion.QuestionText;
-                    NewQuestionType = CurrentQuestion.QuestionType;
-                    NewQuestionAnswer = CurrentQuestion.QuestionAnswer;
-                    NewQuestionSpecialityType = CurrentQuestion.SpecialityType;
-                    NewTopicName = CurrentQuestion.TopicName;
-                    NewQuestionMediaLink = CurrentQuestion.MediaLink;
-                }
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in RefreshQuestionMethod, message: {e.Message}");
-            }
-        }
-
-        #endregion
-
-        #region Final question
-        private void ApplyFinalQuestionChangesMethod(object obj)
-        {
-            try
-            {
-                FinalQuestionSetup = new Question(NewFinalQuestionText, NewFinalQuestionAnswer, 0, QuestionTypeEnum.Text, true, NewFinalQuestionTopicName);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ApplyFinalQuestionChangesMethod, message: {e.Message}");
-            }
-        }
-
-        //ToDo
-        private void GetNewFinalQuestionMethod(object obj)
-        {            
-            try
-            {
-                if (FinalQuestions.Count > 0)
-                {
-                    if (SelectedFinalQuestionIndex != FinalQuestions.Count - 1) SelectedFinalQuestionIndex++;
-                    else SelectedFinalQuestionIndex = 0;
-
-                    FinalQuestionSetup = FinalQuestions[SelectedFinalQuestionIndex];
-                }
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ApplyFinalQuestionChangesMethod, message: {e.Message}");
-            }
-        }
-        #endregion
 
         #endregion
         

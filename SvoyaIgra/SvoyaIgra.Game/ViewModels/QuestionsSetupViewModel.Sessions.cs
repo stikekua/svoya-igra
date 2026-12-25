@@ -408,7 +408,6 @@ namespace SvoyaIgra.Game.ViewModels
             FinalQuestions = FinalQuestionsOf(board, fromFile);
             game.ResetFinal();
             game.SetFinalTopics(FinalQuestions);
-            RefreshQuestionMethod(null);
             await PrefetchMediaAsync();
         }
 
