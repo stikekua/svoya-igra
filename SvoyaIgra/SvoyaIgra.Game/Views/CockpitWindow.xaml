@@ -738,6 +738,8 @@
                 </DockPanel>
             </Border>
         </Grid>
+        <!-- An error: over everything, but it covers only its strip and takes no keys -->
+        <cockpit:ErrorStripPanel Grid.Row="0" Grid.RowSpan="4" Panel.ZIndex="10" VerticalAlignment="Bottom"/>
         <!-- A note of the host: over everything, also over the question panel. -->
         <cockpit:NotePanel Grid.Row="0" Grid.RowSpan="4" Panel.ZIndex="5"
                            Visibility="{Binding IsNoteShown, Converter={StaticResource BoolToVisibilityConverter}}"/>

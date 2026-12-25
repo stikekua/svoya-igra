@@ -86,11 +86,13 @@ public static partial class Program
         app.InitializeComponent();
         app.DispatcherUnhandledException += (_, e) =>
         {
+            if (IsExpected(e.Exception)) return; // the Game shows it to the host
             Fail($"unhandled {e.Exception.GetType().Name}: {e.Exception.Message}");
             e.Handled = true;
         };
         app.Startup += (_, _) => app.Dispatcher.InvokeAsync(async () =>
         {
+            WatchErrors();
             try { await Run(options.Lang, $"ws://localhost:{options.Port}"); }
             catch (Exception ex) { Fail($"smoke run crashed: {ex}"); }
             app.Shutdown();
@@ -118,6 +120,13 @@ public static partial class Program
         Environment.CurrentDirectory = gameBin;
         return true;
     }
+
+    /// <summary>The message of the error a check makes on purpose (<see cref="ErrorsAreShown"/>).</summary>
+    private static string? _expectedError;
+    private static bool IsExpected(Exception e) => _expectedError != null && e.Message == _expectedError;
+
+    /// <summary>An error the Game caught and showed to the host is a failure of the run too.</summary>
+    private static void WatchErrors() => App.ServiceProvider.GetRequiredService<HostMessages>().Reported += (line, e) => { if (!IsExpected(e)) Fail($"the game reported an error: {line}"); };
 
     private static int Report()
     {

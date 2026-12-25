@@ -15,6 +15,8 @@ static class DiConfiguration
         services.AddMultimediaStore(config);
         services.AddSingleton<GameResultsRecorder>();
         services.AddSingleton<PlayScreenThemeService>();
+        services.AddSingleton<HostMessages>();
+        services.AddSingleton<IHostMessages>(s => s.GetRequiredService<HostMessages>());
         return services;
     }
 }

@@ -78,6 +78,13 @@ namespace SvoyaIgra.Game
         {
             await host.StartAsync();
 
+            // A command, a timer or an async void that fails: the host sees it, the game goes on. Before there is a window it still ends the start.
+            DispatcherUnhandledException += (_, args) =>
+            {
+                if (MainWindow is not { IsVisible: true }) return;
+                ServiceProvider.GetRequiredService<Services.IHostMessages>().Error(null, args.Exception);
+                args.Handled = true;
+            };
             Views.PlayScreen.ThemeResources.AddFallback(this);
             var window = ServiceProvider.GetRequiredService<CockpitWindow>();
             window.Show();

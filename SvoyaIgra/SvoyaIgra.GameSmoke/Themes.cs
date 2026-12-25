@@ -36,6 +36,7 @@ public static partial class Program
         setup.ViewModelLocator ??= new ViewModelLocator();
         if (_part != "1")
         {
+            await ErrorsAreShown(vm);
             await NoPlayScreen(vm, setup);
             await WhoChooses(vm, setup);
         }
@@ -263,6 +264,32 @@ public static partial class Program
                 }
             await Step(300);
         }
+    }
+
+    /// <summary>What nobody expected fails in the middle of the game, once and then again and again: the host sees it, no box, the game goes on.</summary>
+    private static async Task ErrorsAreShown(GameViewModel vm)
+    {
+        _expectedError = "an error made by the smoke run";
+        _ = Application.Current.Dispatcher.BeginInvoke(new Action(() => throw new InvalidOperationException(_expectedError)));
+        await Step(300);
+        var strip = Texts("ErrorStripPanel");
+        Check(strip.Any(t => t.EndsWith(_expectedError)), $"an unexpected error is on the strip of the cockpit (got {string.Join(" | ", strip)})");
+        Check(vm.GameLog.Count(e => e.Text.Contains(_expectedError)) == 1, "and in the game log");
+        SaveScreenshot("CockpitWindow", Path.Combine(ThemeShots, "cockpit-error.png"));
+
+        Check(strip.Any(t => t.Contains("ErrorsAreShown") && !t.Contains('<')), $"with the name of the method it happened in (got {string.Join(" | ", strip)})");
+
+        // The same place fails again and again, in a command this time.
+        var broken = new SvoyaIgra.Game.ViewModels.Helpers.RelayCommand(_ => throw new InvalidOperationException(_expectedError));
+        for (var i = 0; i < 5; i++) _ = Application.Current.Dispatcher.BeginInvoke(new Action(() => broken.Execute(null)));
+        await Step(300);
+        Check(Texts("ErrorStripPanel").Any(t => t.EndsWith("x)")) && vm.GameLog.Count(e => e.Text.Contains(_expectedError)) == 1,
+            $"what keeps failing counts up and does not flood the log (got {string.Join(" | ", Texts("ErrorStripPanel"))}, {vm.GameLog.Count} lines)");
+
+        App.ServiceProvider.GetRequiredService<HostMessages>().DismissCommand.Execute(null);
+        await Step(200);
+        Check(Texts("ErrorStripPanel").Count == 0, "✕ puts the strip away");
+        _expectedError = null;
     }
 
     /// <summary>The cockpit's hint who chooses the next question, through a round and into the next one.</summary>

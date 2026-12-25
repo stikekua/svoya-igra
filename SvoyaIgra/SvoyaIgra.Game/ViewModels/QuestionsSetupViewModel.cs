@@ -134,7 +134,7 @@ namespace SvoyaIgra.Game.ViewModels
         /// mode) has no database and registers only <paramref name="offlineGames"/>; at home it is the other way round.
         /// </summary>
         public QuestionsSetupViewModel(IMultimediaService multimediaService, ISessionSetupService sessionSetup,
-            GameResultsRecorder results, IOptions<MultimediaStoreOptions> mediaOptions,
+            GameResultsRecorder results, IOptions<MultimediaStoreOptions> mediaOptions, IHostMessages messages,
             IQuestionService questionService = null, IAuthorService authorService = null, IAwayService away = null, OfflineGames offlineGames = null, AwayExporter exporter = null)
         {
             _away = away;
@@ -143,6 +143,7 @@ namespace SvoyaIgra.Game.ViewModels
 
             _questionService = questionService;
             _multimediaService = multimediaService;
+            Confirm = question => messages.Confirm(question, "Question setup");
 
             GetTestQuestionsCommand = new RelayCommand(async p => await SafeAsync(() =>
             {
@@ -161,59 +162,52 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void GetTestQuestionsMethod(object obj)
         {
-            try
-            {
-                var rounds = new ObservableCollection<ObservableCollection<Topic>>();
+            var rounds = new ObservableCollection<ObservableCollection<Topic>>();
 
-                for (int z = 0; z < 3; z++)//rounds
+            for (int z = 0; z < 3; z++)//rounds
+            {
+                var topics = new ObservableCollection<Topic>();
+                for (int i = 0; i < 6; i++) //topics
                 {
-                    var topics = new ObservableCollection<Topic>();
-                    for (int i = 0; i < 6; i++) //topics
+                    var listOfQuestions = new List<Question>();
+                    string topic = "Topic " + i.ToString();
+                    for (int k = 0; k < 5; k++) //questions
                     {
-                        var listOfQuestions = new List<Question>();
-                        string topic = "Topic " + i.ToString();
-                        for (int k = 0; k < 5; k++) //questions
+
+                        string questionText = topic + " question " + k.ToString();
+                        string answer = "answer for " + questionText;
+                        string mediaLink = "00000000-0000-0000-0000-000000000000";
+                        if ((QuestionTypeEnum)k + 1 == QuestionTypeEnum.Musical)
                         {
-
-                            string questionText = topic + " question " + k.ToString();
-                            string answer = "answer for " + questionText;
-                            string mediaLink = "00000000-0000-0000-0000-000000000000";
-                            if ((QuestionTypeEnum)k + 1 == QuestionTypeEnum.Musical)
-                            {
-                                mediaLink = "00000000-0000-0000-0000-000000000001"; //default music
-                            }
-                            else if ((QuestionTypeEnum)k + 1 == QuestionTypeEnum.Video)
-                            {
-                                mediaLink = "00000000-0000-0000-0000-000000000002"; //default video
-                            }
-                            listOfQuestions.Add(new Question(topic, questionText, answer, (k * 100 + 100) * (z + 1), (QuestionTypeEnum)k + 1, mediaLink));
+                            mediaLink = "00000000-0000-0000-0000-000000000001"; //default music
                         }
-                        if (i == 5) // the last topic starts with a question with options
-                            listOfQuestions[0] = new Question(topic, $"{topic} question 0\nA) option one\nB) option two\nC) option three\nD) option four", "option two", 100 * (z + 1), QuestionTypeEnum.Choice);
-                        topics.Add(new Topic(listOfQuestions, "Round " + (z + 1).ToString() + " Topic " + i.ToString()));
+                        else if ((QuestionTypeEnum)k + 1 == QuestionTypeEnum.Video)
+                        {
+                            mediaLink = "00000000-0000-0000-0000-000000000002"; //default video
+                        }
+                        listOfQuestions.Add(new Question(topic, questionText, answer, (k * 100 + 100) * (z + 1), (QuestionTypeEnum)k + 1, mediaLink));
                     }
-                    rounds.Add(topics);
+                    if (i == 5) // the last topic starts with a question with options
+                        listOfQuestions[0] = new Question(topic, $"{topic} question 0\nA) option one\nB) option two\nC) option three\nD) option four", "option two", 100 * (z + 1), QuestionTypeEnum.Choice);
+                    topics.Add(new Topic(listOfQuestions, "Round " + (z + 1).ToString() + " Topic " + i.ToString()));
                 }
-
-                AllRoundsQuestions = rounds;
-                // Made-up questions are no session: nothing of this game goes to the last loaded one.
-                SelectedSession = null;
-                ViewModelLocator.GameViewModel.SessionId = Guid.Empty;
-                ViewModelLocator.GameViewModel.BeginResults(Guid.NewGuid());
-                // Made-up final topics, one more than the players, as for a session.
-                FinalQuestions = Enumerable.Range(0, ViewModelLocator.GameViewModel.Players.Count + 1)
-                    .Select(i => new Question($"Final topic {i + 1}", $"Final topic {i + 1} question", $"answer for Final topic {i + 1}", 0) { TopicOrder = i })
-                    .ToList();
-                ViewModelLocator.GameViewModel.ResetFinal();
-                ViewModelLocator.GameViewModel.SetFinalTopics(FinalQuestions);
-                // Shown here and in the cockpit's step 1, instead of the last loaded game.
-                GameId = Guid.Empty;
-                MediaStatus = "Test questions loaded. Next: Start game in the cockpit.";
+                rounds.Add(topics);
             }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in GetTestQuestionsMethod, message: {e.Message}");
-            }            
+
+            AllRoundsQuestions = rounds;
+            // Made-up questions are no session: nothing of this game goes to the last loaded one.
+            SelectedSession = null;
+            ViewModelLocator.GameViewModel.SessionId = Guid.Empty;
+            ViewModelLocator.GameViewModel.BeginResults(Guid.NewGuid());
+            // Made-up final topics, one more than the players, as for a session.
+            FinalQuestions = Enumerable.Range(0, ViewModelLocator.GameViewModel.Players.Count + 1)
+                .Select(i => new Question($"Final topic {i + 1}", $"Final topic {i + 1} question", $"answer for Final topic {i + 1}", 0) { TopicOrder = i })
+                .ToList();
+            ViewModelLocator.GameViewModel.ResetFinal();
+            ViewModelLocator.GameViewModel.SetFinalTopics(FinalQuestions);
+            // Shown here and in the cockpit's step 1, instead of the last loaded game.
+            GameId = Guid.Empty;
+            MediaStatus = "Test questions loaded. Next: Start game in the cockpit.";
         }
 
         private bool CreateGame_CanExecute(object obj)
@@ -222,21 +216,14 @@ namespace SvoyaIgra.Game.ViewModels
             //TODO prevent multiple game creation
         }
 
-        private async void CreateGame_Execute(object obj)
+        /// <summary>The quick path: a new session with a random board, shown at the Check step.</summary>
+        private async void CreateGame_Execute(object obj) => await SafeAsync(async () =>
         {
-            try
-            {
-                // The quick path: a new session with a random board, shown at the Check step.
-                var id = await _setup.CreateSessionAsync(CurrentLanguage, null);
-                await _setup.FillRandomAsync(id, onlyEmpty: false);
-                await OpenSessionAsync(id);
-                SetupStep = CheckStep;
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in CreateGame_Execute, message: {e.Message}");
-            }
-        }
+            var id = await _setup.CreateSessionAsync(CurrentLanguage, null);
+            await _setup.FillRandomAsync(id, onlyEmpty: false);
+            await OpenSessionAsync(id);
+            SetupStep = CheckStep;
+        });
 
         /// <summary>
         /// Fetches the media of every loaded question into the local cache, so the game does not wait for

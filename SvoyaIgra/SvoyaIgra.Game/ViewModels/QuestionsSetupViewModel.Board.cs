@@ -100,8 +100,7 @@ namespace SvoyaIgra.Game.ViewModels
         }
 
         /// <summary>Asks the host a yes / no question (a MessageBox; GameSmoke answers it itself).</summary>
-        public Func<string, bool> Confirm { get; set; } = question =>
-            System.Windows.MessageBox.Show(question, "Question setup", System.Windows.MessageBoxButton.YesNo) == System.Windows.MessageBoxResult.Yes;
+        public Func<string, bool> Confirm { get; set; }
 
         public RelayCommand FillRandomCommand { get; private set; }
         public RelayCommand SelectNodeCommand { get; private set; }

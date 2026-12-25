@@ -122,6 +122,7 @@ public static partial class Program
         app.InitializeComponent();
         app.DispatcherUnhandledException += (_, e) =>
         {
+            if (IsExpected(e.Exception)) return; // the Game shows it to the host
             Fail($"unhandled {e.Exception.GetType().Name}: {e.Exception.Message}");
             e.Handled = true;
         };
@@ -129,6 +130,7 @@ public static partial class Program
         {
             try
             {
+                WatchErrors();
                 await Task.Delay(1500);
                 if (options.Mode == "offline-game") await OfflineGame(options.Package!, options.ResultsOut!);
                 else if (options.Mode == "themes") await Themes();

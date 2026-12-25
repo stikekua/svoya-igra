@@ -34,6 +34,7 @@ namespace SvoyaIgra.Game.ViewModels
         public WindowLocator WindowLocator { get; set; }
         private readonly IMultimediaService _multimediaService;
 
+        private readonly IHostMessages _messages;
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
         #region Properties
@@ -263,8 +264,8 @@ namespace SvoyaIgra.Game.ViewModels
                     if (IsQuestion) IsSetupOverlayShown = false;
                     else { HideQuestionIntro(); StopQuestionTimer(); RestoreSettingsAfterFinal(); }
 
-                    StopAllMedia();
-                    GamePhaseUpdate();
+                    Guard("Media", StopAllMedia);
+                    Guard(GamePhases.Name((GamePhaseEnum)value), GamePhaseUpdate); // the phase has changed, whatever fails in showing it
                 }
             }
         }
@@ -1270,11 +1271,18 @@ namespace SvoyaIgra.Game.ViewModels
         
         #endregion
 
-        public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup, PlayScreenThemeService themes)
+        public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup, PlayScreenThemeService themes,
+            IHostMessages messages)
         {
             WindowLocator = new WindowLocator();
             _multimediaService = multimediaService;
             _results = results;
+            _messages = messages;
+            _messages.Reported += (line, e) =>
+            {
+                Log($"Error: {line}");
+                _results.AppendLog(DateTime.Now, null, e.ToString()); // where it happened: only in the file
+            };
             InitSession(sessionSetup);
             if (themes.Error != null) Log($"Play screen theme: Classic. {themes.Error}");
 
@@ -1365,36 +1373,22 @@ namespace SvoyaIgra.Game.ViewModels
                 AddToLogList("Buttons server is not connected");
                 return;
             }
-            try
+            if (WebSocketClient.Send(WsMessages.StartCommand))
             {
-                if (WebSocketClient.Send(WsMessages.StartCommand))
-                {
-                    AddToLogList($"C: {WsMessages.StartCommand}");
-                }
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in StartButtonsMethod, message:{e.Message}");
+                AddToLogList($"C: {WsMessages.StartCommand}");
             }
             //_log.Info("OnStartButtonPressed");
         }
 
         private void ResetButtonsStateMethod(object obj)
         {
-            try
+            if (ButtonsConnectionStatus == BtnsConnectionStatus.Connected)
             {
-                if (ButtonsConnectionStatus == BtnsConnectionStatus.Connected)
+                if (WebSocketClient.Send(WsMessages.ResetCommand))
                 {
-                    if (WebSocketClient.Send(WsMessages.ResetCommand))
-                    {
-                        AddToLogList($"C: {WsMessages.ResetCommand}");
-                        Log("Reset");
-                    }
+                    AddToLogList($"C: {WsMessages.ResetCommand}");
+                    Log("Reset");
                 }
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ResetButtonsStateMethod, message:{e.Message}");
             }
             //_log.Info("OnResetButtonPressed");
    
@@ -1402,16 +1396,9 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void RequestNextPlayerMethod(object obj)
         {
-            try
+            if (WebSocketClient?.Send(WsMessages.NextCommand) == true) // without buttons the host goes on by hand
             {
-                if (WebSocketClient.Send(WsMessages.NextCommand))
-                {
-                    AddToLogList($"C: {WsMessages.NextCommand}");
-                }
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in RequestNextPlayerMethod, message:{e.Message}");
+                AddToLogList($"C: {WsMessages.NextCommand}");
             }
             //_log.Info("OnNextButtonPressed");
 
@@ -1419,29 +1406,14 @@ namespace SvoyaIgra.Game.ViewModels
 
         private bool ConnectButtonsServer_CanExecute(object obj)
         {
-            try
-            {
-                return ButtonsConnectionStatus != BtnsConnectionStatus.Connected && ButtonsConnectionStatus != BtnsConnectionStatus.Connecting;
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ConnectButtonsServer_CanExecute, message:{e.Message}");
-                return false;
-            }            
+            return ButtonsConnectionStatus != BtnsConnectionStatus.Connected && ButtonsConnectionStatus != BtnsConnectionStatus.Connecting;
         }
         private void DisconnectButtonsServerMethod(object obj)
         {
-            try
-            {
-                WebSocketClient.Dispose();
-                AddToLogList("Connected to buttons server");
+            WebSocketClient.Dispose();
+            AddToLogList("Connected to buttons server");
 
-                ButtonsConnectionStatus = "Disconnected";
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in DisconnectButtonsServerMethod, message:{e.Message}");
-            }
+            ButtonsConnectionStatus = "Disconnected";
 
 
         }
@@ -1450,45 +1422,42 @@ namespace SvoyaIgra.Game.ViewModels
             try
             {
                 WebSocketClient = new WebSocketClientProvider(ButtonServerAddress);
-                WebSocketClient.Opened += Wss_Opened;
-                WebSocketClient.Closed += Wss_Closed;
-                WebSocketClient.Error += Wss_Error;
-                WebSocketClient.Received += Wss_NewMessage;
+                // They come on the connection's own thread, where nothing else would catch an error.
+                WebSocketClient.Opened += () => Guard("Buttons", Wss_Opened);
+                WebSocketClient.Closed += () => Guard("Buttons", Wss_Closed);
+                WebSocketClient.Error += message => Guard("Buttons", () => Wss_Error(message));
+                WebSocketClient.Received += message => Guard("Buttons", () => Wss_NewMessage(message));
 
                 ButtonsConnectionStatus = BtnsConnectionStatus.Connecting;
-
                 if (WebSocketClient.Connect())
                 {
                     AddToLogList("Connected to buttons server");
                     Log("Buttons connected");
-                    //_log.Info("WebSocketClient Connect");
-
                     ButtonsConnectionStatus = BtnsConnectionStatus.Connected;
                 }
                 else
                 {
-                    AddToLogList($"Error while connection to buttons server");
-                    //_log.Error("WebSocketClient Error");
-
+                    AddToLogList("Error while connection to buttons server");
                     ButtonsConnectionStatus = BtnsConnectionStatus.Error;
                 }
             }
             catch (Exception e)
             {
-                MessageBox.Show($"Some problem in ConnectButtonsServerMethod, message:{e.Message}");
+                ButtonsConnectionStatus = BtnsConnectionStatus.Error; // not Connecting for ever: Connect is on again
+                _messages.Error("Buttons", e);
             }
         }
+
+        /// <summary>For what must not take the rest along when it fails.</summary>
+        private void Guard(string what, Action action)
+        {
+            try { action(); }
+            catch (Exception e) { _messages.Error(what, e); }
+        }
+
         private bool DisconnectButtonsServer_CanExecute(object obj)
         {
-            try
-            {
-                return ButtonsConnectionStatus == BtnsConnectionStatus.Connected || ButtonsConnectionStatus == BtnsConnectionStatus.Error;
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in DisconnectButtonsServer_CanExecute, message:{e.Message}");
-                return false;
-            }            
+            return ButtonsConnectionStatus == BtnsConnectionStatus.Connected || ButtonsConnectionStatus == BtnsConnectionStatus.Error;
         }
         #endregion
 
@@ -1496,133 +1465,119 @@ namespace SvoyaIgra.Game.ViewModels
 
         void GamePhaseUpdate()
         {
-            try
+            switch (GamePhase)
             {
-                switch (GamePhase)
-                {
-                    case (int)GamePhaseEnum.GameIntro:
-                        PlayFrom(VideoMediaElement, IntroVideo);
+                case (int)GamePhaseEnum.GameIntro:
+                    PlayFrom(VideoMediaElement, IntroVideo);
+                    break;
+
+                case (int)GamePhaseEnum.FirstRoundIntro:
+                    PlayFrom(VideoMediaElement, IntroVideo);
+                    break;
+
+                case (int)GamePhaseEnum.FirstRound:
+                    CurrentRoundQuestions = AllRoundsQuestions[0];
+                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
+                    break;
+
+                case (int)GamePhaseEnum.SecondRoundIntro:
+                    PlayFrom(VideoMediaElement, IntroVideo);
+                    break;
+
+                case (int)GamePhaseEnum.SecondRound:
+                    CurrentRoundQuestions = AllRoundsQuestions[1];
+                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
+
+                    break;
+
+                case (int)GamePhaseEnum.ThirdRoundIntro:
+                    PlayFrom(VideoMediaElement, IntroVideo);
+                    break;
+
+                case (int)GamePhaseEnum.ThirdRound:
+                    CurrentRoundQuestions = AllRoundsQuestions[2];
+                    if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
+
+                    break;
+
+                case (int)GamePhaseEnum.FinalRoundIntro:
+                    CurrentQuestion = FinalQuestion;
+                    PlayFrom(VideoMediaElement, IntroVideo);
+                    break;
+
+                case (int)GamePhaseEnum.FinalRound:
+                    // The strike screen (also by its radio, e.g. after a reload); no empty final on the play screen.
+                    if (!HasFinalTopics)
+                    {
+                        GamePhase = (int)GamePhaseEnum.Results;
                         break;
+                    }
+                    NotifyFinal();
+                    break;
 
-                    case (int)GamePhaseEnum.FirstRoundIntro:
-                        PlayFrom(VideoMediaElement, IntroVideo);
-                        break;
-
-                    case (int)GamePhaseEnum.FirstRound:
-                        CurrentRoundQuestions = AllRoundsQuestions[0];
-                        if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
-                        break;
-
-                    case (int)GamePhaseEnum.SecondRoundIntro:
-                        PlayFrom(VideoMediaElement, IntroVideo);
-                        break;
-
-                    case (int)GamePhaseEnum.SecondRound:
-                        CurrentRoundQuestions = AllRoundsQuestions[1];
-                        if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
-
-                        break;
-
-                    case (int)GamePhaseEnum.ThirdRoundIntro:
-                        PlayFrom(VideoMediaElement, IntroVideo);
-                        break;
-
-                    case (int)GamePhaseEnum.ThirdRound:
-                        CurrentRoundQuestions = AllRoundsQuestions[2];
-                        if (PlayerSelectionMode == PlayerSelectionModeEnum.Auto && ButtonsConnectionStatus == BtnsConnectionStatus.Connected) ResetButtonsStateMethod(null);
-
-                        break;
-
-                    case (int)GamePhaseEnum.FinalRoundIntro:
-                        CurrentQuestion = FinalQuestion;
-                        PlayFrom(VideoMediaElement, IntroVideo);
-                        break;
-
-                    case (int)GamePhaseEnum.FinalRound:
-                        // The strike screen (also by its radio, e.g. after a reload); no empty final on the play screen.
-                        if (!HasFinalTopics)
+                case (int)GamePhaseEnum.Question:
+                    if (Players != null)
+                    {
+                        for (int i = 0; i < Players.Count; i++)
                         {
-                            GamePhase = (int)GamePhaseEnum.Results;
+                            Players[i].isInQueue = false;
+                        }
+                        OnPropertyChanged(nameof(Players));
+                    }
+                    AnswerQueue = [];
+
+                    if (SpecialVideo != null) PlayFrom(SpecialtyVideoMediaElement, SpecialVideo);
+                    else SpecialtyVideoMediaElement.Source = null;
+
+                    ImageSourceQuestion = null;
+                    LoadAnswer();
+
+                    switch (CurrentQuestion.QuestionType)
+                    {
+                        case QuestionTypeEnum.Text:
+                            CurrentUc = new TextQuestion();
                             break;
-                        }
-                        NotifyFinal();
-                        break;
+                        case QuestionTypeEnum.Picture:
+                            CurrentUc = new PictureQuestion();
+                            ShowPictureInQustionMethod(MultimediaForEnum.Question);
+                            break;
+                        case QuestionTypeEnum.PictureSeries:
+                            CurrentUc = new PictureSeriesQuestion();
+                            LoadPictureSeries();
+                            break;
+                        case QuestionTypeEnum.Musical:
+                            CurrentUc = new MusicalQuestion();
+                            break;
+                        case QuestionTypeEnum.Video: 
+                            CurrentUc = new VideoQuestion();
+                            break;
+                        case QuestionTypeEnum.Choice:
+                            LoadChoice();
+                            CurrentUc = new OptionsQuestion();
+                            break;
+                        default:
+                            break;
+                    }
+                    break;
 
-                    case (int)GamePhaseEnum.Question:
-                        if (Players != null)
-                        {
-                            for (int i = 0; i < Players.Count; i++)
-                            {
-                                Players[i].isInQueue = false;
-                            }
-                            OnPropertyChanged(nameof(Players));
-                        }
-                        AnswerQueue = [];
-
-                        if (SpecialVideo != null) PlayFrom(SpecialtyVideoMediaElement, SpecialVideo);
-                        else SpecialtyVideoMediaElement.Source = null;
-
-                        ImageSourceQuestion = null;
-                        LoadAnswer();
-
-                        switch (CurrentQuestion.QuestionType)
-                        {
-                            case QuestionTypeEnum.Text:
-                                CurrentUc = new TextQuestion();
-                                break;
-                            case QuestionTypeEnum.Picture:
-                                CurrentUc = new PictureQuestion();
-                                ShowPictureInQustionMethod(MultimediaForEnum.Question);
-                                break;
-                            case QuestionTypeEnum.PictureSeries:
-                                CurrentUc = new PictureSeriesQuestion();
-                                LoadPictureSeries();
-                                break;
-                            case QuestionTypeEnum.Musical:
-                                CurrentUc = new MusicalQuestion();
-                                break;
-                            case QuestionTypeEnum.Video: 
-                                CurrentUc = new VideoQuestion();
-                                break;
-                            case QuestionTypeEnum.Choice:
-                                LoadChoice();
-                                CurrentUc = new OptionsQuestion();
-                                break;
-                            default:
-                                break;
-                        }
-                        break;
-
-                    default:
-                        break;
-                }
-
-                if (GamePhase != (int)GamePhaseEnum.Question)
-                {
-                    SelectPlayerMethod(-1);
-                    ReadyToCollectAnswers = false;
-                }
+                default:
+                    break;
             }
-            catch (Exception e)
+
+            if (GamePhase != (int)GamePhaseEnum.Question)
             {
-                MessageBox.Show($"Some problem in GamePhaseUpdate, message:{e.Message}");
+                SelectPlayerMethod(-1);
+                ReadyToCollectAnswers = false;
             }
         }
         private void ChangeGamePhaseMethod(object obj)
         {
-            try
-            {
-                var next = Convert.ToInt32(obj);
-                // The final has no Close question: going to the results closes it.
-                if (IsFinalQuestionOpen && next == (int)GamePhaseEnum.Results) RecordFinalClosed();
-                GamePhase = next;
-                CurrentQuestion.SpecialIntroWasNotPlayed = true;
-                OnPropertyChanged(nameof(CurrentQuestion));
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ChangeGamePhaseMethod, message:{e.Message}");
-            }
+            var next = Convert.ToInt32(obj);
+            // The final has no Close question: going to the results closes it.
+            if (IsFinalQuestionOpen && next == (int)GamePhaseEnum.Results) RecordFinalClosed();
+            GamePhase = next;
+            CurrentQuestion.SpecialIntroWasNotPlayed = true;
+            OnPropertyChanged(nameof(CurrentQuestion));
         }
 
         #endregion
@@ -1631,28 +1586,21 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void LockPresentScreenMethod(bool parameter)
         {
-            try
+            if (PlayScreenWindow != null)
             {
-                if (PlayScreenWindow != null)
+                if (parameter)
                 {
-                    if (parameter)
-                    {
-                        PlayScreenWindowState = WindowState.Normal;
-                        PlayScreenWindow.WindowStyle = WindowStyle.None;
-                        PlayScreenWindowState = WindowState.Maximized;
-                        PlayScreenWindow.Topmost = true;
-                    }
-                    else
-                    {
-                        PlayScreenWindow.Topmost = false;
-                        PlayScreenWindow.WindowStyle = WindowStyle.SingleBorderWindow;
-                    }
+                    PlayScreenWindowState = WindowState.Normal;
+                    PlayScreenWindow.WindowStyle = WindowStyle.None;
+                    PlayScreenWindowState = WindowState.Maximized;
+                    PlayScreenWindow.Topmost = true;
+                }
+                else
+                {
+                    PlayScreenWindow.Topmost = false;
+                    PlayScreenWindow.WindowStyle = WindowStyle.SingleBorderWindow;
                 }
             }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in LockPresentScreenMethod, message:{e.Message}");
-            }            
         }
 
         private void ClosePresentScreenMethod(object obj)
@@ -1661,22 +1609,15 @@ namespace SvoyaIgra.Game.ViewModels
         }
         private void OpenPresentScreenMethod(object obj)
         {
-            try
+            PlayScreenWindow = WindowLocator.PlayScreenWindow;
+            PlayScreenWindow.Closed += (_, _) =>
             {
-                PlayScreenWindow = WindowLocator.PlayScreenWindow;
-                PlayScreenWindow.Closed += (_, _) =>
-                {
-                    PlayScreenWindow = null;
-                    PlayScreenLocked = false;
-                    ForgetPlayers();
-                };
-                PlayScreenWindow.WindowState = WindowState.Maximized;
-                PlayScreenWindow.Show();
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in OpenPresentScreenMethod, message:{e.Message}");
-            }
+                PlayScreenWindow = null;
+                PlayScreenLocked = false;
+                ForgetPlayers();
+            };
+            PlayScreenWindow.WindowState = WindowState.Maximized;
+            PlayScreenWindow.Show();
         }
 
         #endregion
@@ -1741,24 +1682,17 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void ShowPictureInQustionMethod(object obj)
         {
-            try
-            {
-                MultimediaForEnum questionFor = (MultimediaForEnum)obj;
-                var mutimedia = FirstMediaFile(questionFor);
-                if (mutimedia.path == null) LogMissingMedia(questionFor);
+            MultimediaForEnum questionFor = (MultimediaForEnum)obj;
+            var mutimedia = FirstMediaFile(questionFor);
+            if (mutimedia.path == null) LogMissingMedia(questionFor);
 
-                if (mutimedia.mediaType == MediaType.Image)
-                {
-                    ImageSourceQuestion = GetBitmapImage(mutimedia.path);
-                }
-                else
-                {
-                    ImageSourceQuestion = null;
-                }
-            }
-            catch (Exception e)
+            if (mutimedia.mediaType == MediaType.Image)
             {
-                MessageBox.Show($"Some problem in ShowPictureInQustionMethod, message:{e.Message}");
+                ImageSourceQuestion = GetBitmapImage(mutimedia.path);
+            }
+            else
+            {
+                ImageSourceQuestion = null;
             }
         }
 
@@ -1797,77 +1731,56 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void ChangePlayerScoreMethod(object obj)
         {
-            try
-            {
-                if (SelectedPlayerIndex < 0 || obj is not ("+" or "-")) return;
-                var isRight = obj is "+";
-                var outcome = AnswerRules.After(new AnswerSituation(isRight, IsChoiceQuestionOpen, IsChoiceDecided, IsSpecialQuestionOpen,
-                    IsManualSelection, IsQuestion && AutoCloseuestionOnPositiveAnswer, AutoNextPLayerOnNegativeAnswer,
-                    IsLastInQueue: AnswerQueue.Count > 0 && AnswerQueue[^1].IsCurrent));
+            if (SelectedPlayerIndex < 0 || obj is not ("+" or "-")) return;
+            var isRight = obj is "+";
+            var outcome = AnswerRules.After(new AnswerSituation(isRight, IsChoiceQuestionOpen, IsChoiceDecided, IsSpecialQuestionOpen,
+                IsManualSelection, IsQuestion && AutoCloseuestionOnPositiveAnswer, AutoNextPLayerOnNegativeAnswer,
+                IsLastInQueue: AnswerQueue.Count > 0 && AnswerQueue[^1].IsCurrent));
 
-                var delta = isRight ? ScoreToChange : -ScoreToChange;
-                Players[SelectedPlayerIndex].Score += delta;
-                OnPropertyChanged(nameof(Players));
-                RecordScoreChange(SelectedPlayerIndex, delta); // before the question is closed, which is recorded too
+            var delta = isRight ? ScoreToChange : -ScoreToChange;
+            Players[SelectedPlayerIndex].Score += delta;
+            OnPropertyChanged(nameof(Players));
+            RecordScoreChange(SelectedPlayerIndex, delta); // before the question is closed, which is recorded too
 
-                if (outcome.RevealRight) RevealChoice();
-                if (outcome.StopTimer) StopQuestionTimer();
-                if (outcome.Close) CloseQuestionMethod(null);
-                if (outcome.ClearAmount) ScoreBoardText = "0";
-                if (outcome.Deselect) SelectPlayerMethod(-1);
-                if (outcome.AskNext) RequestNextPlayerMethod(null);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ChangePlayerScoreMethod, message:{e.Message}");
-            }
+            if (outcome.RevealRight) RevealChoice();
+            if (outcome.StopTimer) StopQuestionTimer();
+            if (outcome.Close) CloseQuestionMethod(null);
+            if (outcome.ClearAmount) ScoreBoardText = "0";
+            if (outcome.Deselect) SelectPlayerMethod(-1);
+            if (outcome.AskNext) RequestNextPlayerMethod(null);
         }
 
         private void SelectPlayerMethod(object obj)
         {
-            try
-            {
-                int index = Convert.ToInt32(obj);
+            int index = Convert.ToInt32(obj);
 
-                if (index != -1)
+            if (index != -1)
+            {
+                if (Players[index].isSelected && PlayerSelectionMode == PlayerSelectionModeEnum.Manual)
                 {
-                    if (Players[index].isSelected && PlayerSelectionMode == PlayerSelectionModeEnum.Manual)
-                    {
-                        Players[index].isSelected = false;
-                    }
-                    else
-                    {
-                        for (int i = 0; i < Players.Count; i++) Players[i].isSelected = false;
-                        Players[index].isSelected = true;
-                    }
+                    Players[index].isSelected = false;
                 }
                 else
                 {
                     for (int i = 0; i < Players.Count; i++) Players[i].isSelected = false;
+                    Players[index].isSelected = true;
                 }
-
-                OnPropertyChanged(nameof(Players));
-                SelectedPlayerIndex = Players.IndexOf(Players.FirstOrDefault(x => x.isSelected));
             }
-            catch (Exception e)
+            else
             {
-                MessageBox.Show($"Some problem in SelectPlayerMethod, message:{e.Message}");
+                for (int i = 0; i < Players.Count; i++) Players[i].isSelected = false;
             }
+
+            OnPropertyChanged(nameof(Players));
+            SelectedPlayerIndex = Players.IndexOf(Players.FirstOrDefault(x => x.isSelected));
         }
 
         /// <summary>Marks who is in the queue; a spare button above the game's players marks nobody.</summary>
         void PlayerInQueueDetector(string message)
         {
-            try
-            {
-                foreach (var player in Players) player.isInQueue = false;
-                foreach (var p in ButtonMessageDecoder.GetQueue(message, Players.Count).Players) Players[(int)p].isInQueue = true;
-                OnPropertyChanged(nameof(Players));
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in PlayerInQueueDetector, message:{e.Message}");
-            }
+            foreach (var player in Players) player.isInQueue = false;
+            foreach (var p in ButtonMessageDecoder.GetQueue(message, Players.Count).Players) Players[(int)p].isInQueue = true;
+            OnPropertyChanged(nameof(Players));
         }
 
         #endregion
@@ -1876,70 +1789,49 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void OpenQuestionsSetupWindowMethod(object obj)
         {
-            try
-            {
-                var questionsSetupWindow = WindowLocator.QuestionsSetupWindow;
-                questionsSetupWindow.ShowDialog();
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in OpenQuestionsSetupWindowMethod, message:{e.Message}");
-            }
+            var questionsSetupWindow = WindowLocator.QuestionsSetupWindow;
+            questionsSetupWindow.ShowDialog();
         }
 
         private void OpenQuestionMethod(object obj)
         {
-            try
-            {
-                Question q = (Question)obj;
+            Question q = (Question)obj;
 
-                int topicIndex = -2;
-                int questionIndex = -2;
-                for (int i = 0; i < CurrentRoundQuestions.Count; i++)
+            int topicIndex = -2;
+            int questionIndex = -2;
+            for (int i = 0; i < CurrentRoundQuestions.Count; i++)
+            {
+                questionIndex = CurrentRoundQuestions[i].Questions.IndexOf(q);
+                if (questionIndex > -1)
                 {
-                    questionIndex = CurrentRoundQuestions[i].Questions.IndexOf(q);
-                    if (questionIndex > -1)
-                    {
-                        topicIndex = i;
-                        break;
-                    }
+                    topicIndex = i;
+                    break;
                 }
-                CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
-                CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
-                OnCellOpened(CurrentRoundQuestions[topicIndex].Questions[questionIndex]);
-                StopQuestionTimer();
-                _questionTimerUsed = false;
-
-                _questionPanelDismissed = false;
-
-                GamePhase = (int)GamePhaseEnum.Question;
-                Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} opened");
-                // A Cat or an Auction has its own intro video; a regular question shows its topic and price first.
-                if (!CurrentQuestion.IsSpecial && QuestionIntroSeconds > 0) ShowQuestionIntro();
-                if (CurrentQuestion.SpecialityType == SpecialityTypesEnum.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
-                else ScoreBoardText = CurrentQuestion.Price.ToString();
-
-                OnPropertyChanged(nameof(CurrentRoundQuestions));
             }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in OpenQuestionMethod, message:{e.Message}");
-            }
+            CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
+            CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
+            OnCellOpened(CurrentRoundQuestions[topicIndex].Questions[questionIndex]);
+            StopQuestionTimer();
+            _questionTimerUsed = false;
+
+            _questionPanelDismissed = false;
+
+            GamePhase = (int)GamePhaseEnum.Question;
+            Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} opened");
+            // A Cat or an Auction has its own intro video; a regular question shows its topic and price first.
+            if (!CurrentQuestion.IsSpecial && QuestionIntroSeconds > 0) ShowQuestionIntro();
+            if (CurrentQuestion.SpecialityType == SpecialityTypesEnum.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
+            else ScoreBoardText = CurrentQuestion.Price.ToString();
+
+            OnPropertyChanged(nameof(CurrentRoundQuestions));
         }
 
         private void StopMediaInQustionMethod(object obj)
         {
-            try
-            {
-                if (MusicQuestionMediaElement != null) MusicQuestionMediaElement.Stop();
-                if (VideoQuestionMediaElement != null) VideoQuestionMediaElement.Stop();
-                AnswerMediaElement?.Stop();
-                if (FinalMusicPlayer != null) FinalMusicPlayer.Stop();
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in StopMediaInQustionMethod, message:{e.Message}");
-            }
+            if (MusicQuestionMediaElement != null) MusicQuestionMediaElement.Stop();
+            if (VideoQuestionMediaElement != null) VideoQuestionMediaElement.Stop();
+            AnswerMediaElement?.Stop();
+            if (FinalMusicPlayer != null) FinalMusicPlayer.Stop();
         }
 
         /// <summary>The play screen only hides its views, so whatever still plays has to be stopped on every phase change.</summary>
@@ -2003,66 +1895,45 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void PlayMediaInQustionMethod(object obj)
         {
-            try
+            MultimediaForEnum questionFor = (MultimediaForEnum)obj;
+            var whatToPlay = FirstMediaFile(questionFor);
+            if (whatToPlay.path == null)
             {
-                MultimediaForEnum questionFor = (MultimediaForEnum)obj;
-                var whatToPlay = FirstMediaFile(questionFor);
-                if (whatToPlay.path == null)
-                {
-                    LogMissingMedia(questionFor);
-                    return;
-                }
-
-                if (CurrentQuestion.QuestionType == QuestionTypeEnum.Musical)
-                {
-                    PlayFrom(MusicQuestionMediaElement, whatToPlay.path);
-                }
-                else if (CurrentQuestion.QuestionType == QuestionTypeEnum.Video)
-                {
-                    PlayFrom(VideoQuestionMediaElement, whatToPlay.path);
-                }
+                LogMissingMedia(questionFor);
+                return;
             }
-            catch (Exception e)
+
+            if (CurrentQuestion.QuestionType == QuestionTypeEnum.Musical)
             {
-                MessageBox.Show($"Some problem in PlayMediaInQustionMethod, message:{e.Message}");
+                PlayFrom(MusicQuestionMediaElement, whatToPlay.path);
+            }
+            else if (CurrentQuestion.QuestionType == QuestionTypeEnum.Video)
+            {
+                PlayFrom(VideoQuestionMediaElement, whatToPlay.path);
             }
 
         }
 
         private void CloseQuestionMethod(object obj)
         {
-            try
+            StopQuestionTimer();
+            if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
             {
-                StopQuestionTimer();
-                if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
-                {
-                    _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players,
-                        IsSpecialQuestionOpen && SelectedPlayerIndex >= 0 ? SelectedPlayerIndex : null);
-                    Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} closed");
-                }
-                ChangeGamePhaseMethod(ActualRoundGamePhase);
+                _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players,
+                    IsSpecialQuestionOpen && SelectedPlayerIndex >= 0 ? SelectedPlayerIndex : null);
+                Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} closed");
             }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in CloseQuestionMethod, message:{e.Message}");
-            }
+            ChangeGamePhaseMethod(ActualRoundGamePhase);
         }
 
 
         private void PlayFinalMusicMethod(object obj)
         {
-            try
-            {
-                // Intro videos and sounds are copied next to the exe (Content in the .csproj).
-                string projectDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-                string finalFile = projectDirectory + @"\Resources\Sounds\FinalTime.wav";
-                FinalMusicPlayer = new SoundPlayer(finalFile); //put your own .wave file path
-                FinalMusicPlayer.Play();
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in PlayFinalMusicMethod, message:{e.Message}");
-            }
+            // Intro videos and sounds are copied next to the exe (Content in the .csproj).
+            string projectDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            string finalFile = projectDirectory + @"\Resources\Sounds\FinalTime.wav";
+            FinalMusicPlayer = new SoundPlayer(finalFile); //put your own .wave file path
+            FinalMusicPlayer.Play();
         }
 
         #endregion
@@ -2071,72 +1942,37 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void SpecialtyVideoMediaElementLoadedMethod(object obj)
         {
-            try
-            {
-                SpecialtyVideoMediaElement = (MediaElement)obj;
-                // A play screen opened in the middle of the intro.
-                if (SpecialtyVideoMediaElement.Source == null && SpecialVideo != null && CurrentQuestion.SpecialIntroWasNotPlayed) PlayFrom(SpecialtyVideoMediaElement, SpecialVideo);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in SpecialtyVideoMediaElementLoadedMethod, message:{e.Message}");
-            }
+            SpecialtyVideoMediaElement = (MediaElement)obj;
+            // A play screen opened in the middle of the intro.
+            if (SpecialtyVideoMediaElement.Source == null && SpecialVideo != null && CurrentQuestion.SpecialIntroWasNotPlayed) PlayFrom(SpecialtyVideoMediaElement, SpecialVideo);
         }
 
         private void MediaElementLoadedMethod(object obj)
         {
-            try
-            {
-                VideoMediaElement = (MediaElement)obj;
-                if (VideoMediaElement.Source == null && IntroVideo != null) PlayFrom(VideoMediaElement, IntroVideo); // opened in the middle of the intro
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in MediaElementLoadedMethod, message:{e.Message}");
-            }
+            VideoMediaElement = (MediaElement)obj;
+            if (VideoMediaElement.Source == null && IntroVideo != null) PlayFrom(VideoMediaElement, IntroVideo); // opened in the middle of the intro
         }
 
         private void CloseSpecialIntroMethod(object obj)
         {
-            try
+            if (CurrentQuestion != null)
             {
-                if (CurrentQuestion != null)
-                {
-                    CurrentQuestion.SpecialIntroWasNotPlayed = false;
-                    StopVideo(SpecialtyVideoMediaElement);
-                    NotifyAnswer();
-                    OnPropertyChanged(nameof(CurrentQuestion));
-                    OnPropertyChanged(nameof(IsPictureOnScreen));
-                    OnPropertyChanged(nameof(CurrentRoundQuestions));
-                }
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in CloseSpecialIntroMethod, message:{e.Message}");
+                CurrentQuestion.SpecialIntroWasNotPlayed = false;
+                StopVideo(SpecialtyVideoMediaElement);
+                NotifyAnswer();
+                OnPropertyChanged(nameof(CurrentQuestion));
+                OnPropertyChanged(nameof(IsPictureOnScreen));
+                OnPropertyChanged(nameof(CurrentRoundQuestions));
             }
         }
 
         private void LoadMusicMediaInQustionMethod(object obj)
         {
-            try
-            {
-                MusicQuestionMediaElement = WatchFailures((MediaElement)obj);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in LoadMusicMediaInQustionMethod, message:{e.Message}");
-            }
+            MusicQuestionMediaElement = WatchFailures((MediaElement)obj);
         }
         private void LoadVideoMediaInQustionMethod(object obj)
         {
-            try
-            {
-                VideoQuestionMediaElement = WatchFailures((MediaElement)obj);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in LoadVideoMediaInQustionMethod, message:{e.Message}");
-            }
+            VideoQuestionMediaElement = WatchFailures((MediaElement)obj);
         }
 
         #endregion
@@ -2145,75 +1981,33 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void Wss_Opened()
         {
-            try
-            {
-                AddToLogList($"Opened");
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in Wss_Opened, message:{e.Message}");
-            }
+            AddToLogList($"Opened");
         }
         private void Wss_Closed()
         {
-            try
-            {
-                AddToLogList($"Closed");
-                ButtonsConnectionStatus = BtnsConnectionStatus.Disconnected;
-                Log("Buttons disconnected");
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in Wss_Closed, message:{e.Message}");
-            }
+            AddToLogList($"Closed");
+            ButtonsConnectionStatus = BtnsConnectionStatus.Disconnected;
+            Log("Buttons disconnected");
         }
         private void Wss_Error(string message)
         {
-            try
-            {
-                AddToLogList($"Error {message}");
-                ButtonsConnectionStatus = BtnsConnectionStatus.Error;
-                Log($"Buttons error: {message}");
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in Wss_Error, message:{e.Message}");
-            }
+            AddToLogList($"Error {message}");
+            ButtonsConnectionStatus = BtnsConnectionStatus.Error;
+            Log($"Buttons error: {message}");
         }
         private void Wss_NewMessage(string message)
         {
-            try
-            {
-                AddToLogList($"S: {message}");
-                ButtonsMessageText = message;
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in Wss_NewMessage, message:{e.Message}");
-            }
+            AddToLogList($"S: {message}");
+            ButtonsMessageText = message;
         }
         private void AddToLogList(string message)
         {
-            try
-            {
-                _dispatcher.Invoke(() => WsLogOC.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}\t {message}"));
-                OnPropertyChanged(nameof(WsLogSelectedIndex));
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in AddToLogList, message:{e.Message}");
-            }
+            _dispatcher.Invoke(() => WsLogOC.Add($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}\t {message}"));
+            OnPropertyChanged(nameof(WsLogSelectedIndex));
         }
         private void ClearWsLogMethod(object obj)
         {
-            try
-            {
-                WsLogOC.Clear();
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ClearWsLogMethod, message:{e.Message}");
-            }
+            WsLogOC.Clear();
         }
 
         #endregion
@@ -2227,29 +2021,22 @@ namespace SvoyaIgra.Game.ViewModels
         /// </summary>
         public void BeginResults(Guid sessionId)
         {
-            try
+            var isOtherSession = _results.Current?.SessionId != sessionId;
+            var results = _results.Begin(sessionId);
+            if (isOtherSession)
             {
-                var isOtherSession = _results.Current?.SessionId != sessionId;
-                var results = _results.Begin(sessionId);
-                if (isOtherSession)
-                {
-                    foreach (var p in Players) (p.Score, p.DraftName) = (0, p.Name);
-                    OnPropertyChanged(nameof(Players));
-                }
-                if (results.Events.Count > 0)
-                {
-                    foreach (var p in results.Players.Where(p => p.Index >= 0 && p.Index < Players.Count))
-                        Players[p.Index].Name = p.Name;
-                    foreach (var e in results.Events.Where(e => e.Kind == ResultsEventKind.Score && e.ScoreAfter != null && e.Player >= 0 && e.Player < Players.Count))
-                        Players[e.Player!.Value].Score = e.ScoreAfter!.Value;
-                    OnPropertyChanged(nameof(Players));
-                }
-                _results.UpdatePlayers(Players);
+                foreach (var p in Players) (p.Score, p.DraftName) = (0, p.Name);
+                OnPropertyChanged(nameof(Players));
             }
-            catch (Exception e)
+            if (results.Events.Count > 0)
             {
-                MessageBox.Show($"Some problem in BeginResults, message:{e.Message}");
+                foreach (var p in results.Players.Where(p => p.Index >= 0 && p.Index < Players.Count))
+                    Players[p.Index].Name = p.Name;
+                foreach (var e in results.Events.Where(e => e.Kind == ResultsEventKind.Score && e.ScoreAfter != null && e.Player >= 0 && e.Player < Players.Count))
+                    Players[e.Player!.Value].Score = e.ScoreAfter!.Value;
+                OnPropertyChanged(nameof(Players));
             }
+            _results.UpdatePlayers(Players);
         }
 
         private void RecordScoreChange(int player, int delta) =>
@@ -2335,25 +2122,18 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void ToggleHistoryMethod(object obj)
         {
-            try
+            if (!IsHistoryShown)
             {
-                if (!IsHistoryShown)
-                {
-                    History = _results.Current;
-                    HistoryStats = History == null ? null : GameStatistics.From(History);
-                    HistorySummary = History == null || HistoryStats == null
-                        ? "No scores recorded yet"
-                        : Summary(History, HistoryStats);
-                    OnPropertyChanged(nameof(History));
-                    OnPropertyChanged(nameof(HistorySummary));
-                    OnPropertyChanged(nameof(HistoryStats)); // last: the view redraws on it
-                }
-                IsHistoryShown = !IsHistoryShown;
+                History = _results.Current;
+                HistoryStats = History == null ? null : GameStatistics.From(History);
+                HistorySummary = History == null || HistoryStats == null
+                    ? "No scores recorded yet"
+                    : Summary(History, HistoryStats);
+                OnPropertyChanged(nameof(History));
+                OnPropertyChanged(nameof(HistorySummary));
+                OnPropertyChanged(nameof(HistoryStats)); // last: the view redraws on it
             }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in ToggleHistoryMethod, message:{e.Message}");
-            }
+            IsHistoryShown = !IsHistoryShown;
         }
 
         /// <summary>The line under the table: what belongs to the whole game, not to one player.</summary>

@@ -16,8 +16,9 @@ public class ThemeViewModel : ViewModelBase
 {
     private readonly PlayScreenThemeService _themes;
 
-    public ThemeViewModel(PlayScreenThemeService themes)
+    public ThemeViewModel(PlayScreenThemeService themes, IHostMessages messages)
     {
+        Confirm = question => messages.Confirm(question, "Play screen");
         _themes = themes;
         EditCommand = new RelayCommand(_ => Edit());
         ResetCommand = new RelayCommand(_ => Reset(), _ => IsMine);
@@ -61,9 +62,8 @@ public class ThemeViewModel : ViewModelBase
 
     public string EditText => IsMine ? "Edit" : "Make my theme from this";
 
-    /// <summary>Asks before something is lost; a MessageBox unless a test sets it.</summary>
-    public Func<string, bool> Confirm { get; set; } = question =>
-        MessageBox.Show(question, "Play screen", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+    /// <summary>Asks before something is lost; GameSmoke answers it itself.</summary>
+    public Func<string, bool> Confirm { get; set; }
 
     public RelayCommand EditCommand { get; }
     public RelayCommand ResetCommand { get; }
