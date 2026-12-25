@@ -34,7 +34,10 @@ public static partial class Program
         var setup = App.ServiceProvider.GetRequiredService<QuestionsSetupViewModel>();
         setup.ViewModelLocator ??= new ViewModelLocator();
         vm.OpenPresentScreenCommand.Execute(null);
+        setup.GameId = Guid.NewGuid(); // as if a game had been loaded before
         setup.GetTestQuestionsCommand.Execute(null);
+        Check(setup.MediaStatus.StartsWith("Test questions loaded") && setup.GameId == Guid.Empty && vm.StartGameCommand.CanExecute(null),
+            $"Test questions says that they are loaded, and the game can start (got '{setup.MediaStatus}', '{setup.SetupMessage}')");
         vm.QuestionIntroSeconds = 0;
         string[] names = ["Фильмы", LongTopic, "50 на 50", "Пути-дороги", "Памятники и статуи", "От Я до А"];
         foreach (var round in vm.AllRoundsQuestions)

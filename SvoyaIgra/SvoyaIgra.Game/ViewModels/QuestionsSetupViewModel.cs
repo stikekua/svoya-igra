@@ -456,6 +456,9 @@ namespace SvoyaIgra.Game.ViewModels
                 ViewModelLocator.GameViewModel.ResetFinal();
                 ViewModelLocator.GameViewModel.SetFinalTopics(FinalQuestions);
                 RefreshQuestionMethod(null);
+                // Shown here and in the cockpit's step 1, instead of the last loaded game.
+                GameId = Guid.Empty;
+                MediaStatus = "Test questions loaded. Next: Start game in the cockpit.";
             }
             catch (Exception e)
             {
