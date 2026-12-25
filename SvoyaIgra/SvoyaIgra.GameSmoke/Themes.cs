@@ -71,6 +71,7 @@ public static partial class Program
             vm.ChangePlayerScoreCommand.Execute(delta < 0 ? "-" : "+");
             vm.CloseQuestionCommand.Execute(null);
         }
+        if (_part != "1") await SameTypeTwice(vm);
         foreach (var topic in vm.FinalTopics) topic.Question.TopicName = $"Финальная тема {topic.TopicOrder + 1}";
         var themes = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>();
         // --themes 1 and --themes 2 are its halves, for --parallel.
@@ -253,16 +254,65 @@ public static partial class Program
                     }
                     (q.MediaLink, q.SpecialityType) = (id.ToString(), special);
                     vm.OpenQuestionCommand.Execute(q);
-                    Check(vm.IsQuestion && vm.CurrentUc is TextQuestion or MusicalQuestion or VideoQuestion, $"{when}: a {special} {type} question opens");
+                    Check(vm.IsQuestion && vm.CurrentQuestion == q, $"{when}: a {special} {type} question opens");
                     vm.CloseSpecialIntroCommand.Execute(null);
                     if (type != QuestionTypeEnum.Text) vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
                     vm.ShowAnswerCommand.Execute(null);
                     Check(vm.IsAnswerShown, $"{when}: a {special} {type} question shows its answer");
                     vm.CloseQuestionCommand.Execute(null);
                     (q.MediaLink, q.SpecialityType) = (link, SpecialityTypesEnum.NotSpecial);
-                    vm.CurrentUc = null;
                 }
             await Step(300);
+        }
+    }
+
+    /// <summary>
+    /// Two questions of the same type one after the other keep the same view: nothing of the first one, neither its sound nor
+    /// its picture, may be in the second, which has no file of its own yet when it opens.
+    /// </summary>
+    private static async Task SameTypeTwice(GameViewModel vm)
+    {
+        var resources = Path.Combine(AppContext.BaseDirectory, "Resources");
+        foreach (var (type, view, role, file) in new (QuestionTypeEnum, Type, MediaRole?, string)[]
+                 {
+                     (QuestionTypeEnum.Musical, typeof(MusicalQuestion), MediaRole.Music, Path.Combine(resources, "Sounds", "FinalTime.wav")),
+                     (QuestionTypeEnum.Video, typeof(VideoQuestion), MediaRole.Video, Path.Combine(resources, "Videos", "Cat.wmv")),
+                     (QuestionTypeEnum.Picture, typeof(PictureQuestion), null, ""), (QuestionTypeEnum.Text, typeof(TextQuestion), null, ""),
+                 })
+        {
+            var (first, second) = (Of(0), Of(1));
+            Question Of(int topic) => vm.CurrentRoundQuestions[topic].Questions.First(q => q.QuestionType == type);
+            var links = (first.MediaLink, second.MediaLink);
+            first.MediaLink = Guid.NewGuid().ToString();
+            second.MediaLink = Guid.NewGuid().ToString(); // no files
+            var folder = Directory.CreateDirectory(Path.Combine(OfflineRoot, "Media", first.MediaLink, "Question")).FullName;
+            if (role != null) File.Copy(file, Path.Combine(folder, "first" + Path.GetExtension(file)));
+            if (type == QuestionTypeEnum.Picture)
+            {
+                var pixels = new RenderTargetBitmap(80, 60, 96, 96, PixelFormats.Pbgra32);
+                using var picture = File.Create(Path.Combine(folder, "first.png"));
+                new PngBitmapEncoder { Frames = { BitmapFrame.Create(pixels) } }.Save(picture);
+            }
+
+            vm.OpenQuestionCommand.Execute(first);
+            await Step(200);
+            Check(Views().Contains(view.Name), $"{type}: its view is on the play screen (got {Views()})");
+            if (role is { } r)
+            {
+                vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+                await WaitFor(() => Player(r) is { Source: not null, NaturalDuration.HasTimeSpan: true }, $"{type}: the first one plays");
+            }
+            if (type == QuestionTypeEnum.Picture) Check(vm.ImageSourceQuestion != null, "the first picture is shown");
+            vm.CloseQuestionCommand.Execute(null);
+
+            vm.OpenQuestionCommand.Execute(second);
+            await Step(400);
+            Check(Views().Contains(view.Name), $"{type} again: its view is on the play screen (got {Views()})");
+            if (role is { } again) Check(Player(again)?.Source == null, $"{type} again: nothing of the question before (got {Player(again)?.Source})");
+            Check(vm.ImageSourceQuestion == null, $"{type} again: no picture of the question before");
+            if (type == QuestionTypeEnum.Text) Check(Texts("TextQuestion").Contains(second.QuestionText) && !Texts("TextQuestion").Contains(first.QuestionText), "the second text, not the first");
+            vm.CloseQuestionCommand.Execute(null);
+            (first.MediaLink, second.MediaLink, first.NotYetAsked, second.NotYetAsked) = (links.Item1, links.Item2, true, true);
         }
     }
 

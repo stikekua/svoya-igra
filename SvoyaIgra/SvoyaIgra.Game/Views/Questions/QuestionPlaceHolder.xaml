@@ -73,8 +73,32 @@
                         </Style>
                     </DockPanel.Resources>
 
-                    <ContentControl 
-                        Content="{Binding RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=Window},Path= DataContext.CurrentUc}" />
+                    <!-- The view of the question by its type. It stays for the next question of the same type, so GameViewModel
+                         clears the players when a question opens. -->
+                    <ContentControl Content="{Binding}" Focusable="False">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><questions:TextQuestion/></DataTemplate></Setter.Value></Setter>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding CurrentQuestion.QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Picture}">
+                                        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><questions:PictureQuestion/></DataTemplate></Setter.Value></Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding CurrentQuestion.QuestionType}" Value="{x:Static enums:QuestionTypeEnum.PictureSeries}">
+                                        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><questions:PictureSeriesQuestion/></DataTemplate></Setter.Value></Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding CurrentQuestion.QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Musical}">
+                                        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><questions:MusicalQuestion/></DataTemplate></Setter.Value></Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding CurrentQuestion.QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Video}">
+                                        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><questions:VideoQuestion/></DataTemplate></Setter.Value></Setter>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding CurrentQuestion.QuestionType}" Value="{x:Static enums:QuestionTypeEnum.Choice}">
+                                        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><questions:OptionsQuestion/></DataTemplate></Setter.Value></Setter>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                    </ContentControl>
 
                 </DockPanel>
             </StackPanel>

@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Linq;
-using System.Windows.Controls;
 using System.IO;
 using SvoyaIgra.WebSocketProvider.Client;
 using SvoyaIgra.Shared.Constants;
@@ -21,7 +20,6 @@ using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Game.Helpers;
 using Topic = SvoyaIgra.Game.Metadata.Topic;
 using Question = SvoyaIgra.Game.Metadata.Question;
-using SvoyaIgra.Game.Views.Questions;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Shared.GameResults;
 using SvoyaIgra.Dal.Services;
@@ -823,20 +821,6 @@ namespace SvoyaIgra.Game.ViewModels
         public bool IsPictureSeries => CurrentInPictureSeries != null;
         public bool IsPictureSeriesEnd => CurrentInPictureSeries == null;
 
-        private UserControl _currentUc;
-        public UserControl CurrentUc
-        {
-            get { return _currentUc; }
-            set
-            {
-                if (_currentUc != value)
-                {
-                    _currentUc = value;
-                    OnPropertyChanged(nameof(CurrentUc));
-                }
-            }
-        }
-
         public RelayCommand OpenQuestionsSetupWindowCommand { get; set; }
         public RelayCommand OpenQuestionCommand { get; set; }
         public RelayCommand CloseQuestionCommand { get; set; }
@@ -1446,35 +1430,15 @@ namespace SvoyaIgra.Game.ViewModels
                     if (GameFiles.IntroOf(CurrentQuestion.SpecialityType) is { } special) _media.Play(MediaRole.Special, special);
                     else _media.Clear(MediaRole.Special);
 
+                    // The view may be the one of the question before.
+                    _media.Clear(MediaRole.Music);
+                    _media.Clear(MediaRole.Video);
                     ImageSourceQuestion = null;
                     LoadAnswer();
 
-                    switch (CurrentQuestion.QuestionType)
-                    {
-                        case QuestionTypeEnum.Text:
-                            CurrentUc = new TextQuestion();
-                            break;
-                        case QuestionTypeEnum.Picture:
-                            CurrentUc = new PictureQuestion();
-                            ShowPictureInQustionMethod(MultimediaForEnum.Question);
-                            break;
-                        case QuestionTypeEnum.PictureSeries:
-                            CurrentUc = new PictureSeriesQuestion();
-                            LoadPictureSeries();
-                            break;
-                        case QuestionTypeEnum.Musical:
-                            CurrentUc = new MusicalQuestion();
-                            break;
-                        case QuestionTypeEnum.Video: 
-                            CurrentUc = new VideoQuestion();
-                            break;
-                        case QuestionTypeEnum.Choice:
-                            LoadChoice();
-                            CurrentUc = new OptionsQuestion();
-                            break;
-                        default:
-                            break;
-                    }
+                    if (CurrentQuestion.QuestionType == QuestionTypeEnum.Picture) ShowPictureInQustionMethod(MultimediaForEnum.Question);
+                    else if (CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries) LoadPictureSeries();
+                    else if (CurrentQuestion.QuestionType == QuestionTypeEnum.Choice) LoadChoice();
                     break;
 
                 default:
