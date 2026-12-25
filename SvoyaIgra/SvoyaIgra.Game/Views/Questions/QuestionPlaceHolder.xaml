@@ -21,7 +21,7 @@
             <RowDefinition Height="40"/>
         </Grid.RowDefinitions>
 
-        <views:ScoreBoard Grid.Row="0" 
+        <views:ScoreBoard Grid.Row="0" RenderTransform="{DynamicResource PlayPlayersTransform}" RenderTransformOrigin="0.5 0.5"
                           VerticalAlignment="Center"
                           DataContext="{Binding RelativeSource={RelativeSource AncestorType=UserControl}, Path=DataContext}"/>       
 

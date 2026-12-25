@@ -80,7 +80,11 @@ public static partial class Program
     {
         var stage = Descendants<Grid>(PlayScreen()).First(g => g.IsVisible && g is { ActualWidth: 1920, ActualHeight: 1080 });
         var cells = Descendants<BoardCell>(stage).Where(c => c.IsVisible).ToList();
-        var columns = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>().Current.TopicsInColumns;
+        var theme = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>().Current;
+        var columns = theme.TopicsInColumns;
+        // In the studio frame the whole board is smaller, around its middle, and a little higher.
+        Point InFrame(double x, double y) => theme.StudioFrame ? new Point(960 + (x - 960) * 0.86, 586 + (y - 605) * 0.86) : new Point(x, y);
+        Check(Descendants<StudioFrame>(stage).Any(f => f.IsVisible) == theme.StudioFrame, $"{where}: the studio frame is {(theme.StudioFrame ? "" : "not ")}there");
         Check(cells.Count == 36, $"{where}: 36 cells (got {cells.Count})");
         var wrong = cells.Select((c, i) =>
         {
@@ -91,7 +95,9 @@ public static partial class Program
                 ? new Rect(42 + 306 * topic, price == 0 ? 170 : 230 + 135 * price, 306, price == 0 ? 195 : 135)
                 : new Rect(price == 0 ? 40 : 440 + 240 * price, 170 + 145 * topic, price == 0 ? 640 : 240, 145);
             var outside = Descendants<TextBlock>(c).Where(t => t.ActualWidth > c.ActualWidth || t.ActualHeight > c.ActualHeight).Any();
-            return new Rect(at, new Size(c.ActualWidth, c.ActualHeight)) == expected && !outside ? null : $"topic {topic + 1} cell {price + 1}: {at} {c.ActualWidth}x{c.ActualHeight}{(outside ? ", text outside" : "")}";
+            var place = InFrame(expected.X, expected.Y);
+            var right = Math.Abs(at.X - place.X) < 0.01 && Math.Abs(at.Y - place.Y) < 0.01 && new Size(c.ActualWidth, c.ActualHeight) == expected.Size;
+            return right && !outside ? null : $"topic {topic + 1} cell {price + 1}: {at} {c.ActualWidth}x{c.ActualHeight}{(outside ? ", text outside" : "")}";
         }).Where(w => w != null).ToList();
         Check(wrong.Count == 0, $"{where}: every cell has its size and place ({string.Join("; ", wrong)})");
     }

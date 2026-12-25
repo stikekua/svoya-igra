@@ -11,7 +11,7 @@
          the one left lit up. A fixed 1920x1080 stage scaled by the Viewbox, like the topics preview. -->
     <Viewbox>
         <Grid Width="1920" Height="1080">
-            <Grid Height="170" VerticalAlignment="Top"><views:ScoreBoard VerticalAlignment="Center"/></Grid>
+            <Grid Height="170" VerticalAlignment="Top"><views:ScoreBoard VerticalAlignment="Center" RenderTransform="{DynamicResource PlayPlayersTransform}" RenderTransformOrigin="0.5 0.5"/></Grid>
             <Viewbox StretchDirection="DownOnly" Margin="0 170 0 40" Visibility="{DynamicResource PlayPlainVisibility}">
             <ItemsControl x:Name="FinalTopicsList" ItemsSource="{Binding FinalTopics}">
                 <ItemsControl.ItemTemplate>

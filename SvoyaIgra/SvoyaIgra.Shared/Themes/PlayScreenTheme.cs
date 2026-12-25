@@ -47,7 +47,7 @@ public sealed record PlayScreenTheme
 
     public ThemeFont BoardFont { get; init; }
     public ThemeFont QuestionFont { get; init; }
-    /// <summary>A question lies straight on the board panel, not on a tile.</summary>
+    /// <summary>A question lies straight on the board panel (or on the background, without a panel), not on a tile.</summary>
     public bool QuestionOnBoard { get; init; }
     /// <summary>A hard black shadow under the text of the board.</summary>
     public bool TextShadow { get; init; }
@@ -57,6 +57,9 @@ public sealed record PlayScreenTheme
     public bool UppercaseTopics { get; init; }
     /// <summary>The board stands: topics are columns with their prices under them; false: topics are rows.</summary>
     public bool TopicsInColumns { get; init; }
+
+    /// <summary>A studio around the board: beam, columns of light, steps. The board and the players are smaller to make room.</summary>
+    public bool StudioFrame { get; init; }
 
     /// <summary>My theme: the ready theme it was made from; Reset goes back to it.</summary>
     public string? BasedOn { get; init; }
@@ -70,7 +73,7 @@ public sealed record PlayScreenTheme
         [
             ("Topics", ThemeColor.WorstContrast(Topic, under)),
             ("Prices", ThemeColor.WorstContrast(Price, under)),
-            ("Question", ThemeColor.WorstContrast(Question, QuestionOnBoard && Board != null ? Board : under)),
+            ("Question", ThemeColor.WorstContrast(Question, QuestionOnBoard ? Board ?? Background : under)),
             ("Other text", ThemeColor.WorstContrast(Text, Background)),
             .. accent,
         ];

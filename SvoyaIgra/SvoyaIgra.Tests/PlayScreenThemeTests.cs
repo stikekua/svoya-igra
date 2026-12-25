@@ -27,6 +27,7 @@ public sealed class PlayScreenThemeTests : IDisposable
         Assert.All(PlayScreenThemes.Ready, t => Assert.True(t.IsValid(), t.Name));
         Assert.True(ThemeColor.Contrast(PlayScreenTheme.Right, PlayScreenTheme.RightText) >= 4.5);
         Assert.Equal(["Jeopardy"], PlayScreenThemes.Ready.Where(t => t.TopicsInColumns).Select(t => t.Name));
+        Assert.Equal(["Jeopardy"], PlayScreenThemes.Ready.Where(t => t.StudioFrame).Select(t => t.Name));
         Assert.False((PlayScreenThemes.Classic with { PictureBackground = ["blue"] }).IsValid());
         Assert.False((PlayScreenThemes.Classic with { PictureBackground = [] }).IsValid());
         Assert.DoesNotContain(PlayScreenThemes.MyTheme, PlayScreenThemes.Ready.Select(t => t.Name));

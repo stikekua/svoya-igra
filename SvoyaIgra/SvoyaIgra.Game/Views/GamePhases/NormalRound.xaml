@@ -36,8 +36,11 @@
                 <RowDefinition Height="40"/>
             </Grid.RowDefinitions>
 
+            <play:StudioFrame Grid.RowSpan="3" Visibility="{DynamicResource PlayStudioFrameVisibility}"/>
+
             <!-- One block per player of the game (2..4). -->
-            <ItemsControl ItemsSource="{Binding Players}" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ItemsControl ItemsSource="{Binding Players}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          RenderTransform="{DynamicResource PlayPlayersTransform}" RenderTransformOrigin="0.5 0.5">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
@@ -51,7 +54,7 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <Grid Grid.Row="1" Width="1840" Height="870">
+            <Grid Grid.Row="1" Width="1840" Height="870" RenderTransform="{DynamicResource PlayBoardTransform}" RenderTransformOrigin="0.5 0.5">
                 <Border Background="{DynamicResource PlayBoard}" Margin="-14"/>
                 <Border BorderBrush="{DynamicResource PlayGridLine}" BorderThickness="{DynamicResource PlayGridLineThickness}" Margin="-1"/>
                 <ItemsControl ItemsSource="{Binding CurrentRoundQuestions}" Visibility="{DynamicResource PlayRowsVisibility}">

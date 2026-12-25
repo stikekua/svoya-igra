@@ -29,7 +29,7 @@ public static class ThemeResources
     {
         var line = t.GridLine == null ? 0 : 1; // two cells side by side: 2 px
         var border = t.TileBorder == null ? 0 : 4;
-        var onBoard = t.QuestionOnBoard && t.Board != null;
+        var onBoard = t.QuestionOnBoard;
         return new ThemeDictionary
         {
             ["PlayBackground"] = Background(t),
@@ -70,6 +70,11 @@ public static class ThemeResources
             ["PlayUppercaseTopics"] = t.UppercaseTopics,
             ["PlayRowsVisibility"] = t.TopicsInColumns ? Visibility.Collapsed : Visibility.Visible,
             ["PlayColumnsVisibility"] = t.TopicsInColumns ? Visibility.Visible : Visibility.Collapsed,
+            // The studio around the board: the cells keep one size, the whole board is scaled into the frame; the players above
+            // it get smaller on every screen, so they stay in one place when a question opens.
+            ["PlayStudioFrameVisibility"] = t.StudioFrame ? Visibility.Visible : Visibility.Collapsed,
+            ["PlayBoardTransform"] = t.StudioFrame ? Scaled(0.86, -19) : Transform.Identity,
+            ["PlayPlayersTransform"] = t.StudioFrame ? Scaled(0.86, -27) : Transform.Identity,
             ["PlayBoardFont"] = FontOf(t.BoardFont),
             ["PlayBoardWeight"] = WeightOf(t.BoardFont, board: true),
             ["PlayQuestionFont"] = FontOf(t.QuestionFont),
@@ -92,6 +97,14 @@ public static class ThemeResources
         ThemeFont.Montserrat => Embedded("Montserrat"),
         _ => new FontFamily("Segoe UI"),
     };
+
+    /// <summary>Around the middle of the element (its RenderTransformOrigin), then moved down by <paramref name="dy"/>.</summary>
+    private static Transform Scaled(double scale, double dy)
+    {
+        var transform = new MatrixTransform(scale, 0, 0, scale, 0, dy);
+        transform.Freeze();
+        return transform;
+    }
 
     private static FontFamily Embedded(string family) =>
         new(new Uri("pack://application:,,,/SvoyaIgra.Game;component/"), $"./Resources/Fonts/#{family}");
