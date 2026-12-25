@@ -79,7 +79,7 @@ public sealed class SqlServerTestDatabase : TestDatabase
     public override DatabaseProvider Provider => DatabaseProvider.SqlServer;
 
     public override string ConnectionString =>
-        $@"Server=(localDb)\MSSQLLocalDB;Database={Name};Trusted_Connection=True";
+        $@"Server={Environment.GetEnvironmentVariable("SVOYAIGRA_TESTS_SQLSERVER") ?? @"(localDb)\MSSQLLocalDB"};Database={Name};Trusted_Connection=True";
 }
 
 /// <summary>
