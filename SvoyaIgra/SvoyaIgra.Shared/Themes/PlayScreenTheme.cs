@@ -20,6 +20,9 @@ public sealed record PlayScreenTheme
     /// <summary>One colour, or the stops of the gradient: from the middle to the edges, or from left to right.</summary>
     public required IReadOnlyList<string> Background { get; init; }
 
+    /// <summary>The whole screen behind the picture of a question, one colour or a gradient from top to bottom; null: the background.</summary>
+    public IReadOnlyList<string>? PictureBackground { get; init; }
+
     /// <summary>The panel behind the tiles, one colour or a gradient from left to right; null: none.</summary>
     public IReadOnlyList<string>? Board { get; init; }
     /// <summary>The colour of a cell and of the panel under a question; null: they lie on the background.</summary>
@@ -79,5 +82,6 @@ public sealed record PlayScreenTheme
         && Enum.IsDefined(BackgroundKind) && Enum.IsDefined(BoardFont) && Enum.IsDefined(QuestionFont)
         && Background.Concat([Topic, Price, Question, Text]).All(ThemeColor.IsColor)
         && Board is null or { Count: > 0 } && (Board ?? []).All(ThemeColor.IsColor)
+        && PictureBackground is null or { Count: > 0 } && (PictureBackground ?? []).All(ThemeColor.IsColor)
         && new[] { Tile, TileBorder, GridLine, Accent }.All(c => c == null || ThemeColor.IsColor(c));
 }

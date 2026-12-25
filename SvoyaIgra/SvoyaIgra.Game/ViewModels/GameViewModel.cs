@@ -827,6 +827,10 @@ namespace SvoyaIgra.Game.ViewModels
 
         public bool IsPictureQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Picture;
         public bool IsPictureSeriesQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries;
+        /// <summary>The play screen shows a picture question now: not its topic and price, a special intro or the final's topic.</summary>
+        public bool IsPictureOnScreen =>
+            IsQuestion && (IsPictureQuestion || IsPictureSeriesQuestion) && !IsQuestionIntroShown && !IsFinalPanelShown
+            && !(CurrentQuestion.IsSpecial && CurrentQuestion.SpecialIntroWasNotPlayed);
         public bool IsMusicQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Musical;
         public bool IsVideoQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Video;
         public bool IsMediaQuestion => IsMusicQuestion || IsVideoQuestion;
@@ -1061,6 +1065,7 @@ namespace SvoyaIgra.Game.ViewModels
                 if (_isQuestionIntroShown == value) return;
                 _isQuestionIntroShown = value;
                 OnPropertyChanged(nameof(IsQuestionIntroShown));
+                OnPropertyChanged(nameof(IsPictureOnScreen));
             }
         }
 
@@ -2164,6 +2169,7 @@ namespace SvoyaIgra.Game.ViewModels
                     CurrentQuestion.SpecialIntroWasNotPlayed = false;
                     StopVideo(SpecialtyVideoMediaElement);
                     OnPropertyChanged(nameof(CurrentQuestion));
+                    OnPropertyChanged(nameof(IsPictureOnScreen));
                     OnPropertyChanged(nameof(CurrentRoundQuestions));
                 }
             }

@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
 using SvoyaIgra.Game;
 using SvoyaIgra.Game.Enums;
@@ -121,7 +122,7 @@ public static partial class Program
 
         look.Selected = "Jeopardy";
         await Step(300);
-        Check(Color("PlayPrice") == "#D69F4C", $"a theme chosen in the cockpit is on the play screen at once (got {Color("PlayPrice")})");
+        Check(Color("PlayPrice") == "#FFA440", $"a theme chosen in the cockpit is on the play screen at once (got {Color("PlayPrice")})");
         SaveScreenshot("CockpitWindow", Path.Combine(ThemeShots, "cockpit-look.png"));
 
         look.EditCommand.Execute(null);
@@ -155,7 +156,7 @@ public static partial class Program
         Check(look.Selected == "Classic" && themes.Settings.Mine?.Topic == "#1B2A9A", "my theme is not replaced without a yes");
         look.Selected = PlayScreenThemes.MyTheme;
         look.ResetCommand.Execute(null);
-        Check(look.Current is { Topic: "#FFFFFF", TileGap: 16, Name: PlayScreenThemes.MyTheme } && look.Warning == "", "Reset brings back the base");
+        Check(look.Current is { Topic: "#FFFFFF", TileGap: 10, Name: PlayScreenThemes.MyTheme } && look.Warning == "", "Reset brings back the base");
         await Step(300);
     }
 
@@ -169,6 +170,30 @@ public static partial class Program
             if (child is T hit) yield return hit;
             foreach (var deeper in Descendants<T>(child)) yield return deeper;
         }
+    }
+
+    /// <summary>A picture question: the colour behind it is there only with the picture, not under the topic and price or the board.</summary>
+    private static async Task PictureScreen(GameViewModel vm, Func<string, Task> shot, string theme)
+    {
+        Border Behind() => Descendants<Border>(PlayScreen()).First(b => b.Name == "BehindPicture");
+        var q = vm.CurrentRoundQuestions[4].Questions.First(x => x.QuestionType == QuestionTypeEnum.Picture);
+        var pixels = new RenderTargetBitmap(1000, 700, 96, 96, PixelFormats.Pbgra32);
+        var drawing = new DrawingVisual();
+        using (var dc = drawing.RenderOpen()) dc.DrawRectangle(new LinearGradientBrush(Colors.Bisque, Colors.SaddleBrown, 60), null, new Rect(0, 0, 1000, 700));
+        pixels.Render(drawing);
+        vm.QuestionIntroSeconds = 1;
+        vm.OpenQuestionCommand.Execute(q);
+        vm.ImageSourceQuestion = pixels;
+        await Step(200);
+        Check(!Behind().IsVisible, $"{theme}: nothing of the picture under its topic and price");
+        await WaitFor(() => !vm.IsQuestionIntroShown, "the topic and price give way to the picture");
+        await shot("picture");
+        Check(Behind().IsVisible && (Behind().Background is LinearGradientBrush) == (theme == "Jeopardy"), $"{theme}: {(theme == "Jeopardy" ? "a gradient" : "the background of the theme")} behind the picture (got {Behind().Background})");
+        vm.CloseQuestionCommand.Execute(null);
+        vm.QuestionIntroSeconds = 0;
+        q.NotYetAsked = true;
+        await Step(100);
+        Check(!Behind().IsVisible, $"{theme}: the board has its own background again");
     }
 
     /// <summary>
@@ -255,6 +280,7 @@ public static partial class Program
         vm.OpenQuestionCommand.Execute(music); await Shot("music");
         vm.CloseQuestionCommand.Execute(null);
         music.NotYetAsked = true;
+        await PictureScreen(vm, Shot, theme);
         await OptionsScreens(vm, Shot, theme);
         Go(GamePhaseEnum.TopicsPreview); await Step(3500); await Shot("preview");
         Go(GamePhaseEnum.FinalRound);

@@ -133,6 +133,7 @@ public class ThemeViewModel : ViewModelBase
             Background = c,
             BackgroundKind = c.Count == 1 || x.BackgroundKind != ThemeBackground.Solid ? x.BackgroundKind : ThemeBackground.Linear,
         });
+        Add("Behind a picture", t.PictureBackground, true, (x, c) => x with { PictureBackground = c });
         Add("Board panel", t.Board, true, (x, c) => x with { Board = c });
         Add("Tiles", t.Tile == null ? null : [t.Tile], false, (x, c) => x with { Tile = c[0] });
         Add("Tile border", t.TileBorder == null ? null : [t.TileBorder], false, (x, c) => x with { TileBorder = c[0] });

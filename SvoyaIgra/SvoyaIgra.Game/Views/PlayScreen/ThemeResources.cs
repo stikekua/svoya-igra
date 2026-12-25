@@ -33,6 +33,8 @@ public static class ThemeResources
         return new ThemeDictionary
         {
             ["PlayBackground"] = Background(t),
+            ["PlayPictureBackground"] = t.PictureBackground == null ? Brushes.Transparent
+                : Freeze(new LinearGradientBrush(Stops(t.PictureBackground), new Point(0.5, 0), new Point(0.5, 1))),
             ["PlayBoard"] = t.Board == null ? Brushes.Transparent : LeftToRight(t.Board),
             ["PlayTile"] = Brush(t.Tile),
             ["PlayTileMargin"] = new Thickness(t.TileGap / 2),

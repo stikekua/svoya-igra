@@ -24,6 +24,8 @@
         <helpers:VisibilityHiddenConverter x:Key="visibilityHiddenConverter"/>
     </Window.Resources>
     <Grid>
+        <!-- Behind the picture of a question, over the whole screen; transparent in a theme without a colour for it -->
+        <Border x:Name="BehindPicture" Background="{DynamicResource PlayPictureBackground}" Visibility="{Binding IsPictureOnScreen, Converter={StaticResource visibilityConverter}}"/>
         <DockPanel x:Name="MainScreenPart" HorizontalAlignment="Center" VerticalAlignment="Center" >
             <gf:PreGame                     Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.PreGame}}"/>
             <gf:NormalRound                 Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static enums:GamePhaseEnum.FirstRound}}"/>

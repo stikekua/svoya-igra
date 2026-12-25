@@ -163,6 +163,7 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(FinalHint));
             OnPropertyChanged(nameof(IsFinalPlaying));
             OnPropertyChanged(nameof(IsFinalPanelShown));
+            OnPropertyChanged(nameof(IsPictureOnScreen));
             OnPropertyChanged(nameof(FinalPanelText));
             GoFinalStepCommand?.RaiseCanExecuteChanged();
         }

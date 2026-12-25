@@ -30,9 +30,9 @@ public static class PlayScreenThemes
         new()
         {
             Name = "Jeopardy",
-            Background = ["#000000"],
-            Tile = "#071277", TileGap = 16,
-            Topic = "#FFFFFF", Price = "#D69F4C", Question = "#FFFFFF", Text = "#FFFFFF",
+            Background = ["#000000"], PictureBackground = ["#0A70DB", "#1E8EFB", "#016DDC", "#0058C7", "#0146B2", "#02389E"],
+            Tile = "#04128F", TileGap = 10,
+            Topic = "#FFFFFF", Price = "#FFA440", Question = "#FFFFFF", Text = "#FFFFFF",
             BoardFont = ThemeFont.Oswald, QuestionFont = ThemeFont.FiraSansCondensed,
             TextShadow = true, QuestionShadow = true, UppercaseTopics = true, TopicsInColumns = true,
         },
