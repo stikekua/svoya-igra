@@ -10,8 +10,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="Resources\Images\MusicalQuestion.png" />
-    <None Remove="Resources\Images\MusicQuestion.png" />
     <None Remove="Resources\Sounds\FinalTime.wav" />
   </ItemGroup>
 
@@ -36,7 +34,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="Resources\Images\MusicalQuestion.png" />
     <Resource Include="Resources\Sounds\FinalTime.wav" />
     <!-- Play screen themes; the licenses (SIL OFL) go next to the exe with the program. -->
     <Resource Include="Resources\Fonts\*.ttf" />

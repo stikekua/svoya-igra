@@ -8,12 +8,11 @@
              d:DesignHeight="450" d:DesignWidth="800">
     <Viewbox>
         <StackPanel>
-            <!-- The picture as a mask: black on a light background, white on a dark one -->
-            <Rectangle Width="1600" Height="1600" Margin="100" Fill="{DynamicResource PlayPlayerEdge}" Visibility="{DynamicResource PlayPlainVisibility}">
-                <Rectangle.OpacityMask>
-                    <ImageBrush ImageSource="pack://application:,,,/SvoyaIgra.Game;component/Resources/Images/MusicalQuestion.png"/>
-                </Rectangle.OpacityMask>
-            </Rectangle>
+            <ContentControl Style="{StaticResource QuestionPanel}" Visibility="{DynamicResource PlayPlainVisibility}">
+                <Viewbox Margin="0 40">
+                    <ContentControl Template="{StaticResource TrebleClef}" Foreground="{DynamicResource PlayQuestion}" Focusable="False"/>
+                </Viewbox>
+            </ContentControl>
             <ContentControl Style="{StaticResource QuestionPanel}" Visibility="{DynamicResource PlayPictogramVisibility}">
                 <Grid>
                     <Border Style="{StaticResource GlassLine}" Height="10" VerticalAlignment="Top" Margin="-14 285 -14 0"/>

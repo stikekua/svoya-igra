@@ -73,6 +73,7 @@ public static partial class Program
         CheckFonts();
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
         await BadAnswerFiles(vm);
+        await IntrosHideTheQuestion(vm);
         await MyTheme(vm, themes);
     }
 
@@ -241,6 +242,39 @@ public static partial class Program
     }
 
     /// <summary>
+    /// A Cat and an Auction of every type: only the intro and the players are on the screen, from the first moment to after
+    /// the end of the video, and nothing of the question.
+    /// </summary>
+    private static async Task IntrosHideTheQuestion(GameViewModel vm)
+    {
+        foreach (var special in new[] { SpecialityTypesEnum.Cat, SpecialityTypesEnum.Auction })
+            foreach (var q in vm.CurrentRoundQuestions[5].Questions.Concat(vm.CurrentRoundQuestions[4].Questions.Take(1)).ToList())
+            {
+                q.SpecialityType = special;
+                vm.OpenQuestionCommand.Execute(q);
+                var seen = new HashSet<string>();
+                async Task Look()
+                {
+                    await Application.Current.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+                    var names = vm.Players.SelectMany(p => new[] { p.Name, p.Score.ToString() }).ToHashSet();
+                    foreach (var t in Descendants<TextBlock>(PlayScreen()).Where(t => t.IsVisible && t.Text != "" && !names.Contains(t.Text))) seen.Add(t.Text);
+                }
+                for (var i = 0; i < 8; i++) { await Look(); await Step(40); }
+                if (q.QuestionType == QuestionTypeEnum.Text)
+                {
+                    await WaitFor(() => vm.SpecialtyVideoMediaElement.NaturalDuration.HasTimeSpan, "the intro video opens");
+                    vm.SpecialtyVideoMediaElement.Position = vm.SpecialtyVideoMediaElement.NaturalDuration.TimeSpan;
+                    await Step(400);
+                    await Look();
+                }
+                Check(seen.Count == 0, $"{special}/{q.QuestionType}: no text on the screen during the intro (got {string.Join(" | ", seen)})");
+                vm.CloseQuestionCommand.Execute(null);
+                q.SpecialityType = SpecialityTypesEnum.NotSpecial;
+                q.NotYetAsked = true;
+            }
+    }
+
+    /// <summary>
     /// Bad files of an answer: damaged ones and unknown kinds. The text is shown alone, the log says why, no message box
     /// comes over the game (the watchdog of the smoke counts one as a failure).
     /// </summary>
@@ -382,7 +416,15 @@ public static partial class Program
         daily.SpecialityType = SpecialityTypesEnum.NotSpecial;
         daily.NotYetAsked = true;
         var music = vm.CurrentRoundQuestions[4].Questions.First(q => q.QuestionType == QuestionTypeEnum.Musical);
-        vm.OpenQuestionCommand.Execute(music); await Shot("music");
+        vm.OpenQuestionCommand.Execute(music);
+        await Shot("music");
+        // The clef turns, in a theme with pictograms the record: seen at two moments.
+        var turning = Descendants<Canvas>(PlayScreen()).First(c => c.IsVisible && c.Name is "Clef" or "Record").RenderTransform;
+        Check((turning is RotateTransform) == (theme == "2024"), $"{theme}: {(theme == "2024" ? "a record" : "a clef")} for a musical question (got {turning.GetType().Name})");
+        var then = turning.Value;
+        await Step(700);
+        Check(turning.Value != then, $"{theme}: it turns ({then} -> {turning.Value})");
+        await Shot("music-later");
         vm.CloseQuestionCommand.Execute(null);
         music.NotYetAsked = true;
         await PictureScreen(vm, Shot, theme);
