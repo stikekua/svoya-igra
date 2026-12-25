@@ -71,6 +71,8 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 switch (FinalStage)
                 {
+                    case FinalStage.Bets when FinalBets.All(r => !r.IsPlaying):
+                        return "Nobody can bet: a bet needs a score above 0. Score correction adds points.";
                     case FinalStage.Bets:
                         var without = FinalBets.Where(r => r is { IsPlaying: true, IsLocked: false, Bet: 0 }).Select(r => r.Name).ToList();
                         return without.Count > 0 ? $"Write down the bets. No bet yet: {string.Join(", ", without)}" : "All bets are written down: show the question.";

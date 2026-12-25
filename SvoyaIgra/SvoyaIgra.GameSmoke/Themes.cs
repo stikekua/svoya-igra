@@ -212,6 +212,24 @@ public static partial class Program
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
         await Questions("play screen closed again");
 
+        // The final with nobody above 0: the host is told why there is nowhere to write a bet, and what helps.
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRound);
+        while (vm.FinalTopicsLeft > 1) vm.StrikeTopic(vm.FinalTopics.First(t => !t.IsStruck).TopicOrder);
+        vm.OpenFinalQuestion();
+        Check(vm.FinalBets.All(r => !r.IsPlaying) && vm.FinalHint.StartsWith("Nobody can bet"), $"the final with nobody above 0 says that nobody can bet (got '{vm.FinalHint}')");
+        Correct("+");
+        Check(vm.FinalBets[0].IsPlaying && vm.FinalHint.EndsWith(vm.Players[0].Name), $"after a correction the player can bet (got '{vm.FinalHint}')");
+        Correct("-");
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.PreGame);
+        await Step(300);
+
+        void Correct(string sign)
+        {
+            vm.SelectCorrectionPlayerCommand.Execute(0);
+            vm.SetCorrectionAmountCommand.Execute(300);
+            vm.ApplyCorrectionCommand.Execute(sign);
+        }
+
         async Task Questions(string when)
         {
             foreach (var special in new[] { SpecialityTypesEnum.Cat, SpecialityTypesEnum.Auction, SpecialityTypesEnum.NotSpecial })
