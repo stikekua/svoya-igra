@@ -223,7 +223,7 @@
                 </DockPanel>
             </Border>
 
-            <!-- 8. Start game: needs questions; not in the Setup overlay -->
+            <!-- 8. Start game: needs questions and the play screen; not in the Setup overlay -->
             <Border>
                 <Border.Style>
                     <Style TargetType="Border" BasedOn="{StaticResource Step}">
@@ -238,13 +238,18 @@
                     <TextBlock Text="8. Start" Style="{StaticResource StepTitle}"/>
                     <Button Content="Start game" Command="{Binding StartGameCommand}"
                             FontSize="20" FontWeight="Bold" Padding="24 10" Background="#FF9FE0A0"/>
-                    <TextBlock Text="Load questions first (step 1)">
+                    <TextBlock>
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource StepStatus}">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding PlayScreenRunning}" Value="False">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Setter Property="Text" Value="Open the play screen first (step 2)"/>
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding QuestionsArePrepared}" Value="False">
                                         <Setter Property="Visibility" Value="Visible"/>
+                                        <Setter Property="Text" Value="Load questions first (step 1)"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>

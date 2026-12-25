@@ -1344,7 +1344,7 @@ namespace SvoyaIgra.Game.ViewModels
             EndButtonTestCommand = new RelayCommand(EndButtonTestMethod);
             ShowSetupCommand = new RelayCommand(_ => IsSetupOverlayShown = true, _ => IsGameStarted && !IsQuestion);
             HideSetupCommand = new RelayCommand(_ => IsSetupOverlayShown = false);
-            StartGameCommand = new RelayCommand(_ => ChangeGamePhaseMethod(GamePhaseEnum.GameIntro), _ => QuestionsArePrepared);
+            StartGameCommand = new RelayCommand(_ => ChangeGamePhaseMethod(GamePhaseEnum.GameIntro), _ => QuestionsArePrepared && PlayScreenRunning);
             
             GetPlayers();
 
@@ -1518,19 +1518,14 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                // Intro videos and sounds are copied next to the exe (Content in the .csproj).
-                string projectDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-
                 switch (GamePhase)
                 {
                     case (int)GamePhaseEnum.GameIntro:
-                        VideoMediaElement.Source = new Uri(projectDirectory + "/Resources/Videos/Intro.wmv", UriKind.Relative);
-                        VideoMediaElement.Play();
+                        PlayFrom(VideoMediaElement, IntroVideo);
                         break;
 
                     case (int)GamePhaseEnum.FirstRoundIntro:
-                        VideoMediaElement.Source = new Uri(projectDirectory + "/Resources/Videos/FirstRound.wmv", UriKind.RelativeOrAbsolute);
-                        VideoMediaElement.Play();
+                        PlayFrom(VideoMediaElement, IntroVideo);
                         break;
 
                     case (int)GamePhaseEnum.FirstRound:
@@ -1539,8 +1534,7 @@ namespace SvoyaIgra.Game.ViewModels
                         break;
 
                     case (int)GamePhaseEnum.SecondRoundIntro:
-                        VideoMediaElement.Source = new Uri(projectDirectory + "/Resources/Videos/SecondRound.wmv", UriKind.RelativeOrAbsolute);
-                        VideoMediaElement.Play();
+                        PlayFrom(VideoMediaElement, IntroVideo);
                         break;
 
                     case (int)GamePhaseEnum.SecondRound:
@@ -1550,8 +1544,7 @@ namespace SvoyaIgra.Game.ViewModels
                         break;
 
                     case (int)GamePhaseEnum.ThirdRoundIntro:
-                        VideoMediaElement.Source = new Uri(projectDirectory + "/Resources/Videos/ThirdRound.wmv", UriKind.RelativeOrAbsolute);
-                        VideoMediaElement.Play();
+                        PlayFrom(VideoMediaElement, IntroVideo);
                         break;
 
                     case (int)GamePhaseEnum.ThirdRound:
@@ -1562,8 +1555,7 @@ namespace SvoyaIgra.Game.ViewModels
 
                     case (int)GamePhaseEnum.FinalRoundIntro:
                         CurrentQuestion = FinalQuestion;
-                        VideoMediaElement.Source = new Uri(projectDirectory + "/Resources/Videos/FinalRound.wmv", UriKind.RelativeOrAbsolute);
-                        VideoMediaElement.Play();
+                        PlayFrom(VideoMediaElement, IntroVideo);
                         break;
 
                     case (int)GamePhaseEnum.FinalRound:
@@ -1587,20 +1579,8 @@ namespace SvoyaIgra.Game.ViewModels
                         }
                         AnswerQueue = [];
 
-                        switch (CurrentQuestion.SpecialityType)
-                        {
-                            case SpecialityTypesEnum.Cat:
-                                SpecialtyVideoMediaElement.Source = new Uri(projectDirectory + "/Resources/Videos/Cat.wmv", UriKind.RelativeOrAbsolute);
-                                SpecialtyVideoMediaElement.Play();
-                                break;
-                            case SpecialityTypesEnum.Auction:
-                                SpecialtyVideoMediaElement.Source = new Uri(projectDirectory + "/Resources/Videos/Auction.wmv", UriKind.RelativeOrAbsolute);
-                                SpecialtyVideoMediaElement.Play();
-                                break;
-                            default:
-                                SpecialtyVideoMediaElement.Source = null;
-                                break;
-                        }
+                        if (SpecialVideo != null) PlayFrom(SpecialtyVideoMediaElement, SpecialVideo);
+                        else SpecialtyVideoMediaElement.Source = null;
 
                         ImageSourceQuestion = null;
                         LoadAnswer();
@@ -1708,6 +1688,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     PlayScreenWindow = null;
                     PlayScreenLocked = false;
+                    ForgetPlayers();
                 };
                 PlayScreenWindow.WindowState = WindowState.Maximized;
                 PlayScreenWindow.Show();
@@ -2019,6 +2000,51 @@ namespace SvoyaIgra.Game.ViewModels
             StopVideo(SpecialtyVideoMediaElement);
         }
 
+        // Intro videos and sounds are copied next to the exe (Content in the .csproj).
+        private static string VideoFile(string name) => Path.Combine(AppContext.BaseDirectory, "Resources", "Videos", name);
+
+        /// <summary>The video of the intro on the screen, or null.</summary>
+        private string IntroVideo => (GamePhaseEnum)GamePhase switch
+        {
+            GamePhaseEnum.GameIntro => VideoFile("Intro.wmv"),
+            GamePhaseEnum.FirstRoundIntro => VideoFile("FirstRound.wmv"),
+            GamePhaseEnum.SecondRoundIntro => VideoFile("SecondRound.wmv"),
+            GamePhaseEnum.ThirdRoundIntro => VideoFile("ThirdRound.wmv"),
+            GamePhaseEnum.FinalRoundIntro => VideoFile("FinalRound.wmv"),
+            _ => null,
+        };
+
+        /// <summary>The intro video of the open Cat or Auction, or null; a Daily Double has none.</summary>
+        private string SpecialVideo => !IsQuestion ? null : CurrentQuestion?.SpecialityType switch
+        {
+            SpecialityTypesEnum.Cat => VideoFile("Cat.wmv"),
+            SpecialityTypesEnum.Auction => VideoFile("Auction.wmv"),
+            _ => null,
+        };
+
+        /// <summary>Plays a file on the play screen; with the play screen closed the game goes on without it and the log says so.</summary>
+        private void PlayFrom(MediaElement element, string path)
+        {
+            if (element?.LoadedBehavior != MediaState.Manual)
+            {
+                Log($"The play screen is closed: {Path.GetFileName(path)} is not played");
+                return;
+            }
+            element.Source = new Uri(path, UriKind.RelativeOrAbsolute);
+            element.Play();
+        }
+
+        /// <summary>The play screen was closed: its players would go on with the sound, and nothing may use them any more.</summary>
+        private void ForgetPlayers()
+        {
+            StopAllMedia();
+            VideoMediaElement = new MediaElement();
+            SpecialtyVideoMediaElement = new MediaElement();
+            MusicQuestionMediaElement = null;
+            VideoQuestionMediaElement = null;
+            AnswerMediaElement = null;
+        }
+
         private static void StopVideo(MediaElement element)
         {
             // Without the play screen these are placeholders that cannot be controlled (LoadedBehavior is not Manual).
@@ -2039,13 +2065,11 @@ namespace SvoyaIgra.Game.ViewModels
 
                 if (CurrentQuestion.QuestionType == QuestionTypeEnum.Musical)
                 {
-                    MusicQuestionMediaElement.Source = new Uri(whatToPlay.path, UriKind.RelativeOrAbsolute);
-                    MusicQuestionMediaElement.Play();
+                    PlayFrom(MusicQuestionMediaElement, whatToPlay.path);
                 }
                 else if (CurrentQuestion.QuestionType == QuestionTypeEnum.Video)
                 {
-                    VideoQuestionMediaElement.Source = new Uri(whatToPlay.path, UriKind.RelativeOrAbsolute);
-                    VideoQuestionMediaElement.Play();
+                    PlayFrom(VideoQuestionMediaElement, whatToPlay.path);
                 }
             }
             catch (Exception e)
@@ -2099,6 +2123,8 @@ namespace SvoyaIgra.Game.ViewModels
             try
             {
                 SpecialtyVideoMediaElement = (MediaElement)obj;
+                // A play screen opened in the middle of the intro.
+                if (SpecialtyVideoMediaElement.Source == null && SpecialVideo != null && CurrentQuestion.SpecialIntroWasNotPlayed) PlayFrom(SpecialtyVideoMediaElement, SpecialVideo);
             }
             catch (Exception e)
             {
@@ -2111,6 +2137,7 @@ namespace SvoyaIgra.Game.ViewModels
             try
             {
                 VideoMediaElement = (MediaElement)obj;
+                if (VideoMediaElement.Source == null && IntroVideo != null) PlayFrom(VideoMediaElement, IntroVideo); // opened in the middle of the intro
             }
             catch (Exception e)
             {

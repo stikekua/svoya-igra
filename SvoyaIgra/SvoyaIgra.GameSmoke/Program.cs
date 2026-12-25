@@ -175,9 +175,10 @@ public static partial class Program
         Log(setup.MediaStatus.Split(Environment.NewLine)[0]);
         Check(!setup.MediaStatus.Contains("prefetch failed"), "media prefetch ran");
         Check(vm.AllRoundsQuestions.Count == 3 && vm.AllRoundsQuestions.All(r => r.Count == 6), "3 rounds of 6 topics");
-        Check(vm.StartGameCommand.CanExecute(null), "Start game is enabled once questions are loaded");
+        Check(vm.QuestionsArePrepared && !vm.StartGameCommand.CanExecute(null), "Start game needs the play screen, too");
 
         vm.OpenPresentScreenCommand.Execute(null);
+        Check(vm.StartGameCommand.CanExecute(null), "Start game is enabled once questions are loaded and the play screen is open");
         await Step(800);
         using var buzzer = new WebSocketClientProvider(buttons);
         Check(buzzer.Connect(), "test buzzer connects to the button server");

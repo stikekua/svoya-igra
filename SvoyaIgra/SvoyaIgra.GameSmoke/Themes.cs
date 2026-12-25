@@ -33,6 +33,7 @@ public static partial class Program
         var vm = App.ServiceProvider.GetRequiredService<GameViewModel>();
         var setup = App.ServiceProvider.GetRequiredService<QuestionsSetupViewModel>();
         setup.ViewModelLocator ??= new ViewModelLocator();
+        if (_part != "1") await NoPlayScreen(vm, setup);
         vm.OpenPresentScreenCommand.Execute(null);
         setup.GameId = Guid.NewGuid(); // as if a game had been loaded before
         setup.GetTestQuestionsCommand.Execute(null);
@@ -175,6 +176,68 @@ public static partial class Program
         look.ResetCommand.Execute(null);
         Check(look.Current is { Topic: "#FFFFFF", TileGap: 10, Name: PlayScreenThemes.MyTheme } && look.Warning == "", "Reset brings back the base");
         await Step(300);
+    }
+
+    /// <summary>
+    /// No start without the play screen. Closed during the game: nothing plays, but no phase and no question stops on it (a
+    /// MessageBox is a failure of the run); opened again in the middle of an intro it plays this intro.
+    /// </summary>
+    private static async Task NoPlayScreen(GameViewModel vm, QuestionsSetupViewModel setup)
+    {
+        setup.GetTestQuestionsCommand.Execute(null);
+        vm.QuestionIntroSeconds = 0;
+        Check(vm.QuestionsArePrepared && !vm.StartGameCommand.CanExecute(null), "no start while the play screen is not open");
+        vm.OpenPresentScreenCommand.Execute(null);
+        await Step(800);
+        Check(vm.StartGameCommand.CanExecute(null), "with the play screen open the game can start");
+        vm.StartGameCommand.Execute(null);
+        var intro = vm.VideoMediaElement;
+        await WaitFor(() => intro.Position > TimeSpan.Zero, "the intro of the game plays");
+        var played = intro.Position;
+        vm.ClosePresentScreenCommand.Execute(null);
+        await Step(500);
+        Check(played > TimeSpan.Zero && intro.Position == TimeSpan.Zero, $"the intro stops with the play screen (it was at {played}, is at {intro.Position})");
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRoundIntro);
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+        await Questions("play screen closed");
+
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.SecondRoundIntro);
+        vm.OpenPresentScreenCommand.Execute(null);
+        await Step(800);
+        Check(vm.VideoMediaElement.Source?.OriginalString.EndsWith("SecondRound.wmv") == true && vm.VideoMediaElement.IsVisible,
+            $"a play screen opened during an intro plays it (got {vm.VideoMediaElement.Source})");
+        vm.ClosePresentScreenCommand.Execute(null);
+        await Step(300);
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.ThirdRoundIntro);
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+        await Questions("play screen closed again");
+
+        async Task Questions(string when)
+        {
+            foreach (var special in new[] { SpecialityTypesEnum.Cat, SpecialityTypesEnum.Auction, SpecialityTypesEnum.NotSpecial })
+                foreach (var type in new[] { QuestionTypeEnum.Text, QuestionTypeEnum.Musical, QuestionTypeEnum.Video })
+                {
+                    var q = vm.CurrentRoundQuestions[0].Questions.First(x => x.QuestionType == type);
+                    var (link, id) = (q.MediaLink, Guid.NewGuid());
+                    foreach (var part in new[] { "Question", "Answer" })
+                    {
+                        var folder = Path.Combine(OfflineRoot, "Media", id.ToString(), part);
+                        Directory.CreateDirectory(folder);
+                        File.Copy(Path.Combine(AppContext.BaseDirectory, "Resources", "Videos", "Cat.wmv"), Path.Combine(folder, "a.wmv"));
+                    }
+                    (q.MediaLink, q.SpecialityType) = (id.ToString(), special);
+                    vm.OpenQuestionCommand.Execute(q);
+                    Check(vm.IsQuestion && vm.CurrentUc is TextQuestion or MusicalQuestion or VideoQuestion, $"{when}: a {special} {type} question opens");
+                    vm.CloseSpecialIntroCommand.Execute(null);
+                    if (type != QuestionTypeEnum.Text) vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+                    vm.ShowAnswerCommand.Execute(null);
+                    Check(vm.IsAnswerShown, $"{when}: a {special} {type} question shows its answer");
+                    vm.CloseQuestionCommand.Execute(null);
+                    (q.MediaLink, q.SpecialityType) = (link, SpecialityTypesEnum.NotSpecial);
+                    vm.CurrentUc = null;
+                }
+            await Step(300);
+        }
     }
 
     private static Window PlayScreen() => Application.Current.Windows.Cast<Window>().Single(w => w.GetType().Name == "PlayScreenWindow");

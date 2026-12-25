@@ -150,10 +150,9 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 if (IsChoiceQuestionOpen) ImageSourceQuestion = AnswerImage; // beside the options, where the question's picture is
             }
-            else if (_answerMedia is MediaType.Audio or MediaType.Video && AnswerMediaElement != null)
+            else if (_answerMedia is MediaType.Audio or MediaType.Video)
             {
-                AnswerMediaElement.Source = new Uri(_answerPath, UriKind.RelativeOrAbsolute);
-                AnswerMediaElement.Play();
+                PlayFrom(AnswerMediaElement, _answerPath);
             }
             if (IsChoiceQuestionOpen) RevealChoice();
             IsAnswerShown = true;
