@@ -262,7 +262,7 @@ public static partial class Program
                 themes.Select(PlayScreenThemes.Ready[^(++themeNumber)].Name);
                 Log($"theme: {themes.Current.Name}");
             }
-            if (phase == GamePhaseEnum.FinalRound && !vm.HasFinalTopics)
+            if (phase == GamePhaseEnum.FinalRound && !vm.Final.HasTopics)
             {
                 Log("final round skipped: the database has no final questions for this language");
                 continue;
@@ -306,13 +306,13 @@ public static partial class Program
                 CheckCockpitLayout(vm, GamePhaseEnum.Question);
                 _questionsPlayed++; // Next from the final records its close
             }
-            if (phase == GamePhaseEnum.Results && vm.HasFinalTopics)
+            if (phase == GamePhaseEnum.Results && vm.Final.HasTopics)
             {
                 // Back to the strike screen: the final stays chosen; Next opens it again, then Results; closed only once.
                 Check(vm.BackPhase == GamePhaseEnum.FinalRound, $"Back from Results leads to the final (got {vm.BackPhase})");
                 vm.BackPhaseCommand.Execute(null);
                 await Step(1500);
-                Check(vm.IsFinalStrikePhase && vm.CanOpenFinal && !vm.CanStrike, "Back from Results shows the strike screen with the final chosen, no more strikes");
+                Check(vm.IsFinalStrikePhase && vm.Final.CanOpen && !vm.Final.CanStrike, "Back from Results shows the strike screen with the final chosen, no more strikes");
                 vm.NextPhaseCommand.Execute(null);
                 await Step(1500);
                 Check(vm.IsFinalQuestionOpen, "Next opens the final again");
@@ -321,7 +321,7 @@ public static partial class Program
                 Check(vm.GamePhase == (int)GamePhaseEnum.Results, "Next from the final goes to Results again");
 
                 // The "Final round" radio from anywhere (also after a reload): the strike screen, then the same final question.
-                var chosen = vm.FinalQuestion;
+                var chosen = vm.Final.Question;
                 vm.CurrentQuestion = vm.CurrentRoundQuestions[0].Questions[0];
                 vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRound);
                 await Step(1500);
@@ -332,19 +332,19 @@ public static partial class Program
                 vm.NextPhaseCommand.Execute(null);
                 await Step(1500);
                 // Without final topics the radio lands on Results, not on an empty final.
-                var topics = vm.FinalTopics.Select(t => t.Question).ToList();
-                vm.SetFinalTopics([]);
+                var topics = vm.Final.Topics.Select(t => t.Question).ToList();
+                vm.Final.SetTopics([]);
                 vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRound);
                 await Step(1000);
                 Check(vm.GamePhase == (int)GamePhaseEnum.Results && !Views().Contains("TextQuestion"), $"the Final round radio without final topics goes to Results (got {(GamePhaseEnum)vm.GamePhase})");
-                vm.SetFinalTopics(topics);
-                Check(vm.FinalQuestion == chosen && !vm.CanStrike, "the played final stays the final");
+                vm.Final.SetTopics(topics);
+                Check(vm.Final.Question == chosen && !vm.Final.CanStrike, "the played final stays the final");
             }
             if (phase == GamePhaseEnum.FinalRoundIntro)
             {
                 // Without final topics (taken away for a moment if the database has them).
-                var topics = vm.FinalTopics.Select(t => t.Question).ToList();
-                vm.SetFinalTopics([]);
+                var topics = vm.Final.Topics.Select(t => t.Question).ToList();
+                vm.Final.SetTopics([]);
                 Check(vm.NextPhase == GamePhaseEnum.Results, $"without final topics Next skips to Results (got {vm.NextPhase})");
                 vm.NextPhaseCommand.Execute(null);
                 await Step(1500);
@@ -352,7 +352,7 @@ public static partial class Program
                 // The strike order needs at least three topics: made up in memory if the database has fewer.
                 if (topics.Count < 3)
                     topics = Enumerable.Range(0, 3).Select(i => new Question($"Smoke final {i + 1}", $"Final text {i + 1}", $"Final answer {i + 1}", 0) { Round = 4, TopicOrder = i, Level = 6 }).ToList();
-                vm.SetFinalTopics(topics);
+                vm.Final.SetTopics(topics);
                 vm.BackPhaseCommand.Execute(null); // with final topics back: the strike screen, Back once more
                 await Step(800);
                 Check(vm.IsFinalStrikePhase, $"Back from Results with final topics is the strike screen (got {(GamePhaseEnum)vm.GamePhase})");
@@ -785,7 +785,7 @@ public static partial class Program
     private static async Task ContinueAfterCrash(GameViewModel vm, QuestionsSetupViewModel setup, ISessionSetupService dal, Guid sessionId)
     {
         var scores = vm.Players.Select(p => p.Score).ToList();
-        int? finalChosen = vm.FinalTopics.Any(t => !t.Question.NotYetAsked) && vm.FinalQuestion?.QuestionId != null ? vm.FinalQuestion.TopicOrder : null;
+        int? finalChosen = vm.Final.Topics.Any(t => !t.Question.NotYetAsked) && vm.Final.Question?.QuestionId != null ? vm.Final.Question.TopicOrder : null;
         var played = vm.AllRoundsQuestions.SelectMany(r => r).SelectMany(t => t.Questions).Where(q => !q.NotYetAsked)
             .Select(q => (q.Round, q.TopicOrder, q.Level)).ToHashSet();
         var openedOnly = vm.AllRoundsQuestions[2].SelectMany(t => t.Questions).First(q => q.NotYetAsked);
@@ -801,8 +801,8 @@ public static partial class Program
         Check(vm.Players.Select(p => p.Score).SequenceEqual(scores), "Continue: the scores are the same");
         Check(vm.Players[0].Name == "Smoke Red", "Continue: the names are the same");
         if (finalChosen != null)
-            Check(vm.FinalQuestion?.TopicOrder == finalChosen && !vm.CanStrike && vm.CanOpenFinal,
-                $"Continue: the final played before the crash is the final again, no strikes (got topic {vm.FinalQuestion?.TopicOrder})");
+            Check(vm.Final.Question?.TopicOrder == finalChosen && !vm.Final.CanStrike && vm.Final.CanOpen,
+                $"Continue: the final played before the crash is the final again, no strikes (got topic {vm.Final.Question?.TopicOrder})");
     }
 
     /// <summary>The cockpit's round board: legend of the icons; a played question is grey and opens again.</summary>
@@ -901,22 +901,22 @@ public static partial class Program
     /// <summary>The final after its topic: topic and bets, question, time, answer; then the bets table: ✓ adds the bet, ✗ takes it, rows lock, and stay locked when the final opens again.</summary>
     private static async Task FinalBets(GameViewModel vm)
     {
-        FinalBetRow Row(PlayerIndexEnum p) => vm.FinalBets.Single(r => r.PlayerIndex == (int)p);
-        Check(vm.FinalBets.Count == vm.Players.Count, $"a bets row per player (got {vm.FinalBets.Count})");
+        FinalBetRow Row(PlayerIndexEnum p) => vm.Final.Bets.Single(r => r.PlayerIndex == (int)p);
+        Check(vm.Final.Bets.Count == vm.Players.Count, $"a bets row per player (got {vm.Final.Bets.Count})");
         var red = Row(PlayerIndexEnum.Red);
-        Check(!red.IsPlaying && !vm.FinalBetCorrectCommand.CanExecute(red), $"a player with {red.Score} does not play the final");
+        Check(!red.IsPlaying && !vm.Final.CorrectCommand.CanExecute(red), $"a player with {red.Score} does not play the final");
 
         // The topic first, the question only after the bets.
         var name = vm.CurrentQuestion.TopicName;
-        Check(vm.FinalStage == FinalStage.Bets && vm.IsFinalPanelShown && Texts("QuestionPlaceHolder").Contains(name) && !Views().Contains("TextQuestion"),
+        Check(vm.Final.Stage == FinalStage.Bets && vm.Final.IsTopicOnScreen && Texts("QuestionPlaceHolder").Contains(name) && !Views().Contains("TextQuestion"),
             $"the final opens with its topic, not with the question (got {Views()}; {string.Join(" | ", Texts("QuestionPlaceHolder"))})");
         CheckScoresOnScreen(vm, "the bets");
-        Check(!vm.GoFinalStepCommand.CanExecute(FinalStage.Time) && !vm.GoFinalStepCommand.CanExecute(FinalStage.Answer), "no time and no answer before the question");
+        Check(!vm.Final.GoStepCommand.CanExecute(FinalStage.Time) && !vm.Final.GoStepCommand.CanExecute(FinalStage.Answer), "no time and no answer before the question");
         var green = Row(PlayerIndexEnum.Green);
         var greenBefore = vm.Players[(int)PlayerIndexEnum.Green].Score;
         green.Bet = greenBefore / 2;
-        Check(!vm.FinalBetCorrectCommand.CanExecute(green) && !vm.FinalHint.Contains(green.Name) && vm.FinalHint.Contains(vm.Players[(int)PlayerIndexEnum.Yellow].Name),
-            $"during the bets nothing is scored, the hint says who has no bet yet (got '{vm.FinalHint}')");
+        Check(!vm.Final.CorrectCommand.CanExecute(green) && !vm.Final.Hint.Contains(green.Name) && vm.Final.Hint.Contains(vm.Players[(int)PlayerIndexEnum.Yellow].Name),
+            $"during the bets nothing is scored, the hint says who has no bet yet (got '{vm.Final.Hint}')");
         // Back to the strikes and again: the bet written down is still there.
         vm.BackPhaseCommand.Execute(null);
         await Step(500);
@@ -924,60 +924,60 @@ public static partial class Program
         await Step(800);
         green = Row(PlayerIndexEnum.Green);
         red = Row(PlayerIndexEnum.Red);
-        Check(green.Bet == greenBefore / 2 && vm.FinalStage == FinalStage.Bets, $"Back and Next keep the bets (got {green.Bet})");
+        Check(green.Bet == greenBefore / 2 && vm.Final.Stage == FinalStage.Bets, $"Back and Next keep the bets (got {green.Bet})");
         SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-final-topic.png"));
 
         // The question waits for every bet: 0 or more than the score is none.
         var waiting = Row(PlayerIndexEnum.Yellow);
-        bool CanShow() => vm.GoFinalStepCommand.CanExecute(FinalStage.Question);
+        bool CanShow() => vm.Final.GoStepCommand.CanExecute(FinalStage.Question);
         Check(!CanShow(), "no question while a bet is missing");
         foreach (var bet in new[] { 0, waiting.Score + 1 })
         {
             waiting.Bet = bet;
-            Check(!CanShow() && waiting.IsBetWrong && vm.FinalHint.Contains($"{waiting.Name} from 1 to {waiting.Score}"), $"a bet of {bet} with {waiting.Score} is none (hint '{vm.FinalHint}')");
+            Check(!CanShow() && waiting.IsBetWrong && vm.Final.Hint.Contains($"{waiting.Name} from 1 to {waiting.Score}"), $"a bet of {bet} with {waiting.Score} is none (hint '{vm.Final.Hint}')");
         }
-        foreach (var row in vm.FinalBets.Where(r => r.IsPlaying && !r.IsBetMade)) row.Bet = 1;
-        Check(CanShow() && vm.FinalHint.StartsWith("All bets"), $"with every bet written down the question can be shown (hint '{vm.FinalHint}')");
+        foreach (var row in vm.Final.Bets.Where(r => r.IsPlaying && !r.IsBetMade)) row.Bet = 1;
+        Check(CanShow() && vm.Final.Hint.StartsWith("All bets"), $"with every bet written down the question can be shown (hint '{vm.Final.Hint}')");
         var cockpit = Application.Current.Windows.Cast<Window>().Single(w => w.GetType().Name == "CockpitWindow");
         var box = Descendants<System.Windows.Controls.TextBox>(cockpit).Single(t => t.IsVisible && t.DataContext == waiting);
         box.Text = "";
         Check(waiting.Bet == null && !CanShow(), "a bet rubbed out in its box is missing again");
         waiting.Bet = 1;
-        vm.GoFinalStepCommand.Execute(FinalStage.Question);
+        vm.Final.GoStepCommand.Execute(FinalStage.Question);
         await Step(500);
-        Check(!vm.IsFinalPanelShown && Texts("TextQuestion").Contains(vm.CurrentQuestion.QuestionText) && !vm.QuestionTime.IsRunning, "Show question: the question, no time yet");
+        Check(!vm.Final.IsTopicOnScreen && Texts("TextQuestion").Contains(vm.CurrentQuestion.QuestionText) && !vm.QuestionTime.IsRunning, "Show question: the question, no time yet");
         Check(vm.GameLog.Any(e => e.Text.StartsWith("Final bets:") && e.Text.Contains($"{green.Name} {green.Bet}")), "the bets are in the log");
         CheckScoresOnScreen(vm, "the final question");
-        vm.FinalTimerSeconds = 5;
-        vm.GoFinalStepCommand.Execute(FinalStage.Time);
+        vm.Final.TimerSeconds = 5;
+        vm.Final.GoStepCommand.Execute(FinalStage.Time);
         await Step(700);
         Check(vm.QuestionTime.IsRunning && vm.QuestionTime.SecondsLeft is > 0 and <= 5 && Views().Contains("QuestionTimerBars"), $"the final has its own time (left {vm.QuestionTime.SecondsLeft})");
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-cockpit-final-time.png"));
         await WaitFor(() => !vm.QuestionTime.IsRunning, "the time of the final runs out");
-        Check(vm.FinalHint.Contains("Time is up"), $"the hint says that the time is up (got '{vm.FinalHint}')");
-        vm.GoFinalStepCommand.Execute(FinalStage.Answer);
+        Check(vm.Final.Hint.Contains("Time is up"), $"the hint says that the time is up (got '{vm.Final.Hint}')");
+        vm.Final.GoStepCommand.Execute(FinalStage.Answer);
         await Step(500);
         Check(Texts("AnswerScreen").Contains(vm.CurrentQuestion.QuestionAnswer), "Show answer: the right answer on the play screen");
         CheckScoresOnScreen(vm, "the final answer");
-        vm.FinalTimerSeconds = 90;
+        vm.Final.TimerSeconds = 90;
         var clippedFinal = ClippedInCockpit();
         Check(clippedFinal.Count == 0, $"the final: every button and text fits (cut: {string.Join(", ", clippedFinal)})");
 
         green.Bet = greenBefore + 1;
-        Check(!vm.FinalBetCorrectCommand.CanExecute(green), "a bet above the score is refused");
+        Check(!vm.Final.CorrectCommand.CanExecute(green), "a bet above the score is refused");
         green.Bet = greenBefore / 2;
-        vm.FinalBetCorrectCommand.Execute(green);
+        vm.Final.CorrectCommand.Execute(green);
         await Step(300);
         _scoreChanges++;
         Check(vm.Players[(int)PlayerIndexEnum.Green].Score == greenBefore + greenBefore / 2 && green.IsLocked
               && green.ResultText.Contains((greenBefore + greenBefore / 2).ToString()),
             $"✓ adds the bet and locks the row ('{green.ResultText}')");
-        Check(!vm.FinalBetWrongCommand.CanExecute(green), "a locked row takes no second click");
+        Check(!vm.Final.WrongCommand.CanExecute(green), "a locked row takes no second click");
 
         var yellow = Row(PlayerIndexEnum.Yellow);
         var yellowBefore = vm.Players[(int)PlayerIndexEnum.Yellow].Score;
         yellow.Bet = yellowBefore; // all in
-        vm.FinalBetWrongCommand.Execute(yellow);
+        vm.Final.WrongCommand.Execute(yellow);
         await Step(300);
         _scoreChanges++;
         Check(vm.Players[(int)PlayerIndexEnum.Yellow].Score == 0 && yellow.IsLocked, "✗ takes the bet and locks the row");
@@ -993,9 +993,9 @@ public static partial class Program
         if (blue.IsPlaying)
         {
             blue.Bet = 0;
-            Check(!vm.FinalBetCorrectCommand.CanExecute(blue), "a bet of 0 cannot be scored");
+            Check(!vm.Final.CorrectCommand.CanExecute(blue), "a bet of 0 cannot be scored");
             blue.Bet = 1;
-            vm.FinalBetCorrectCommand.Execute(blue);
+            vm.Final.CorrectCommand.Execute(blue);
             _scoreChanges++;
             Check(blue.IsLocked, "a bet of 1 is scored");
         }
@@ -1016,51 +1016,51 @@ public static partial class Program
     /// </summary>
     private static async Task FinalStrike(GameViewModel vm, ISessionSetupService dal, Guid sessionId)
     {
-        var count = vm.FinalTopics.Count;
-        Check(vm.IsFinalStrikePhase && count >= 2 && vm.FinalTopicsLeft == count, $"the final starts with every topic ({vm.FinalTopicsLeft} of {count})");
+        var count = vm.Final.Topics.Count;
+        Check(vm.IsFinalStrikePhase && count >= 2 && vm.Final.TopicsLeft == count, $"the final starts with every topic ({vm.Final.TopicsLeft} of {count})");
         var screen = Texts("FinalRound");
-        Check(vm.FinalTopics.All(t => screen.Contains(t.Name)), $"the play screen lists the final topics (got {string.Join(" | ", screen)})");
+        Check(vm.Final.Topics.All(t => screen.Contains(t.Name)), $"the play screen lists the final topics (got {string.Join(" | ", screen)})");
         CheckScoresOnScreen(vm, "the strike screen");
-        Check(vm.NextPhase == null && !vm.OpenFinalQuestionCommand.CanExecute(null), "no final question before the strikes");
+        Check(vm.NextPhase == null && !vm.Final.OpenCommand.CanExecute(null), "no final question before the strikes");
         var lowest = vm.Players.Select((p, i) => (p, i)).OrderBy(x => x.p.Score).ThenBy(x => x.i).First().p;
-        Check(vm.StrikeTurn == lowest && vm.StrikeHint.Contains(lowest.Name), $"the lowest score strikes first (got {vm.StrikeTurn?.Name}, '{vm.StrikeHint}')");
+        Check(vm.Final.StrikeTurn == lowest && vm.Final.StrikeHint.Contains(lowest.Name), $"the lowest score strikes first (got {vm.Final.StrikeTurn?.Name}, '{vm.Final.StrikeHint}')");
 
         var order = vm.Players.Select((p, i) => (p, i)).OrderBy(x => x.p.Score).ThenBy(x => x.i).Select(x => x.p).ToList();
-        var first = vm.FinalTopics[0];
-        vm.StrikeTopicCommand.Execute(first);
+        var first = vm.Final.Topics[0];
+        vm.Final.StrikeCommand.Execute(first);
         await Step(300);
         Check(first.IsStruck && first.StruckBy == lowest.Name, $"a click strikes the topic on the player whose turn it is (got {first.StruckBy})");
         Check(vm.GameLog.Any(e => e.Text.Contains($"struck {first.Name}")), "the strike is in the game log");
-        vm.UndoStrikeCommand.Execute(null);
+        vm.Final.UndoCommand.Execute(null);
         await Step(300);
-        Check(!first.IsStruck && vm.StrikeTurn == lowest, "Undo brings the topic back and the turn too");
+        Check(!first.IsStruck && vm.Final.StrikeTurn == lowest, "Undo brings the topic back and the turn too");
         if (count >= 3)
         {
-            vm.StrikeTopicCommand.Execute(first);
+            vm.Final.StrikeCommand.Execute(first);
             var lowestIndex = vm.Players.IndexOf(lowest);
             Correct(vm, lowestIndex, 5000); // the first striker now leads: the order of the strikes stays
             await Step(300);
-            Check(vm.StrikeTurn == order[1] && vm.StrikeHint.Contains(order[1].Name),
-                $"a correction during the strikes keeps the order and the hint follows (got {vm.StrikeTurn?.Name}, '{vm.StrikeHint}')");
+            Check(vm.Final.StrikeTurn == order[1] && vm.Final.StrikeHint.Contains(order[1].Name),
+                $"a correction during the strikes keeps the order and the hint follows (got {vm.Final.StrikeTurn?.Name}, '{vm.Final.StrikeHint}')");
             Correct(vm, lowestIndex, -5000);
-            vm.UndoStrikeCommand.Execute(null);
+            vm.Final.UndoCommand.Execute(null);
         }
-        while (vm.FinalTopicsLeft > 1)
+        while (vm.Final.TopicsLeft > 1)
         {
-            vm.StrikeTopicCommand.Execute(vm.FinalTopics.First(t => !t.IsStruck));
+            vm.Final.StrikeCommand.Execute(vm.Final.Topics.First(t => !t.IsStruck));
             await Step(200);
         }
-        var last = vm.FinalTopics.Single(t => !t.IsStruck);
-        Check(last.IsLast && vm.CanOpenFinal && vm.FinalQuestion == last.Question, "one topic left: it is the final");
+        var last = vm.Final.Topics.Single(t => !t.IsStruck);
+        Check(last.IsLast && vm.Final.CanOpen && vm.Final.Question == last.Question, "one topic left: it is the final");
         Check(vm.NextPhase == GamePhaseEnum.Question && vm.NextPhaseLabel.Contains("Final question"), $"Next opens the final question (got '{vm.NextPhaseLabel}')");
-        Check(vm.FinalTopics.Where(t => t.IsStruck).Select(t => t.StruckBy).Distinct().Count() == Math.Min(count - 1, vm.Players.Count),
+        Check(vm.Final.Topics.Where(t => t.IsStruck).Select(t => t.StruckBy).Distinct().Count() == Math.Min(count - 1, vm.Players.Count),
             "each strike is on the next player in turn");
         SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-final-strike.png"));
 
         vm.NextPhaseCommand.Execute(null);
         await Step(1500);
         Check(vm.IsFinalQuestionOpen && vm.CurrentQuestion == last.Question, "Next opens the topic left as the final question");
-        Check(!vm.StrikeTopicCommand.CanExecute(vm.FinalTopics.FirstOrDefault()) && !vm.UndoStrikeCommand.CanExecute(null), "no strikes after the final is open");
+        Check(!vm.Final.StrikeCommand.CanExecute(vm.Final.Topics.FirstOrDefault()) && !vm.Final.UndoCommand.CanExecute(null), "no strikes after the final is open");
         if (last.Question.QuestionId != null)
         {
             await Step(1000);

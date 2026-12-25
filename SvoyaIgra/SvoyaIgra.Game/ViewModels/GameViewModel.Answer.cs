@@ -53,7 +53,7 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>Not under a special question's intro or the final's topic: there it would only spoil the question.</summary>
         public bool CanShowAnswer =>
             IsQuestion && !(CurrentQuestion.IsSpecial && CurrentQuestion.SpecialIntroWasNotPlayed)
-            && !(IsFinalQuestionOpen && FinalStage == FinalStage.Bets);
+            && !(IsFinalQuestionOpen && Final.Stage == FinalStage.Bets);
 
         /// <summary>The answer block of a round question; a question with options and the final have buttons of their own.</summary>
         public bool ShowAnswerBlock => IsQuestion && !IsFinalQuestionOpen && !IsChoiceQuestionOpen;

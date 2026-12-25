@@ -13,7 +13,7 @@
         <Grid Width="1920" Height="1080">
             <Grid Height="170" VerticalAlignment="Top"><views:ScoreBoard VerticalAlignment="Center" RenderTransform="{DynamicResource PlayPlayersTransform}" RenderTransformOrigin="0.5 0.5"/></Grid>
             <Viewbox StretchDirection="DownOnly" Margin="0 170 0 40" Visibility="{DynamicResource PlayPlainVisibility}">
-            <ItemsControl x:Name="FinalTopicsList" ItemsSource="{Binding FinalTopics}">
+            <ItemsControl x:Name="FinalTopicsList" ItemsSource="{Binding Final.Topics}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <TextBlock x:Name="Topic" Text="{Binding Name}" Style="{StaticResource TopicTextBlockStyle}"
@@ -37,7 +37,7 @@
             <!-- A theme with pictograms: the topics as tiles beside the cup, the one left in the accent colour -->
             <ContentControl Style="{StaticResource QuestionPanel}" VerticalAlignment="Top" Margin="0 170 0 0" Visibility="{DynamicResource PlayPictogramVisibility}">
                 <play:CubeScreen CubeStyle="{StaticResource AccentCube}" Pictogram="{StaticResource CupPictogram}">
-                    <ItemsControl ItemsSource="{Binding FinalTopics}" VerticalAlignment="Center">
+                    <ItemsControl ItemsSource="{Binding Final.Topics}" VerticalAlignment="Center">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <play:BoardCell x:Name="Cell" Width="640" Height="145">

@@ -32,8 +32,8 @@
 
         <!-- The final: the topic while the players bet -->
         <ContentControl Grid.Row="1" Style="{StaticResource QuestionPanel}"
-                        Visibility="{Binding IsFinalPanelShown, Converter={StaticResource visibilityCollapsedConverter}, FallbackValue=Collapsed}">
-            <play:FittedTextBlock SourceText="{Binding FinalPanelText}" LargestSize="150" BoxWidth="1700" BoxHeight="760"
+                        Visibility="{Binding Final.IsTopicOnScreen, Converter={StaticResource visibilityCollapsedConverter}, FallbackValue=Collapsed}">
+            <play:FittedTextBlock SourceText="{Binding Final.Question.TopicName}" LargestSize="150" BoxWidth="1700" BoxHeight="760"
                                   FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}"
                                   Foreground="{DynamicResource PlayIntroTopic}"/>
         </ContentControl>
@@ -49,7 +49,7 @@
                         <DataTrigger Binding="{Binding IsAnswerScreenShown}" Value="True">
                             <Setter Property="Visibility" Value="Hidden"/>
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding IsFinalPanelShown}" Value="True">
+                        <DataTrigger Binding="{Binding Final.IsTopicOnScreen}" Value="True">
                             <Setter Property="Visibility" Value="Hidden"/>
                         </DataTrigger>
                     </Style.Triggers>

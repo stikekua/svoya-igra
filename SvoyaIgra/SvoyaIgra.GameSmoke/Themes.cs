@@ -72,7 +72,7 @@ public static partial class Program
             vm.CloseQuestionCommand.Execute(null);
         }
         if (_part != "1") await SameTypeTwice(vm);
-        foreach (var topic in vm.FinalTopics) topic.Question.TopicName = $"Финальная тема {topic.TopicOrder + 1}";
+        foreach (var topic in vm.Final.Topics) topic.Question.TopicName = $"Финальная тема {topic.TopicOrder + 1}";
         var themes = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>();
         // --themes 1 and --themes 2 are its halves, for --parallel.
         foreach (var theme in PlayScreenThemes.Ready.Where((_, i) => _part == "" || i / 2 == int.Parse(_part) - 1))
@@ -227,14 +227,14 @@ public static partial class Program
 
         // The final with nobody above 0: the host is told why there is nowhere to write a bet, and what helps.
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRound);
-        while (vm.FinalTopicsLeft > 1) vm.StrikeTopic(vm.FinalTopics.First(t => !t.IsStruck).TopicOrder);
-        vm.OpenFinalQuestion();
-        Check(vm.FinalBets.All(r => !r.IsPlaying) && vm.FinalHint.StartsWith("Nobody can bet"), $"the final with nobody above 0 says that nobody can bet (got '{vm.FinalHint}')");
+        while (vm.Final.TopicsLeft > 1) vm.Final.Strike(vm.Final.Topics.First(t => !t.IsStruck).TopicOrder);
+        vm.Final.Open();
+        Check(vm.Final.Bets.All(r => !r.IsPlaying) && vm.Final.Hint.StartsWith("Nobody can bet"), $"the final with nobody above 0 says that nobody can bet (got '{vm.Final.Hint}')");
         Correct("+");
-        Check(vm.FinalBets[0].IsPlaying && vm.FinalHint.EndsWith(vm.Players[0].Name), $"after a correction the player can bet (got '{vm.FinalHint}')");
-        Check(!vm.GoFinalStepCommand.CanExecute(FinalStage.Question), "the question waits for this bet");
+        Check(vm.Final.Bets[0].IsPlaying && vm.Final.Hint.EndsWith(vm.Players[0].Name), $"after a correction the player can bet (got '{vm.Final.Hint}')");
+        Check(!vm.Final.GoStepCommand.CanExecute(FinalStage.Question), "the question waits for this bet");
         Correct("-");
-        Check(vm.GoFinalStepCommand.CanExecute(FinalStage.Question), "with nobody who can bet the question is not held back");
+        Check(vm.Final.GoStepCommand.CanExecute(FinalStage.Question), "with nobody who can bet the question is not held back");
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.PreGame);
         await Step(300);
 
@@ -790,24 +790,24 @@ public static partial class Program
         await OptionsScreens(vm, Shot, theme);
         Go(GamePhaseEnum.TopicsPreview); await Step(3500); await Shot("preview");
         Go(GamePhaseEnum.FinalRound);
-        if (vm.FinalTopics.All(t => !t.IsStruck)) vm.StrikeTopic(1);
+        if (vm.Final.Topics.All(t => !t.IsStruck)) vm.Final.Strike(1);
         await Shot("strike");
         CheckTopics();
-        var struck = vm.FinalTopics.Where(t => !t.IsStruck).Skip(1).Select(t => t.TopicOrder).ToList();
-        foreach (var topic in struck) vm.StrikeTopic(topic);
+        var struck = vm.Final.Topics.Where(t => !t.IsStruck).Skip(1).Select(t => t.TopicOrder).ToList();
+        foreach (var topic in struck) vm.Final.Strike(topic);
         await Shot("last");
         CheckTopics();
         // The final's steps: the topic, the question, the answer. Then every topic back for the next theme.
-        var finals = vm.FinalTopics.Select(t => t.Question).ToList();
-        vm.OpenFinalQuestion(); await Shot("final-topic");
-        foreach (var row in vm.FinalBets.Where(r => r.IsPlaying)) row.Bet = row.Score;
-        vm.GoFinalStep(FinalStage.Question); await Shot("final-question");
-        vm.GoFinalStep(FinalStage.Time); await Shot("final-time");
-        vm.GoFinalStep(FinalStage.Answer); await Shot("final-answer");
+        var finals = vm.Final.Topics.Select(t => t.Question).ToList();
+        vm.Final.Open(); await Shot("final-topic");
+        foreach (var row in vm.Final.Bets.Where(r => r.IsPlaying)) row.Bet = row.Score;
+        vm.Final.GoStep(FinalStage.Question); await Shot("final-question");
+        vm.Final.GoStep(FinalStage.Time); await Shot("final-time");
+        vm.Final.GoStep(FinalStage.Answer); await Shot("final-answer");
         Go(GamePhaseEnum.PreGame);
         foreach (var final in finals) final.NotYetAsked = true;
-        vm.ResetFinal();
-        vm.SetFinalTopics(finals);
+        vm.Final.Reset();
+        vm.Final.SetTopics(finals);
         Go(GamePhaseEnum.Results); await Shot("results");
         vm.History.ToggleCommand.Execute(null); await Shot("history");
         vm.History.ToggleCommand.Execute(null);
@@ -819,7 +819,7 @@ public static partial class Program
         void CheckTopics()
         {
             var shown = Descendants<TextBlock>(PlayScreen()).Where(t => t.IsVisible && t.DataContext is FinalTopic).Select(t => (FinalTopic)t.DataContext).Distinct().ToList();
-            Check(shown.Count > 0 && shown.SequenceEqual(vm.FinalTopics.Where(t => !t.IsStruck)), $"{theme}: only the final topics that are left are on the play screen (got {string.Join(", ", shown.Select(t => t.Name))})");
+            Check(shown.Count > 0 && shown.SequenceEqual(vm.Final.Topics.Where(t => !t.IsStruck)), $"{theme}: only the final topics that are left are on the play screen (got {string.Join(", ", shown.Select(t => t.Name))})");
         }
     }
 }

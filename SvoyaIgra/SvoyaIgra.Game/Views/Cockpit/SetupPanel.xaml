@@ -210,7 +210,7 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0 6 0 0">
                         <TextBlock Text="" Style="{StaticResource StepTitle}"/>
-                        <TextBox Text="{Binding FinalTimerSeconds, UpdateSourceTrigger=LostFocus}" Width="70" FontSize="18" Padding="6 4"/>
+                        <TextBox Text="{Binding Final.TimerSeconds, UpdateSourceTrigger=LostFocus}" Width="70" FontSize="18" Padding="6 4"/>
                         <TextBlock Text="s to think in the final (5–300)" Style="{StaticResource StepStatus}"/>
                     </StackPanel>
                 </StackPanel>

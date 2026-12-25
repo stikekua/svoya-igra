@@ -203,8 +203,8 @@ namespace SvoyaIgra.Game.ViewModels
             FinalQuestions = Enumerable.Range(0, ViewModelLocator.GameViewModel.Players.Count + 1)
                 .Select(i => new Question($"Final topic {i + 1}", $"Final topic {i + 1} question", $"answer for Final topic {i + 1}", 0) { TopicOrder = i })
                 .ToList();
-            ViewModelLocator.GameViewModel.ResetFinal();
-            ViewModelLocator.GameViewModel.SetFinalTopics(FinalQuestions);
+            ViewModelLocator.GameViewModel.Final.Reset();
+            ViewModelLocator.GameViewModel.Final.SetTopics(FinalQuestions);
             // Shown here and in the cockpit's step 1, instead of the last loaded game.
             GameId = Guid.Empty;
             MediaStatus = "Test questions loaded. Next: Start game in the cockpit.";

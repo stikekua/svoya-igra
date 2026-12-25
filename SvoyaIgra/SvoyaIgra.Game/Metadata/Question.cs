@@ -1,5 +1,6 @@
 ﻿using SvoyaIgra.Game.Enums;
 using SvoyaIgra.Game.ViewModels.Helpers;
+using SvoyaIgra.Shared.GameResults;
 using System;
 
 namespace SvoyaIgra.Game.Metadata
@@ -20,6 +21,17 @@ namespace SvoyaIgra.Game.Metadata
         public int Round { get; set; }
         public int TopicOrder { get; set; }
         public int Level { get; set; }
+
+        /// <summary>As the results file keeps it; a Cat with what it was played for.</summary>
+        public ResultsQuestion ForResults() => new()
+        {
+            Topic = TopicName,
+            Price = SpecialityType == SpecialityTypesEnum.Cat ? SpecialityCatPrice : Price,
+            Type = QuestionType.ToString(),
+            Special = SpecialityType.ToString(),
+            TopicOrder = Level > 0 ? TopicOrder : null,
+            Level = Level > 0 ? Level : null,
+        };
 
         public bool IsSpecial
         {

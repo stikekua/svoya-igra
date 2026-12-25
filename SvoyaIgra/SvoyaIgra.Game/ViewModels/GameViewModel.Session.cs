@@ -125,7 +125,7 @@ namespace SvoyaIgra.Game.ViewModels
                 SessionDal($"rename team {team + 1}", s => s.RenameTeamAsync(SessionId, team, name));
             }
             _results.UpdatePlayers(Players);
-            NotifyFinal();
+            Final.Refresh();
         }
 
         private void OnGameStarted() => SessionDal("start", s => s.MarkStartedAsync(SessionId));

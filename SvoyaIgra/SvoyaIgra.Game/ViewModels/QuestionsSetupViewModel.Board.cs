@@ -335,7 +335,7 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 // Strikes of topic rows still there are kept; a replaced topic comes back unstruck only if it was never struck.
                 FinalQuestions = FinalQuestionsOf(board, game.ResultsPlayedCells());
-                game.SetFinalTopics(FinalQuestions);
+                game.Final.SetTopics(FinalQuestions);
             }
             var notes = await _setup.GetNotesAsync(SelectedSession.Id);
             var fresh = notes.Where(n => n.Kind == NoteKind.Auto && n.Seq > _lastNoteSeen).Select(n => n.Text).ToList();

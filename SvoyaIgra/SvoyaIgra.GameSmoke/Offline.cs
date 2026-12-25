@@ -275,21 +275,21 @@ public static partial class Program
 
         // The final of 3 players: strike to one topic and open it (its cell goes to the journal as played).
         int? finalOrder = null;
-        if (vm.HasFinalTopics)
+        if (vm.Final.HasTopics)
         {
             vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FinalRound);
             await Step(1500);
-            Check(vm.IsFinalStrikePhase && vm.FinalTopics.Count == game.Cells.Count(c => c.Round == 4),
-                $"offline: the strike screen has the package's final topics ({vm.FinalTopics.Count})");
-            while (vm.FinalTopicsLeft > 1)
+            Check(vm.IsFinalStrikePhase && vm.Final.Topics.Count == game.Cells.Count(c => c.Round == 4),
+                $"offline: the strike screen has the package's final topics ({vm.Final.Topics.Count})");
+            while (vm.Final.TopicsLeft > 1)
             {
-                vm.StrikeTopicCommand.Execute(vm.FinalTopics.First(t => !t.IsStruck));
+                vm.Final.StrikeCommand.Execute(vm.Final.Topics.First(t => !t.IsStruck));
                 await Step(200);
             }
-            finalOrder = vm.FinalTopics.Single(t => !t.IsStruck).TopicOrder;
-            vm.OpenFinalQuestionCommand.Execute(null);
+            finalOrder = vm.Final.Topics.Single(t => !t.IsStruck).TopicOrder;
+            vm.Final.OpenCommand.Execute(null);
             await Step(1500);
-            Check(vm.IsFinalQuestionOpen && vm.FinalBets.Count == 3, $"offline: the final opens with a bets row per player (got {vm.FinalBets.Count})");
+            Check(vm.IsFinalQuestionOpen && vm.Final.Bets.Count == 3, $"offline: the final opens with a bets row per player (got {vm.Final.Bets.Count})");
         }
 
         // "Crash": a fresh service reads the journal, then Continue loads the game again.
@@ -305,8 +305,8 @@ public static partial class Program
         if (finalOrder != null)
         {
             Check(journalBoard.Single(c => c.Key.IsFinal && c.Key.TopicOrder == finalOrder).PlayedAt != null, "offline: the opened final is played in the journal");
-            Check(vm.FinalQuestion?.TopicOrder == finalOrder && !vm.CanStrike && vm.CanOpenFinal,
-                $"offline: Continue keeps the final that was opened (got topic {vm.FinalQuestion?.TopicOrder})");
+            Check(vm.Final.Question?.TopicOrder == finalOrder && !vm.Final.CanStrike && vm.Final.CanOpen,
+                $"offline: Continue keeps the final that was opened (got topic {vm.Final.Question?.TopicOrder})");
         }
 
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.Results);

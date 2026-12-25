@@ -10,13 +10,13 @@
     <Border Background="White" BorderBrush="#BBB" BorderThickness="1" CornerRadius="4" Padding="10 8">
         <StackPanel>
             <TextBlock Text="FINAL" FontSize="11" Foreground="#666" FontWeight="SemiBold" Margin="0 0 0 6"/>
-            <ItemsControl ItemsSource="{Binding FinalSteps}">
+            <ItemsControl ItemsSource="{Binding Final.Steps}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button Command="{Binding DataContext.GoFinalStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        <Button Command="{Binding DataContext.Final.GoStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding Stage}" Padding="4 10" Margin="0 0 6 0">
                             <Button.Style>
                                 <Style TargetType="Button">
@@ -42,7 +42,7 @@
                         Visibility="{Binding QuestionTime.IsRunning, Converter={StaticResource BoolToVisibilityConverter}}">
                     <TextBlock FontSize="22" FontWeight="Bold" Foreground="White"><Run Text="{Binding QuestionTime.SecondsLeft, Mode=OneWay}"/><Run Text=" s"/></TextBlock>
                 </Border>
-                <TextBlock Text="{Binding FinalHint}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Final.Hint}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center"/>
             </DockPanel>
             <TextBlock Text="BETS" FontSize="11" Foreground="#666" FontWeight="SemiBold" Margin="0 0 0 6"/>
             <Grid Margin="0 0 0 4">
@@ -55,7 +55,7 @@
                 <TextBlock Grid.Column="2" Text="Bet" Foreground="#666" FontSize="12"/>
                 <TextBlock Grid.Column="4" Text="Result" Foreground="#666" FontSize="12" Margin="10 0 0 0"/>
             </Grid>
-            <ItemsControl ItemsSource="{Binding FinalBets}">
+            <ItemsControl ItemsSource="{Binding Final.Bets}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <Grid Margin="0 3">
@@ -88,10 +88,10 @@
                                     </Style>
                                 </StackPanel.Style>
                                 <Button Content="✓ correct" Padding="8 2" Background="#16A34A" Foreground="White"
-                                        Command="{Binding DataContext.FinalBetCorrectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Command="{Binding DataContext.Final.CorrectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="{Binding}"/>
                                 <Button Content="✗ wrong" Padding="8 2" Margin="4 0 0 0" Background="#DC2626" Foreground="White"
-                                        Command="{Binding DataContext.FinalBetWrongCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        Command="{Binding DataContext.Final.WrongCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="{Binding}"/>
                             </StackPanel>
                             <TextBlock Grid.Column="4" FontSize="14" VerticalAlignment="Center" Margin="10 0 0 0">

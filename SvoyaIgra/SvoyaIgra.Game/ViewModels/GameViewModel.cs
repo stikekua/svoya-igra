@@ -3,10 +3,10 @@ using SvoyaIgra.Game.ViewModels.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Linq;
 using System.IO;
-using SvoyaIgra.WebSocketProvider.Client;
 using SvoyaIgra.Shared.Constants;
 using SvoyaIgra.MultimediaProvider.Helpers;
 using SvoyaIgra.MultimediaProvider.Services;
@@ -25,7 +25,7 @@ using SvoyaIgra.Dal.Services;
 
 namespace SvoyaIgra.Game.ViewModels
 {
-    public partial class GameViewModel : ViewModelBase
+    public partial class GameViewModel : ViewModelBase, IFinalGame
     {
         private readonly IMultimediaService _multimediaService;
 
@@ -298,41 +298,68 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(Players));
             RecordScoreChange(CorrectionPlayerIndex, delta, null, " correction");
             OnPropertyChanged(nameof(CorrectionPreview));
-            // In the final: rows not scored yet follow the corrected score (who plays, the highest bet).
-            foreach (var row in FinalBets.Where(r => !r.IsLocked))
-            {
-                row.Score = Players[row.PlayerIndex].Score;
-                row.IsPlaying = FinalRules.CanBet(row.Score);
-            }
         }
 
         #endregion
 
-        #region Final bets
+        #region Final
 
-        /// <summary>The final's bets table, rebuilt each time the final opens.</summary>
-        public ObservableCollection<FinalBetRow> FinalBets { get; } = new();
+        /// <summary>The strikes, the bets and the steps of the final.</summary>
+        public FinalViewModel Final { get; }
 
-        public RelayCommand FinalBetCorrectCommand { get; set; }
-        public RelayCommand FinalBetWrongCommand { get; set; }
+        public bool IsFinalStrikePhase => GamePhase == (int)GamePhaseEnum.FinalRound;
 
-        private bool CanApplyFinalBet(object obj) =>
-            FinalRules.CanScore(FinalStage) && obj is FinalBetRow { IsPlaying: true, IsLocked: false, IsBetMade: true };
+        /// <summary>The strike screen or the final question: the players' plates in full colour, everybody plays.</summary>
+        public bool IsFinalPlaying => IsFinalStrikePhase || IsFinalQuestionOpen;
 
-        /// <summary>
-        /// The final's topic on the play screen, then its steps (<see cref="FinalStage"/>): manual selection, no auto close.
-        /// Opened again, it goes on with the question if that was already shown.
-        /// </summary>
-        private void EnterFinalQuestion()
+        IReadOnlyList<Player> IFinalGame.Players => Players;
+
+        /// <summary>Manual selection, no auto close: the final is played with its bets.</summary>
+        void IFinalGame.EnterFinalQuestion(Question question)
         {
-            CurrentQuestion = FinalQuestion;
-            BuildFinalBets();
+            CurrentQuestion = question;
             _settingsBeforeFinal ??= (PlayerSelectionMode, AutoCloseuestionOnPositiveAnswer, AutoNextPLayerOnNegativeAnswer);
             AutoCloseuestionOnPositiveAnswer = false;
             AutoNextPLayerOnNegativeAnswer = false;
             PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
             GamePhase = (int)GamePhaseEnum.Question;
-            FinalStage = FinalStage == FinalStage.Bets ? FinalStage.Bets : FinalStage.Question;
+        }
+
+        void IFinalGame.MarkPlayed(Question question) => OnCellOpened(question);
+
+        void IFinalGame.AddScore(int player, int delta, Question question)
+        {
+            Players[player].Score += delta;
+            OnPropertyChanged(nameof(Players));
+            RecordScoreChange(player, delta, question.ForResults(), " final");
+        }
+
+        void IFinalGame.ShowAnswer() => ShowAnswer();
+
+        void IFinalGame.HideAnswer()
+        {
+            HideAnswer();
+            foreach (var option in ChoiceOptions) option.IsRevealed = false;
+            NotifyChoice();
+        }
+
+        void IFinalGame.Log(string line) => Log(line);
+
+        private void OnFinalChanged(object sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(FinalViewModel.Question) when GamePhase == (int)GamePhaseEnum.FinalRoundIntro:
+                    CurrentQuestion = Final.Question; // loaded during its intro
+                    break;
+                case nameof(FinalViewModel.CanOpen):
+                    NotifyPhaseNavigation();
+                    break;
+                case nameof(FinalViewModel.Stage):
+                    OnPropertyChanged(nameof(IsPictureOnScreen));
+                    OnPropertyChanged(nameof(CanShowAnswer));
+                    break;
+            }
         }
 
         (PlayerSelectionModeEnum Mode, bool AutoClose, bool AutoNext)? _settingsBeforeFinal;
@@ -345,44 +372,6 @@ namespace SvoyaIgra.Game.ViewModels
             PlayerSelectionMode = before.Mode;
             AutoCloseuestionOnPositiveAnswer = before.AutoClose;
             AutoNextPLayerOnNegativeAnswer = before.AutoNext;
-        }
-
-        /// <summary>Rows locked from the results file (a final Score with the question), so a reload keeps them locked.</summary>
-        private void BuildFinalBets()
-        {
-            if (_results.Current?.SessionId != _finalBetsSession)
-            {
-                if (_finalBetsSession != null) FinalBets.Clear(); // the bets of another game
-                _finalBetsSession = _results.Current?.SessionId;
-            }
-            var typed = FinalBets.Where(r => !r.IsLocked).ToDictionary(r => r.PlayerIndex, r => r.Bet); // Back and Next keep them
-            FinalBets.Clear();
-            for (var i = 0; i < Players.Count; i++)
-            {
-                var index = i;
-                var recorded = _results.Current?.Events.Any(e => e.Kind == ResultsEventKind.Score
-                    && e.Round == GameResultsFile.FinalRound && e.Question != null && e.Player == index) == true;
-                var row = new FinalBetRow(i, Players[i].Name, Players[i].ColorCode, Players[i].Score, recorded);
-                if (!row.IsLocked && typed.TryGetValue(i, out var bet)) row.Bet = bet;
-                row.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(FinalHint)); GoFinalStepCommand?.RaiseCanExecuteChanged(); }; // who has no bet yet
-                FinalBets.Add(row);
-            }
-        }
-
-        Guid? _finalBetsSession;
-
-        private void ApplyFinalBet(object obj, int sign)
-        {
-            if (!CanApplyFinalBet(obj)) return;
-            var row = (FinalBetRow)obj;
-            var delta = sign * row.Bet!.Value;
-            Players[row.PlayerIndex].Score += delta;
-            OnPropertyChanged(nameof(Players));
-            RecordScoreChange(row.PlayerIndex, delta, ResultsQuestionOf(FinalQuestion), " final");
-            var after = Players[row.PlayerIndex].Score;
-            row.IsLocked = true;
-            row.ResultText = $"{(delta < 0 ? "−" : "+")}{row.Bet} → {after}";
-            row.Score = after;
         }
 
         #endregion
@@ -426,7 +415,8 @@ namespace SvoyaIgra.Game.ViewModels
             NotifySpecial();
             NotifyChoice();
             NotifyChooser();
-            NotifyFinalSteps();
+            OnPropertyChanged(nameof(IsFinalPlaying));
+            Final.Refresh();
         }
 
         #endregion
@@ -466,8 +456,6 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region Phase navigation
 
-        public bool HasFinalQuestion => !string.IsNullOrWhiteSpace(FinalQuestion?.QuestionText);
-
         /// <summary>The final is the Question phase with the final question (FinalRound switches to Question at once).</summary>
         public bool IsFinalQuestionOpen => IsQuestion && _resultsRound == GameResultsFile.FinalRound;
 
@@ -488,7 +476,7 @@ namespace SvoyaIgra.Game.ViewModels
         public RelayCommand BackPhaseCommand { get; set; }
 
         private GamePhaseEnum? StepPhase(int direction) =>
-            GamePhases.Step((GamePhaseEnum)GamePhase, direction, new PhaseState(IsQuestion && !IsFinalQuestionOpen, IsFinalQuestionOpen, HasFinalTopics, CanOpenFinal));
+            GamePhases.Step((GamePhaseEnum)GamePhase, direction, new PhaseState(IsQuestion && !IsFinalQuestionOpen, IsFinalQuestionOpen, Final.HasTopics, Final.CanOpen));
 
         private void NotifyPhaseNavigation()
         {
@@ -506,7 +494,7 @@ namespace SvoyaIgra.Game.ViewModels
             if (NextPhase is not { } next) return;
             if (IsFinalStrikePhase)
             {
-                OpenFinalQuestion();
+                Final.Open();
                 return;
             }
             ChangeGamePhaseMethod(next);
@@ -593,29 +581,12 @@ namespace SvoyaIgra.Game.ViewModels
         public bool IsPictureSeriesQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries;
         /// <summary>The play screen shows a picture question now: not its topic and price, a special intro or the final's topic.</summary>
         public bool IsPictureOnScreen =>
-            IsQuestion && (IsPictureQuestion || IsPictureSeriesQuestion) && !IntroTime.IsRunning && !IsFinalPanelShown && !IsAnswerScreenShown
+            IsQuestion && (IsPictureQuestion || IsPictureSeriesQuestion) && !IntroTime.IsRunning && !Final.IsTopicOnScreen && !IsAnswerScreenShown
             && !(CurrentQuestion.IsSpecial && CurrentQuestion.SpecialIntroWasNotPlayed);
         public bool IsMusicQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Musical;
         public bool IsVideoQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Video;
         public bool IsMediaQuestion => IsMusicQuestion || IsVideoQuestion;
 
-
-        private Question _finalQuestion = new Question();
-        public Question FinalQuestion
-        {
-            get { return _finalQuestion; }
-            set
-            {
-                if (_finalQuestion != value)
-                {
-                    _finalQuestion = value;
-                    OnPropertyChanged(nameof(FinalQuestion));
-                    if (GamePhase == (int)GamePhaseEnum.FinalRoundIntro) CurrentQuestion = value; // loaded during its intro
-                    OnPropertyChanged(nameof(HasFinalQuestion));
-                    NotifyPhaseNavigation();
-                }
-            }
-        }
 
         private ImageSource _imageSourceQuestion;
         public ImageSource ImageSourceQuestion
@@ -982,8 +953,9 @@ namespace SvoyaIgra.Game.ViewModels
                 NotifyReadingCue();
             };
             QuestionTime = new CountdownViewModel(clock);
-            QuestionTime.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CountdownViewModel.IsRunning)) OnPropertyChanged(nameof(FinalHint)); };
             QuestionTime.RanOut += () => Log($"Time is up: {CurrentQuestion?.TopicName} {CurrentQuestion?.Price}");
+            Final = new FinalViewModel(this, results, QuestionTime);
+            Final.PropertyChanged += OnFinalChanged;
             _media = media;
             _windows = windows;
             _windows.PlayScreenChanged += () =>
@@ -1011,13 +983,9 @@ namespace SvoyaIgra.Game.ViewModels
 
             ChangeGamePhaseCommand = new RelayCommand(ChangeGamePhaseMethod);
             NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
-            InitFinalCommands();
-            InitFinalStepCommands();
             InitSpecialCommands();
             InitChoiceCommands();
             InitAnswerCommands();
-            FinalBetCorrectCommand = new RelayCommand(r => ApplyFinalBet(r, +1), CanApplyFinalBet);
-            FinalBetWrongCommand = new RelayCommand(r => ApplyFinalBet(r, -1), CanApplyFinalBet);
             ShowScoreCorrectionCommand = new RelayCommand(ShowScoreCorrectionMethod, _ => CanShowScoreCorrection);
             HideScoreCorrectionCommand = new RelayCommand(_ => IsScoreCorrectionShown = false);
             SelectCorrectionPlayerCommand = new RelayCommand(p => CorrectionPlayerIndex = Convert.ToInt32(p));
@@ -1112,17 +1080,12 @@ namespace SvoyaIgra.Game.ViewModels
                     break;
 
                 case (int)GamePhaseEnum.FinalRoundIntro:
-                    CurrentQuestion = FinalQuestion;
+                    CurrentQuestion = Final.Question;
                     break;
 
                 case (int)GamePhaseEnum.FinalRound:
                     // The strike screen (also by its radio, e.g. after a reload); no empty final on the play screen.
-                    if (!HasFinalTopics)
-                    {
-                        GamePhase = (int)GamePhaseEnum.Results;
-                        break;
-                    }
-                    NotifyFinal();
+                    if (!Final.HasTopics) GamePhase = (int)GamePhaseEnum.Results;
                     break;
 
                 case (int)GamePhaseEnum.Question:
@@ -1164,7 +1127,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             var next = Convert.ToInt32(obj);
             // The final has no Close question: going to the results closes it.
-            if (IsFinalQuestionOpen && next == (int)GamePhaseEnum.Results) RecordFinalClosed();
+            if (IsFinalQuestionOpen && next == (int)GamePhaseEnum.Results) Final.Close();
             GamePhase = next;
             CurrentQuestion.SpecialIntroWasNotPlayed = true;
             OnPropertyChanged(nameof(CurrentQuestion));
@@ -1396,7 +1359,7 @@ namespace SvoyaIgra.Game.ViewModels
             QuestionTime.Stop();
             if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
             {
-                _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players,
+                _results.RecordQuestionClosed(_resultsRound, CurrentQuestion.ForResults(), Players,
                     IsSpecialQuestionOpen && SelectedPlayerIndex >= 0 ? SelectedPlayerIndex : null);
                 Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} closed");
             }
@@ -1452,27 +1415,17 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void RecordScoreChange(int player, int delta) =>
             RecordScoreChange(player, delta,
-                GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null ? ResultsQuestionOf(CurrentQuestion) : null, "");
+                GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null ? CurrentQuestion.ForResults() : null, "");
 
         /// <summary>Records a score change already applied to the player; a null question means a manual correction.</summary>
         private void RecordScoreChange(int player, int delta, ResultsQuestion question, string logSuffix)
         {
             if (delta == 0) return;
-            NotifyFinal(); // the strike order follows the scores until the first strike
+            Final.Refresh();
             _results.RecordScore(_resultsRound, player, delta, Players[player].Score, question, Players);
             NotifyChooser();
             Log($"{(delta > 0 ? "+" : "−")}{Math.Abs(delta)} ({Players[player].Score}){logSuffix}", player);
         }
-
-        private static ResultsQuestion ResultsQuestionOf(Question q) => new()
-        {
-            Topic = q.TopicName,
-            Price = q.SpecialityType == SpecialityTypesEnum.Cat ? q.SpecialityCatPrice : q.Price,
-            Type = q.QuestionType.ToString(),
-            Special = q.SpecialityType.ToString(),
-            TopicOrder = q.Level > 0 ? q.TopicOrder : null,
-            Level = q.Level > 0 ? q.Level : null,
-        };
 
         private void SetQuestionPanelDismissed(bool dismissed)
         {
