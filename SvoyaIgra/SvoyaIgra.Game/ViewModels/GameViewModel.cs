@@ -1,6 +1,5 @@
 ﻿using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.ViewModels.Helpers;
-using SvoyaIgra.Game.Views;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -28,11 +27,11 @@ namespace SvoyaIgra.Game.ViewModels
 {
     public partial class GameViewModel : ViewModelBase
     {
-        public WindowLocator WindowLocator { get; set; }
         private readonly IMultimediaService _multimediaService;
 
         private readonly IHostMessages _messages;
         private readonly IPlayScreenMedia _media;
+        private readonly IGameWindows _windows;
         private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
         #region Properties
@@ -176,36 +175,7 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region PlayScreen
 
-        PlayScreenWindow _playScreenWindow;
-        public PlayScreenWindow PlayScreenWindow 
-        { 
-            get { return _playScreenWindow; }
-            set
-            {
-                if (_playScreenWindow!=value)
-                {
-                    _playScreenWindow = value;
-                    OnPropertyChanged(nameof(PlayScreenWindow));
-                    OnPropertyChanged(nameof(PlayScreenRunning));
-                }
-            }
-        }
-
-        private WindowState _playScreenWindowState = WindowState.Normal;
-        public WindowState PlayScreenWindowState
-        {
-            get { return _playScreenWindowState; }
-            set
-            {
-                if (_playScreenWindowState != value)
-                {
-                    _playScreenWindowState = value;
-                    OnPropertyChanged(nameof(PlayScreenWindowState));
-                }
-            }
-        }
-        
-        public bool PlayScreenRunning => PlayScreenWindow != null;
+        public bool PlayScreenRunning => _windows.IsPlayScreenOpen;
 
         bool _playScreenLocked;
         public bool PlayScreenLocked
@@ -217,7 +187,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     _playScreenLocked = value;
                     OnPropertyChanged(nameof(PlayScreenLocked));
-                    LockPresentScreenMethod(value);
+                    _windows.LockPlayScreen(value);
                 }
             }
         }
@@ -1190,13 +1160,20 @@ namespace SvoyaIgra.Game.ViewModels
         #endregion
 
         public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup, PlayScreenThemeService themes,
-            IHostMessages messages, IPlayScreenMedia media)
+            IHostMessages messages, IPlayScreenMedia media, IGameWindows windows)
         {
-            WindowLocator = new WindowLocator();
             _multimediaService = multimediaService;
             _results = results;
             _messages = messages;
             _media = media;
+            _windows = windows;
+            _windows.PlayScreenChanged += () =>
+            {
+                OnPropertyChanged(nameof(PlayScreenRunning));
+                if (PlayScreenRunning) return;
+                PlayScreenLocked = false;
+                _media.Release();
+            };
             _media.Said += line => Log(line);
             _media.GaveUp += role => { if (role == MediaRole.Answer) ForgetAnswerMedia(); };
             _messages.Reported += (line, e) =>
@@ -1207,11 +1184,11 @@ namespace SvoyaIgra.Game.ViewModels
             InitSession(sessionSetup);
             if (themes.Error != null) Log($"Play screen theme: Classic. {themes.Error}");
 
-            CloseAppCommand = new RelayCommand(CloseAppMethod);
-            OpenPresentScreenCommand = new RelayCommand(OpenPresentScreenMethod);
-            ClosePresentScreenCommand = new RelayCommand(ClosePresentScreenMethod);
+            CloseAppCommand = new RelayCommand(_ => _windows.CloseApp());
+            OpenPresentScreenCommand = new RelayCommand(_ => _windows.OpenPlayScreen());
+            ClosePresentScreenCommand = new RelayCommand(_ => _windows.ClosePlayScreen());
 
-            OpenQuestionsSetupWindowCommand = new RelayCommand(OpenQuestionsSetupWindowMethod);
+            OpenQuestionsSetupWindowCommand = new RelayCommand(_ => _windows.ShowQuestionsSetup());
 
             ChangeGamePhaseCommand = new RelayCommand(ChangeGamePhaseMethod);
             NextPhaseCommand = new RelayCommand(NextPhaseMethod, _ => NextPhase != null);
@@ -1463,46 +1440,6 @@ namespace SvoyaIgra.Game.ViewModels
 
         #endregion
 
-        #region Present screen methods
-
-        private void LockPresentScreenMethod(bool parameter)
-        {
-            if (PlayScreenWindow != null)
-            {
-                if (parameter)
-                {
-                    PlayScreenWindowState = WindowState.Normal;
-                    PlayScreenWindow.WindowStyle = WindowStyle.None;
-                    PlayScreenWindowState = WindowState.Maximized;
-                    PlayScreenWindow.Topmost = true;
-                }
-                else
-                {
-                    PlayScreenWindow.Topmost = false;
-                    PlayScreenWindow.WindowStyle = WindowStyle.SingleBorderWindow;
-                }
-            }
-        }
-
-        private void ClosePresentScreenMethod(object obj)
-        {
-            if (PlayScreenWindow != null) PlayScreenWindow.Close();
-        }
-        private void OpenPresentScreenMethod(object obj)
-        {
-            PlayScreenWindow = WindowLocator.PlayScreenWindow;
-            PlayScreenWindow.Closed += (_, _) =>
-            {
-                PlayScreenWindow = null;
-                PlayScreenLocked = false;
-                _media.Release();
-            };
-            PlayScreenWindow.WindowState = WindowState.Maximized;
-            PlayScreenWindow.Show();
-        }
-
-        #endregion
-
         #region Image
 
         /// <summary>A picture read at once, or null when the file is damaged or not a picture: that goes to the log, never over the game.</summary>
@@ -1667,12 +1604,6 @@ namespace SvoyaIgra.Game.ViewModels
         #endregion
 
         #region Questions
-
-        private void OpenQuestionsSetupWindowMethod(object obj)
-        {
-            var questionsSetupWindow = WindowLocator.QuestionsSetupWindow;
-            questionsSetupWindow.ShowDialog();
-        }
 
         private void OpenQuestionMethod(object obj)
         {
@@ -1933,14 +1864,6 @@ namespace SvoyaIgra.Game.ViewModels
             return string.Join(" · ", parts);
         }
 
-        #endregion
-
-        #region Overall SW methods
-        private void CloseAppMethod(object obj)
-        {
-            //https://preview.redd.it/wudbck9rhuw61.jpg?auto=webp&s=75ebd5191a97a9f6a4e3b2e3d5ae16c7016f57e9
-            App.Current.Shutdown();
-        }
         #endregion
 
         #endregion

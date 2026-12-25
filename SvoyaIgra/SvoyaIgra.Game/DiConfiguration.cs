@@ -16,6 +16,7 @@ static class DiConfiguration
         services.AddSingleton<GameResultsRecorder>();
         services.AddSingleton<PlayScreenThemeService>();
         services.AddSingleton<HostMessages>();
+        services.AddSingleton<IGameWindows, GameWindows>();
         services.AddSingleton<PlayScreenMedia>();
         services.AddSingleton<IPlayScreenMedia>(s => s.GetRequiredService<PlayScreenMedia>());
         services.AddSingleton<IHostMessages>(s => s.GetRequiredService<HostMessages>());

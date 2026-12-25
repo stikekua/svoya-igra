@@ -197,12 +197,18 @@ public static partial class Program
         vm.OpenPresentScreenCommand.Execute(null);
         await Step(800);
         Check(vm.StartGameCommand.CanExecute(null), "with the play screen open the game can start");
+        vm.PlayScreenLocked = true;
+        Check(PlayScreen() is { Topmost: true, WindowStyle: WindowStyle.None, WindowState: WindowState.Maximized }, "locked, the play screen is over everything and has no frame");
+        vm.PlayScreenLocked = false;
+        Check(PlayScreen() is { Topmost: false, WindowStyle: WindowStyle.SingleBorderWindow }, "unlocked, it is a window like any other");
+        vm.PlayScreenLocked = true;
         vm.StartGameCommand.Execute(null);
         var intro = Player(MediaRole.Intro)!;
         await WaitFor(() => intro.Position > TimeSpan.Zero, "the intro of the game plays");
         var played = intro.Position;
         vm.ClosePresentScreenCommand.Execute(null);
         await Step(500);
+        Check(!vm.PlayScreenRunning && !vm.PlayScreenLocked, "closed, it is no longer locked");
         Check(played > TimeSpan.Zero && intro.Position == TimeSpan.Zero, $"the intro stops with the play screen (it was at {played}, is at {intro.Position})");
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRoundIntro);
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
