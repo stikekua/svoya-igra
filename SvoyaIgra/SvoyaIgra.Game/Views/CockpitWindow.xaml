@@ -315,6 +315,7 @@
                         </StackPanel>
                     </GroupBox>
                     <StackPanel Visibility="{Binding IsQuestion, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0 6 0 0">
+                        <cockpit:ReadingCue/>
                         <GroupBox 
                                   Header="Current question"
                                   MinHeight="100">
@@ -642,6 +643,7 @@
                         <!-- Cat / auction: who plays and for how much, before anything else -->
                         <cockpit:SpecialPanel Margin="0 14 0 0"
                                               Visibility="{Binding IsSpecialQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                        <cockpit:ReadingCue/>
                         <!-- Question text -->
                         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="300" Margin="0 14 0 0">
                             <TextBlock Text="{Binding QuestionPanelText}" FontSize="28" TextWrapping="Wrap"/>

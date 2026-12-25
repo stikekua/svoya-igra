@@ -1159,7 +1159,11 @@ public static partial class Program
                 $"{name}: the play screen shows the topic and price first (got {string.Join(", ", intro)})");
             Check(!Views().Contains("TextQuestion") && !Views().Contains("PictureQuestion"), $"{name}: the question waits behind the topic and price");
             if (first) SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-intro.png"));
+            var cue = Texts("ReadingCue");
+            Check(!vm.IsQuestionIntroShown || (vm.QuestionIntroTimeLeft is 1 or 2 && !vm.IsTimeToRead && cue.Any(t => t.StartsWith("Wait")) && !cue.Any(t => t.Contains("Read the question"))),
+                $"{name}: the cockpit counts down to the question (left {vm.QuestionIntroTimeLeft}, got {string.Join(" | ", cue)})");
             await WaitFor(() => !vm.IsQuestionIntroShown && !Views().Contains("QuestionIntro"), $"{name}: the topic and price give way to the question");
+            Check(vm.IsTimeToRead && Texts("ReadingCue") is var read && read.Any(t => t.Contains("Read the question")) && !read.Any(t => t.StartsWith("Wait")), $"{name}: then the cockpit says to read it");
         }
         else Check(!vm.IsQuestionIntroShown, $"{name}: a special question keeps its own intro, no topic and price");
         await Step(1500);

@@ -600,6 +600,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (!IsQuestion || IsFinalQuestionOpen || _questionTimerUsed) return;
             _questionTimerUsed = true;
+            NotifyReadingCue();
             RunTimer(QuestionTimerSeconds);
         }
 
@@ -1038,7 +1039,33 @@ namespace SvoyaIgra.Game.ViewModels
                 _isQuestionIntroShown = value;
                 OnPropertyChanged(nameof(IsQuestionIntroShown));
                 OnPropertyChanged(nameof(IsPictureOnScreen));
+                NotifyReadingCue();
             }
+        }
+
+        int _questionIntroTimeLeft;
+        /// <summary>Seconds until the question replaces its topic and price: the host waits with the reading.</summary>
+        public int QuestionIntroTimeLeft
+        {
+            get => _questionIntroTimeLeft;
+            private set
+            {
+                if (_questionIntroTimeLeft == value) return;
+                _questionIntroTimeLeft = value;
+                OnPropertyChanged(nameof(QuestionIntroTimeLeft));
+            }
+        }
+
+        /// <summary>A regular round question: the cockpit says when to read it. A special one starts when the host closes its intro.</summary>
+        public bool HasReadingCue => IsQuestion && !IsFinalQuestionOpen && CurrentQuestion?.IsSpecial == false;
+
+        /// <summary>The question is on the play screen, and Ready was not pressed yet.</summary>
+        public bool IsTimeToRead => HasReadingCue && !IsQuestionIntroShown && !_questionTimerUsed && !IsAnswerShown;
+
+        private void NotifyReadingCue()
+        {
+            OnPropertyChanged(nameof(HasReadingCue));
+            OnPropertyChanged(nameof(IsTimeToRead));
         }
 
         DispatcherTimer _questionIntroTimer;
@@ -1046,9 +1073,16 @@ namespace SvoyaIgra.Game.ViewModels
         private void ShowQuestionIntro()
         {
             _questionIntroTimer?.Stop();
+            var (seconds, clock) = (QuestionIntroSeconds, System.Diagnostics.Stopwatch.StartNew());
+            QuestionIntroTimeLeft = seconds;
             IsQuestionIntroShown = true;
-            _questionIntroTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(QuestionIntroSeconds) };
-            _questionIntroTimer.Tick += (_, _) => HideQuestionIntro();
+            _questionIntroTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            _questionIntroTimer.Tick += (_, _) =>
+            {
+                var left = seconds - clock.Elapsed.TotalSeconds;
+                if (left > 0) QuestionIntroTimeLeft = (int)Math.Ceiling(left);
+                else HideQuestionIntro();
+            };
             _questionIntroTimer.Start();
         }
 

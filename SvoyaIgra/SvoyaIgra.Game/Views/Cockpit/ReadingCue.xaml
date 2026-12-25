@@ -1,0 +1,25 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.Cockpit.ReadingCue"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="CueVisibility"/>
+        <Style TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </UserControl.Resources>
+    <!-- When to read a regular question: the seconds left while the play screen shows its topic and price, then "read".
+         The place is kept until the question closes, so that the text under it does not move. DataContext: GameViewModel. -->
+    <Grid Height="48" Margin="0 10 0 0" Visibility="{Binding HasReadingCue, Converter={StaticResource CueVisibility}}">
+        <Border Background="#FFE082" CornerRadius="4" Padding="14 0" Visibility="{Binding IsQuestionIntroShown, Converter={StaticResource CueVisibility}}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding QuestionIntroTimeLeft}" FontSize="34" MinWidth="40"/>
+                <TextBlock Text="Wait: topic and price on the screen"/>
+            </StackPanel>
+        </Border>
+        <Border Background="#43A047" CornerRadius="4" Padding="14 0" Visibility="{Binding IsTimeToRead, Converter={StaticResource CueVisibility}}">
+            <TextBlock Text="▶ Read the question" Foreground="White"/>
+        </Border>
+    </Grid>
+</UserControl>

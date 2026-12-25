@@ -180,6 +180,7 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(CanShowAnswer));
             OnPropertyChanged(nameof(ShowAnswerBlock));
             OnPropertyChanged(nameof(IsPictureOnScreen));
+            NotifyReadingCue();
             ShowAnswerCommand?.RaiseCanExecuteChanged();
         }
     }
