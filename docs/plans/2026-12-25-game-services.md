@@ -107,6 +107,13 @@ So after this step `GameViewModel` still cannot be tested without WPF. That is w
 As in step 1: per step its tests and the parts named above, once, all of them at the same time; the full run once at the end; a failure
 is explained before anything runs again.
 
+## Done (2026-12-25)
+
+All five steps. `GameViewModel` went from 3309 to 2745 lines, `QuestionsSetupViewModel` from 1657 to 1209: most of that was the old
+question editor, seven commands without a view, which went first (its own commit). Differences from the steps above: `IPlayScreenMedia`
+also has `Clear` (a view that stays for the next question must not keep the file) and `Release`, and says its log lines itself;
+`IGameWindows` also closes the app. WPF stops a `DispatcherTimer` whose tick fails, so a failing timer is reported once.
+
 ## What it gives
 
 `GameViewModel` from 3309 to about 2700 lines (300 of the boxes, 200 of the players, 100 of views and windows; the calls that replace
