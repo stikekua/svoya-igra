@@ -1,0 +1,199 @@
+using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Game.Metadata;
+using SvoyaIgra.Game.Services;
+using SvoyaIgra.Shared.Entities;
+using static SvoyaIgra.Game.Tests.TestGame;
+
+namespace SvoyaIgra.Game.Tests;
+
+/// <summary>Special questions, questions with options and the answer.</summary>
+public sealed class QuestionTests : IDisposable
+{
+    private readonly TestGame _game = new TestGame().InRound();
+    public void Dispose() => _game.Dispose();
+
+    private Question OpenChoice(int topic = 0)
+    {
+        var question = _game.Vm.CurrentRoundQuestions[topic].Questions[0];
+        (question.QuestionType, question.QuestionText, question.QuestionAnswer) = (QuestionTypeEnum.Choice, "The longest river?\nA) Nile\nB) Amazon\nC) Volga", "Amazon");
+        return _game.Open(topic, 1);
+    }
+
+    private void Special(SpecialityTypesEnum special, int player, string? amount = null)
+    {
+        _game.Open(0, 3, special);
+        _game.Vm.CloseSpecialIntroCommand.Execute(null);
+        _game.Vm.ChooseSpecialPlayerCommand.Execute(player);
+        if (amount != null) _game.Vm.ScoreBoardText = amount;
+    }
+
+    [Theory]
+    [InlineData(SpecialityTypesEnum.Cat)]
+    [InlineData(SpecialityTypesEnum.Auction)]
+    [InlineData(SpecialityTypesEnum.DailyDouble)]
+    public void In_a_special_question_the_buttons_choose_nobody_and_after_a_wrong_answer_nobody_else_plays(SpecialityTypesEnum special)
+    {
+        _game.Open(0, 3, special);
+        _game.Hub(1, Blue);
+        Assert.Equal(-1, _game.Vm.SelectedPlayerIndex);
+        _game.Vm.CloseSpecialIntroCommand.Execute(null);
+
+        _game.Vm.ChooseSpecialPlayerCommand.Execute(Green);
+        _game.Vm.ScoreBoardText = "500";
+        _game.Vm.SetReadyForAnswersCommand.Execute(null);
+        Assert.True(_game.Vm.IsQuestionTimerRunning);
+        _game.Wrong();
+
+        Assert.Equal([0, -500, 0, 0], _game.Scores);
+        Assert.False(_game.Vm.IsQuestionTimerRunning);
+        Assert.Equal(-1, _game.Vm.SelectedPlayerIndex);
+        _game.Close();
+        Assert.Equal(["Player Green"], _game.Vm.Choosers.Select(p => p.Name));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("-5")]
+    [InlineData("300 ")]
+    public void A_bid_that_is_no_amount_cannot_be_played(string amount)
+    {
+        Special(SpecialityTypesEnum.Auction, Red, amount);
+
+        Assert.False(_game.Vm.IsAvailableForScoreChange);
+        Assert.False(_game.Vm.CanStartSpecialAnswer);
+    }
+
+    [Fact]
+    public void The_price_of_a_Cat_is_recorded_with_it()
+    {
+        Special(SpecialityTypesEnum.Cat, Yellow, "100");
+        _game.Right();
+
+        var score = Assert.Single(_game.Events);
+        Assert.Equal((100, 100, "Cat"), (score.Delta, score.Question!.Price, score.Question.Special));
+    }
+
+    [Fact]
+    public void A_special_question_closed_without_a_score_counts_for_who_was_to_play_it()
+    {
+        _game.Play(1, 1, Red, right: true);
+        Special(SpecialityTypesEnum.Auction, Blue);
+        _game.Close();
+
+        Assert.Equal(["Player Blue"], _game.Vm.Choosers.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void The_intro_of_a_Cat_plays_until_it_is_closed_and_hides_the_answer()
+    {
+        _game.Open(0, 3, SpecialityTypesEnum.Cat);
+        Assert.Contains("Special Cat.wmv", _game.Media.Calls);
+        _game.Vm.ShowAnswerCommand.Execute(null);
+        Assert.False(_game.Vm.IsAnswerShown);
+
+        _game.Vm.CloseSpecialIntroCommand.Execute(null);
+        Assert.Contains("Stop Special", _game.Media.Calls);
+        _game.Vm.ShowAnswerCommand.Execute(null);
+        Assert.True(_game.Vm.IsAnswerShown);
+    }
+
+    [Fact]
+    public void The_right_option_gives_the_price_and_is_shown_until_the_host_closes()
+    {
+        _game.Vm.AutoCloseuestionOnPositiveAnswer = true;
+        OpenChoice();
+        _game.Hub(1, Red);
+        _game.Vm.ChooseOption(1);
+
+        Assert.Equal([100, 0, 0, 0], _game.Scores);
+        Assert.True(_game.Vm.IsQuestion && _game.Vm.ChoiceOptions[1].IsRevealed);
+        _game.Hub(1, Blue); // too late
+        Assert.Equal(-1, _game.Vm.SelectedPlayerIndex);
+    }
+
+    [Fact]
+    public void Wrong_options_are_struck_until_only_the_right_one_is_left_and_nobody_gets_it()
+    {
+        OpenChoice();
+        _game.Hub(1, Red, Green);
+        _game.Vm.ChooseOption(0);
+        Assert.True(_game.Vm.ChoiceOptions[0].IsStruck);
+        Assert.False(_game.Vm.IsChoiceDecided);
+
+        _game.Hub(2, Red, Green);
+        _game.Vm.ChooseOption(0); // struck already: no answer
+        _game.Vm.ChooseOption(2);
+
+        Assert.Equal([-100, -100, 0, 0], _game.Scores);
+        Assert.True(_game.Vm.IsChoiceDecided);
+        Assert.Equal(-1, _game.Vm.SelectedPlayerIndex);
+    }
+
+    [Fact]
+    public void Nobody_answers_nobody_chooses_an_option()
+    {
+        OpenChoice();
+        _game.Vm.ChooseOption(1);
+
+        Assert.Equal([0, 0, 0, 0], _game.Scores);
+        Assert.False(_game.Vm.IsChoiceDecided);
+    }
+
+    [Fact]
+    public void An_answer_with_a_sound_plays_it_and_going_back_stops_it()
+    {
+        var question = _game.Vm.CurrentRoundQuestions[0].Questions[0];
+        _game.Files.Add(question, MultimediaForEnum.Answer, "song.mp3", MediaType.Audio);
+        _game.Open(0, 1);
+        Assert.DoesNotContain("Answer song.mp3", _game.Media.Calls);
+
+        _game.Vm.ShowAnswerCommand.Execute(null);
+        Assert.Contains("Answer song.mp3", _game.Media.Calls);
+        _game.Media.Calls.Clear();
+        _game.Vm.ShowQuestionCommand.Execute(null);
+
+        Assert.Contains("Stop", _game.Media.Calls);
+        Assert.False(_game.Vm.IsAnswerShown);
+    }
+
+    [Fact]
+    public void A_sound_that_cannot_be_played_leaves_the_text_of_the_answer()
+    {
+        var question = _game.Vm.CurrentRoundQuestions[0].Questions[0];
+        _game.Files.Add(question, MultimediaForEnum.Answer, "song.mp3", MediaType.Audio);
+        _game.Open(0, 1);
+        _game.Vm.ShowAnswerCommand.Execute(null);
+        _game.Media.GiveUp(MediaRole.Answer);
+
+        Assert.True(_game.Vm.IsAnswerShown);
+        Assert.Equal(MediaType.None, _game.Vm.AnswerMedia);
+    }
+
+    [Fact]
+    public void Music_plays_when_the_host_says_so_and_a_new_question_starts_without_it()
+    {
+        var question = _game.Vm.CurrentRoundQuestions[0].Questions[0];
+        question.QuestionType = QuestionTypeEnum.Musical;
+        _game.Files.Add(question, MultimediaForEnum.Question, "tune.mp3", MediaType.Audio);
+        _game.Open(0, 1);
+        Assert.DoesNotContain("Music tune.mp3", _game.Media.Calls);
+        _game.Vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+        Assert.Contains("Music tune.mp3", _game.Media.Calls);
+        _game.Close();
+
+        _game.Media.Calls.Clear();
+        _game.Open(0, 2);
+        Assert.Contains("Clear Music", _game.Media.Calls);
+    }
+
+    [Fact]
+    public void A_question_without_its_file_says_so_in_the_log()
+    {
+        _game.Vm.CurrentRoundQuestions[0].Questions[0].QuestionType = QuestionTypeEnum.Musical;
+        _game.Open(0, 1);
+        _game.Vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+
+        Assert.Contains(_game.Vm.GameLog, e => e.Text.StartsWith("No question media file"));
+    }
+}
