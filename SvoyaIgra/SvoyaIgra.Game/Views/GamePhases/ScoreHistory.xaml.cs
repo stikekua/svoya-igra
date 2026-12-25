@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Rules;
 using System;
 using System.ComponentModel;
 using System.Linq;
@@ -156,7 +157,7 @@ namespace SvoyaIgra.Game.Views.GamePhases
 
         private static string RoundName(int round) => round switch
         {
-            GameResultsFile.FinalRound => "Final",
+            BoardRules.FinalRound => "Final",
             0 => "",
             _ => $"Round {round}",
         };

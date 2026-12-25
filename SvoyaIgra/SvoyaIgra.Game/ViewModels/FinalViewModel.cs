@@ -265,8 +265,8 @@ public class FinalViewModel : ViewModelBase
     /// <summary>The close of the final, once per game file, whichever way the host goes to the results.</summary>
     public void Close()
     {
-        if (_results.Current?.Events.Any(e => e.Kind == ResultsEventKind.QuestionClosed && e.Round == GameResultsFile.FinalRound) == true) return;
-        _results.RecordQuestionClosed(GameResultsFile.FinalRound, Question.ForResults(), _game.Players);
+        if (_results.Current?.Events.Any(e => e.Kind == ResultsEventKind.QuestionClosed && e.Round == BoardRules.FinalRound) == true) return;
+        _results.RecordQuestionClosed(BoardRules.FinalRound, Question.ForResults(), _game.Players);
         _game.Log($"Final: {Question.TopicName} closed");
     }
 
@@ -306,7 +306,7 @@ public class FinalViewModel : ViewModelBase
         {
             var (index, player) = (i, _game.Players[i]);
             var recorded = _results.Current?.Events.Any(e => e.Kind == ResultsEventKind.Score
-                && e.Round == GameResultsFile.FinalRound && e.Question != null && e.Player == index) == true;
+                && e.Round == BoardRules.FinalRound && e.Question != null && e.Player == index) == true;
             var row = new FinalBetRow(i, player.Name, player.ColorCode, player.Score, recorded);
             if (!row.IsLocked && typed.TryGetValue(i, out var bet)) row.Bet = bet;
             row.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(Hint)); GoStepCommand.RaiseCanExecuteChanged(); }; // who has no bet yet

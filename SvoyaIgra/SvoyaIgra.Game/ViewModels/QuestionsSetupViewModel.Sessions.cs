@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Shared.Entities;
 using System;
 using System.Collections.Generic;
@@ -385,7 +386,7 @@ namespace SvoyaIgra.Game.ViewModels
             var game = ViewModelLocator.GameViewModel;
 
             var rounds = new ObservableCollection<ObservableCollection<Topic>>();
-            for (var round = 1; round <= SessionSetupService.RoundsCount; round++)
+            for (var round = 1; round <= BoardRules.RoundsCount; round++)
             {
                 var topics = new ObservableCollection<Topic>();
                 foreach (var row in board.Where(c => c.Key.Round == round).GroupBy(c => c.Key.TopicOrder).OrderBy(g => g.Key))
@@ -428,7 +429,7 @@ namespace SvoyaIgra.Game.ViewModels
             var special = c.Special;
             return new Question(special == SpecialKind.Cat ? c.SourceTopicName ?? c.TopicName : c.TopicName,
                 c.TextOverride ?? q?.Text ?? "", c.AnswerOverride ?? q?.Answer ?? "",
-                c.Key.IsFinal ? 0 : SessionSetupService.Nominal(c.Key.Round, c.Key.Level),
+                c.Key.IsFinal ? 0 : BoardRules.Price(c.Key.Round, c.Key.Level),
                 q == null ? QuestionType.Text : q.Type, q?.MultimediaId ?? Guid.Empty.ToString())
             {
                 SpecialityType = special,

@@ -21,7 +21,7 @@ namespace SvoyaIgra.Game.ViewModels
         public sealed record SpecialAmountOption(string Label, int Amount, bool IsChosen);
 
         public bool IsSpecialQuestionOpen =>
-            IsQuestion && _resultsRound != GameResultsFile.FinalRound && CurrentQuestion is { IsSpecial: true };
+            IsQuestion && _resultsRound != BoardRules.FinalRound && CurrentQuestion is { IsSpecial: true };
 
         public bool IsAuctionOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialKind.Auction;
         public bool IsDailyDoubleOpen => IsSpecialQuestionOpen && CurrentQuestion.SpecialityType == SpecialKind.DailyDouble;

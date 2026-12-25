@@ -35,14 +35,3 @@ public record PrefetchReport(int Files, int Downloaded, IReadOnlyList<string> Em
 {
     public bool IsComplete => Empty.Count == 0 && Failed.Count == 0;
 }
-
-public static class MultimediaIds
-{
-    public const string Empty = "00000000-0000-0000-0000-000000000000";
-
-    /// <summary>S3 keys are case-sensitive: Ids are stored and looked up in lower case.</summary>
-    public static string Normalize(string multimediaId) => multimediaId.Trim().ToLowerInvariant();
-
-    public static bool IsEmpty(string? multimediaId) =>
-        string.IsNullOrWhiteSpace(multimediaId) || Guid.TryParse(multimediaId, out var id) && id == Guid.Empty;
-}

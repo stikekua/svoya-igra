@@ -5,9 +5,7 @@
     <helpers:VisibilityHiddenConverter          x:Key="visibilityHiddenConverter"/>
     <helpers:VisibilityParameterConverter       x:Key="visibilityParameterConverter"/>
     <helpers:BoolParameterConverter             x:Key="boolParameterConverter"/>
-    <helpers:SpecialityTypeButtonColorConverter x:Key="specialityColorConverter"/>
     <helpers:SpecialityIntroConverter           x:Key="specialityIntroConverter"/>
-    <helpers:QuestionTypeBorderBrushConverter   x:Key="questionTypeBorderBrushConverter"/>
 
     <helpers:ScoreRelativeConverter   x:Key="scoreRelativeConverter"/>
 

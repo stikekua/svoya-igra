@@ -1,3 +1,5 @@
+using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.Shared.Rules;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -38,7 +40,7 @@ public sealed class AwayExporter(IAwayService away, IMultimediaStore store)
         GamePackageFile.Write(path, export.PackageId, sessionId, export.Name, export.Lang, version, export.Game, media);
         return export.Game.Cells
             .Where(c => incomplete.Contains(MultimediaIds.Normalize(c.MultimediaId)))
-            .Select(c => c.Round == 4 ? $"Final · {c.TopicName}" : $"Round {c.Round} · {c.TopicName} · {c.Level * 100 * c.Round}")
+            .Select(c => BoardRules.CellName(c.Round, c.Level, c.TopicName))
             .ToList();
     }
 }

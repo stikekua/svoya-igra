@@ -457,7 +457,7 @@ namespace SvoyaIgra.Game.ViewModels
         #region Phase navigation
 
         /// <summary>The final is the Question phase with the final question (FinalRound switches to Question at once).</summary>
-        public bool IsFinalQuestionOpen => IsQuestion && _resultsRound == GameResultsFile.FinalRound;
+        public bool IsFinalQuestionOpen => IsQuestion && _resultsRound == BoardRules.FinalRound;
 
         /// <summary>The phase whose radio button is checked: a round question keeps its round checked, the final its own.</summary>
         public int CheckedPhase =>
@@ -703,7 +703,7 @@ namespace SvoyaIgra.Game.ViewModels
         bool _questionPanelDismissed;
         /// <summary>The cockpit overlay with only what an open question needs; not in the final.</summary>
         public bool IsQuestionPanelShown =>
-            IsQuestion && !_questionPanelDismissed && _resultsRound != GameResultsFile.FinalRound;
+            IsQuestion && !_questionPanelDismissed && _resultsRound != BoardRules.FinalRound;
 
         public bool HasAnsweringPlayer => SelectedPlayerIndex != -1;
         public bool IsWaitingForAnswer => SelectedPlayerIndex == -1;
@@ -844,7 +844,7 @@ namespace SvoyaIgra.Game.ViewModels
 
         private readonly GameResultsRecorder _results;
 
-        /// <summary>Round of the recorded events: 1–3, GameResultsFile.FinalRound, or 0 before the first round.</summary>
+        /// <summary>Round of the recorded events: 1–3, BoardRules.FinalRound, or 0 before the first round.</summary>
         private int _resultsRound;
 
         /// <summary>The recorded game as a chart and statistics.</summary>

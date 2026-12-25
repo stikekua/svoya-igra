@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Entities;
 using System.IO.Compression;
 using SvoyaIgra.Shared.Offline;
 
@@ -18,13 +19,12 @@ public sealed class GamePackageTests : IDisposable
         if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
     }
 
-    private static PackageCell Cell(int round, int topicOrder, int level, int? questionId = 10, string media = MultimediaEmpty,
+    private static PackageCell Cell(int round, int topicOrder, int level, int? questionId = 10, string media = MultimediaIds.Empty,
         int special = 0, int? catPrice = null, string? textOverride = null, string? answerOverride = null, bool isChosen = false,
         DateTime? playedAt = null, string? sourceTopic = null) =>
         new(round, topicOrder, level, 7, "Topic", sourceTopic, questionId, "Bank text", "Bank answer", textOverride, answerOverride,
             1, media, special, catPrice, isChosen, playedAt);
 
-    private const string MultimediaEmpty = "00000000-0000-0000-0000-000000000000";
 
     private static PackageGame SampleGame() => new("Host", [
             new PackageTeam(0, "Red", ["Anna", "Boris"]),

@@ -110,8 +110,8 @@ namespace SvoyaIgra.Btn.WSTestClient.ViewModel
             _log.Info("OnResetButtonPressed");
             if (_globalData.WebSocketClient.Send(WsMessages.ResetCommand))
             {
-                NotificationText += $"C: {WsMessages.NextCommand}\r\n";
-                addToLogList($"C: {WsMessages.NextCommand}");
+                NotificationText += $"C: {WsMessages.ResetCommand}\r\n";
+                addToLogList($"C: {WsMessages.ResetCommand}");
             }
         }
         private bool Connected(object obj)

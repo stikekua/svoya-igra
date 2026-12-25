@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Shared.Entities;
 namespace SvoyaIgra.Dal.Dto;
 
@@ -7,9 +8,7 @@ public enum SessionStatus { Prepared, Playing, Played }
 /// <summary>A board cell: round 1-3 with level 1-5, or the final as round 4 with level 6.</summary>
 public sealed record CellKey(int Round, int TopicOrder, int Level)
 {
-    public const int FinalRound = 4;
-    public const int FinalLevel = 6;
-    public bool IsFinal => Round == FinalRound;
+    public bool IsFinal => Round == BoardRules.FinalRound;
 }
 
 /// <summary>An earlier started game that had the same question or topic, and who played in it.</summary>

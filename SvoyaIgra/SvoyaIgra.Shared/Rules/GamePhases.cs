@@ -56,13 +56,13 @@ public static class GamePhases
         return null;
     }
 
-    /// <summary>1–3 for the boards, <see cref="GameResultsFile.FinalRound"/> for the final; null for a phase that keeps the round before it.</summary>
+    /// <summary>1–3 for the boards, <see cref="BoardRules.FinalRound"/> for the final; null for a phase that keeps the round before it.</summary>
     public static int? RoundOf(GamePhaseEnum phase) => phase switch
     {
         GamePhaseEnum.FirstRound => 1,
         GamePhaseEnum.SecondRound => 2,
         GamePhaseEnum.ThirdRound => 3,
-        GamePhaseEnum.FinalRoundIntro or GamePhaseEnum.FinalRound => GameResultsFile.FinalRound,
+        GamePhaseEnum.FinalRoundIntro or GamePhaseEnum.FinalRound => BoardRules.FinalRound,
         _ => null,
     };
 }

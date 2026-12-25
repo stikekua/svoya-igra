@@ -87,7 +87,7 @@ public sealed class FinalTests : IDisposable
         _game.Vm.BackPhaseCommand.Execute(null);
         _game.Vm.Final.Open();
         _game.Go(GamePhaseEnum.Results);
-        Assert.Single(_game.Events, e => e.Kind == ResultsEventKind.QuestionClosed && e.Round == GameResultsFile.FinalRound);
+        Assert.Single(_game.Events, e => e.Kind == ResultsEventKind.QuestionClosed && e.Round == BoardRules.FinalRound);
         Assert.True(_game.Vm.Final.Bets[Red].IsLocked);
     }
 

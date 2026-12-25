@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Shared.Entities;
 using System;
 using System.Collections.Generic;
@@ -42,7 +43,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             SetupCellNode c when c.Cell.Key.IsFinal => $"Final · {c.Cell.TopicName}",
             SetupCellNode c => $"Round {c.Cell.Key.Round} · {c.Cell.TopicName} · {c.Price}",
-            SetupTopicNode t => t.Round == CellKey.FinalRound ? $"Final · {t.Name}" : $"Round {t.Round} · {t.Name}",
+            SetupTopicNode t => t.Round == BoardRules.FinalRound ? $"Final · {t.Name}" : $"Round {t.Round} · {t.Name}",
             _ => "Select a topic or a question in the tree",
         };
 
@@ -132,7 +133,7 @@ namespace SvoyaIgra.Game.ViewModels
             MoveToRoundCommand = new RelayCommand(async p =>
             {
                 if (SelectedTopic is { } t && Convert.ToInt32(p) is var round && round != t.Round)
-                    await MoveTopicAsync(t, round, SessionSetupService.TopicsPerRound - 1);
+                    await MoveTopicAsync(t, round, BoardRules.TopicsPerRound - 1);
             });
             SetSpecialCommand = new RelayCommand(async p => await SetSpecialAsync((SpecialKind)Convert.ToInt32(p)));
             CatFromTopicCommand = new RelayCommand(async p => { if (p is TopicOptionDto o) await CatFromTopicAsync(o); });
@@ -172,10 +173,10 @@ namespace SvoyaIgra.Game.ViewModels
                 _ => (0, 0, 0),
             };
             Tree.Clear();
-            for (var round = 1; round <= SessionSetupService.RoundsCount; round++)
+            for (var round = 1; round <= BoardRules.RoundsCount; round++)
                 Tree.Add(new SetupRoundNode(round, board.Where(c => c.Key.Round == round)));
             FinalTree.Clear();
-            FinalTree.Add(new SetupRoundNode(CellKey.FinalRound, board.Where(c => c.Key.IsFinal)));
+            FinalTree.Add(new SetupRoundNode(BoardRules.FinalRound, board.Where(c => c.Key.IsFinal)));
 
             var topic = Tree.Concat(FinalTree).SelectMany(r => r.Topics).FirstOrDefault(t => t.Round == key.Item1 && t.TopicOrder == key.Item2);
             if (topic != null) topic.IsExpanded = true;
@@ -212,7 +213,7 @@ namespace SvoyaIgra.Game.ViewModels
                     TopicOptions = await _setup.GetTopicOptionsAsync(id, t.Round, t.TopicOrder);
                     var levels = await _setup.GetTopicLevelCountsAsync(t.TopicId);
                     TopicLevels = "Questions in the bank: " + string.Join(" · ", levels.OrderBy(l => l.Key).Select(l =>
-                        $"{(l.Key == CellKey.FinalLevel ? "final" : SessionSetupService.Nominal(1, l.Key).ToString())} ×{l.Value}"));
+                        $"{(l.Key == BoardRules.FinalLevel ? "final" : BoardRules.Price(1, l.Key).ToString())} ×{l.Value}"));
                     break;
             }
         });
@@ -246,7 +247,7 @@ namespace SvoyaIgra.Game.ViewModels
             var question = c.Cell.Special == SpecialKind.Cat && !random ? c.Cell.Question : await _setup.RandomCatQuestionAsync(SelectedSession.Id);
             if (question == null) throw new SetupRuleException("No free topic for a Cat in a bag: every round topic of this language is on the board or excluded.");
             await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, SpecialKind.Cat, question.Id,
-                c.Cell.CatPrice ?? SessionSetupService.Nominal(c.Cell.Key.Round, c.Cell.Key.Level));
+                c.Cell.CatPrice ?? BoardRules.Price(c.Cell.Key.Round, c.Cell.Key.Level));
         });
 
         private Task CatFromTopicAsync(TopicOptionDto topic) => ChangeCellAsync(async c =>
@@ -254,7 +255,7 @@ namespace SvoyaIgra.Game.ViewModels
             var questions = (await _questionService.GetQuestionsByTopicAsync(topic.TopicId))?.ToList() ?? [];
             if (questions.Count == 0) throw new SetupRuleException($"{topic.Name} has no question.");
             await _setup.SetSpecialAsync(SelectedSession.Id, c.Cell.Key, SpecialKind.Cat, questions[Random.Shared.Next(questions.Count)].Id,
-                c.Cell.CatPrice ?? SessionSetupService.Nominal(c.Cell.Key.Round, c.Cell.Key.Level));
+                c.Cell.CatPrice ?? BoardRules.Price(c.Cell.Key.Round, c.Cell.Key.Level));
         });
 
         private Task SetCatPriceAsync(int price) => ChangeCellAsync(c =>

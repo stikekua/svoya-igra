@@ -12,9 +12,6 @@ public sealed class GameResultsFile
     /// <summary>2: questions carry their board cell (<see cref="ResultsQuestion.TopicOrder"/>, <see cref="ResultsQuestion.Level"/>). 1 is still read.</summary>
     public const int CurrentFormat = 2;
 
-    /// <summary>Round number of the final in <see cref="ResultsEvent.Round"/>; 1–3 are the normal rounds, 0 is before the first.</summary>
-    public const int FinalRound = 4;
-
     public int Format { get; set; } = CurrentFormat;
     public Guid SessionId { get; set; }
     public DateTime StartedAt { get; set; }

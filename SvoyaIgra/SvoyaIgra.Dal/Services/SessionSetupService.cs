@@ -1,3 +1,5 @@
+using SvoyaIgra.Shared.Constants;
+using SvoyaIgra.Shared.Rules;
 using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Dal.Dto;
@@ -9,7 +11,7 @@ namespace SvoyaIgra.Dal.Services;
 public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory) : ISessionSetupService
 {
     /// <summary>Team slots follow the buttons: 0 = Red … 3 = Yellow.</summary>
-    public static readonly IReadOnlyList<string> DefaultTeamNames = ["Red", "Green", "Blue", "Yellow"];
+    private static readonly IReadOnlyList<string> DefaultTeamNames = DefaultPlayers.GetNames();
 
     public const int MinTeams = 2;
     public const int MaxTeams = 4;
@@ -110,7 +112,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await using var transaction = await db.Database.BeginTransactionAsync();
         await db.Set<GameSessionTeamMember>().Where(m => m.SessionId == sessionId && m.Index >= count).ExecuteDeleteAsync();
         await db.Set<GameSessionTeam>().Where(t => t.SessionId == sessionId && t.Index >= count).ExecuteDeleteAsync();
-        await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == CellKey.FinalRound && c.TopicOrder > count)
+        await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == BoardRules.FinalRound && c.TopicOrder > count)
             .ExecuteDeleteAsync();
         var have = await db.Set<GameSessionTeam>().Where(t => t.SessionId == sessionId).Select(t => t.Index).ToListAsync();
         db.AddRange(Enumerable.Range(0, count).Except(have)
@@ -120,13 +122,6 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     }
 
     // ---- board ----
-
-    public const int RoundsCount = 3;
-    public const int TopicsPerRound = 6;
-    public const int LevelsCount = 5;
-
-    /// <summary>The price a round cell has on the board: level x 100 x round.</summary>
-    public static int Nominal(int round, int level) => level * 100 * round;
 
     public async Task<IReadOnlyList<BoardCellDto>> GetBoardAsync(Guid sessionId)
     {
@@ -172,19 +167,19 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var used = await BoardTopicIds(db, sessionId).ToListAsync();
         var missingRound = RoundRows().Where(r => !cells.Any(c => c.Round == r.Round && c.TopicOrder == r.TopicOrder)).ToList();
         var missingFinal = Enumerable.Range(0, finalTopics)
-            .Where(o => !cells.Any(c => c.Round == CellKey.FinalRound && c.TopicOrder == o)).ToList();
+            .Where(o => !cells.Any(c => c.Round == BoardRules.FinalRound && c.TopicOrder == o)).ToList();
         var roundPool = await FreeTopics(db, sessionId, lang, final: false, used)
             .OrderBy(x => Guid.NewGuid()).Take(missingRound.Count).Select(t => t.Id).ToListAsync();
         var finalPool = await FreeTopics(db, sessionId, lang, final: true, used)
             .OrderBy(x => Guid.NewGuid()).Take(missingFinal.Count).Select(t => t.Id).ToListAsync();
         foreach (var (row, topicId) in missingRound.Zip(roundPool))
-            for (var level = 1; level <= LevelsCount; level++)
+            for (var level = 1; level <= BoardRules.LevelsCount; level++)
                 cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = row.Round, TopicOrder = row.TopicOrder, Level = level, TopicId = topicId }));
         foreach (var (order, topicId) in missingFinal.Zip(finalPool))
-            cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = CellKey.FinalRound, TopicOrder = order, Level = CellKey.FinalLevel, TopicId = topicId }));
+            cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = BoardRules.FinalRound, TopicOrder = order, Level = BoardRules.FinalLevel, TopicId = topicId }));
         // A row whose topic was there but lost cells (e.g. a deleted level) gets them back.
-        foreach (var row in cells.Where(c => c.Round <= RoundsCount).GroupBy(c => (c.Round, c.TopicOrder)).ToList())
-            for (var level = 1; level <= LevelsCount; level++)
+        foreach (var row in cells.Where(c => c.Round <= BoardRules.RoundsCount).GroupBy(c => (c.Round, c.TopicOrder)).ToList())
+            for (var level = 1; level <= BoardRules.LevelsCount; level++)
                 if (row.All(c => c.Level != level))
                     cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = row.Key.Round, TopicOrder = row.Key.TopicOrder, Level = level, TopicId = row.First().TopicId }));
 
@@ -237,7 +232,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var session = await SessionAsync(db, sessionId);
-        var final = round == CellKey.FinalRound;
+        var final = round == BoardRules.FinalRound;
         var used = await BoardTopicIds(db, sessionId).ToListAsync();
         var candidates = Candidates(db, LangOf(session), final).Where(t => !used.Contains(t.Id));
         var excluded = ExcludedTopics(db, sessionId);
@@ -254,7 +249,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var session = await WritableSessionAsync(db, sessionId);
         EnsureNotStarted(session);
-        var final = round == CellKey.FinalRound;
+        var final = round == BoardRules.FinalRound;
         var used = await BoardTopicIds(db, sessionId).ToListAsync();
         if (!await FreeTopics(db, sessionId, LangOf(session), final, used).AnyAsync(t => t.Id == topicId))
             throw new SetupRuleException("This topic cannot be used here: it is on the board, incomplete, of another language, or its author plays today.");
@@ -263,7 +258,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var wasChosen = row.Any(c => c.IsChosen);
         db.RemoveRange(row);
         await db.SaveChangesAsync();
-        var levels = final ? [CellKey.FinalLevel] : Enumerable.Range(1, LevelsCount).ToArray();
+        var levels = final ? [BoardRules.FinalLevel] : Enumerable.Range(1, BoardRules.LevelsCount).ToArray();
         var cells = levels.Select(l => Add(db, new GameSessionCell
         {
             SessionId = sessionId, Round = round, TopicOrder = topicOrder, Level = l, TopicId = topicId, IsChosen = final && wasChosen,
@@ -283,7 +278,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
         EnsureNotStarted(await WritableSessionAsync(db, sessionId));
-        if (round is < 1 or > RoundsCount || toRound is < 1 or > RoundsCount)
+        if (round is < 1 or > BoardRules.RoundsCount || toRound is < 1 or > BoardRules.RoundsCount)
             throw new SetupRuleException("Only topics of rounds 1-3 can be moved.");
         if (round == toRound && topicOrder == toTopicOrder) return;
 
@@ -295,7 +290,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
             var from = c.Round == round && c.TopicOrder == topicOrder;
             var copy = Copy(c);
             (copy.Round, copy.TopicOrder) = from ? (toRound, toTopicOrder) : (round, topicOrder);
-            if (copy.Special == (int)SpecialKind.Cat && copy.Round != c.Round) copy.CatPrice = Nominal(copy.Round, copy.Level);
+            if (copy.Special == (int)SpecialKind.Cat && copy.Round != c.Round) copy.CatPrice = BoardRules.Price(copy.Round, copy.Level);
             return copy;
         }).ToList();
         CheckSpecialLimits(await db.Set<GameSessionCell>().AsNoTracking()
@@ -322,14 +317,14 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     public const int MaxSpecialsPerTopic = 1;
 
     /// <summary>Prices a Cat can have in a round: the nominals of that round.</summary>
-    public static IReadOnlyList<int> CatPrices(int round) => Enumerable.Range(1, LevelsCount).Select(l => Nominal(round, l)).ToList();
+    public static IReadOnlyList<int> CatPrices(int round) => Enumerable.Range(1, BoardRules.LevelsCount).Select(l => BoardRules.Price(round, l)).ToList();
 
     private static void CheckSpecialLimits(IEnumerable<GameSessionCell> cells)
     {
         foreach (var kind in new[] { SpecialKind.Cat, SpecialKind.Auction, SpecialKind.DailyDouble })
         {
             var name = kind switch { SpecialKind.Cat => "Cats in a bag", SpecialKind.Auction => "Auctions", _ => "Daily Doubles" };
-            var marked = cells.Where(c => c.Special == (int)kind && c.Round <= RoundsCount).ToList();
+            var marked = cells.Where(c => c.Special == (int)kind && c.Round <= BoardRules.RoundsCount).ToList();
             if (marked.GroupBy(c => c.Round).FirstOrDefault(g => g.Count() > MaxSpecialsPerRound) is { } round)
                 throw new SetupRuleException($"Round {round.Key} would have more than {MaxSpecialsPerRound} {name} (at most {MaxSpecialsPerRound} per round).");
             if (marked.GroupBy(c => (c.Round, c.TopicOrder)).Any(g => g.Count() > MaxSpecialsPerTopic))
@@ -342,7 +337,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var session = await WritableSessionAsync(db, sessionId);
         EnsureNotStarted(session);
-        if (key.Round is < 1 or > RoundsCount) throw new SetupRuleException("Cats, Auctions and Daily Doubles are for rounds 1-3 only.");
+        if (key.Round is < 1 or > BoardRules.RoundsCount) throw new SetupRuleException("Cats, Auctions and Daily Doubles are for rounds 1-3 only.");
         var cell = await CellAsync(db, sessionId, key);
         var round = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.SessionId == sessionId && c.Round == key.Round).ToListAsync();
         CheckSpecialLimits(round.Select(c => c.TopicOrder == key.TopicOrder && c.Level == key.Level ? new GameSessionCell
@@ -420,7 +415,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     }
 
     private static IEnumerable<(int Round, int TopicOrder)> RoundRows() =>
-        from r in Enumerable.Range(1, RoundsCount) from o in Enumerable.Range(0, TopicsPerRound) select (r, o);
+        from r in Enumerable.Range(1, BoardRules.RoundsCount) from o in Enumerable.Range(0, BoardRules.TopicsPerRound) select (r, o);
 
     private static GameSessionCell Add(SvoyaIgraDbContext db, GameSessionCell cell)
     {
@@ -528,7 +523,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
             await db.Set<Topic>().Where(t => t.Id == cell.TopicId).Select(t => t.Name).FirstOrDefaultAsync() ?? "?");
 
     internal static string CellLabel(CellKey key, string topicName) =>
-        key.IsFinal ? $"Final · {topicName}" : $"Round {key.Round} · {topicName} · {Nominal(key.Round, key.Level)}";
+        BoardRules.CellName(key.Round, key.Level, topicName);
 
     /// <summary>The automatic note of a text patch, at home and away.</summary>
     internal static string PatchNoteText(string cellLabel) => $"{cellLabel}: text patched";
@@ -622,7 +617,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var problems = new List<SetupProblemDto>();
         void Error(CellKey? key, string text) => problems.Add(new SetupProblemDto(key, true, text));
         void Warning(CellKey? key, string text) => problems.Add(new SetupProblemDto(key, false, text));
-        string Label(BoardCellDto c) => c.Key.IsFinal ? $"Final · {c.TopicName}" : $"Round {c.Key.Round} · {c.TopicName} · {Nominal(c.Key.Round, c.Key.Level)}";
+        string Label(BoardCellDto c) => BoardRules.CellName(c.Key.Round, c.Key.Level, c.TopicName);
 
         foreach (var row in board.GroupBy(c => (c.Key.Round, c.Key.TopicOrder)))
         {

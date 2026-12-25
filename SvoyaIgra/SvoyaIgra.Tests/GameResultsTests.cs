@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Rules;
 using SvoyaIgra.Shared.GameResults;
 
 namespace SvoyaIgra.Tests;
@@ -23,7 +24,7 @@ public sealed class GameResultsTests : IDisposable
         Score(1, B, -200, -200), Score(1, A, 200, 300), Closed(1),
         Score(2, B, 1000, 800), Closed(2),
         Score(2, B, 100, 900, question: false), Score(2, A, 400, 700), Closed(2),
-        Score(GameResultsFile.FinalRound, A, 500, 1200), Score(GameResultsFile.FinalRound, B, -900, 0));
+        Score(BoardRules.FinalRound, A, 500, 1200), Score(BoardRules.FinalRound, B, -900, 0));
 
     [Fact]
     public void Timeline_has_the_start_a_point_per_closed_question_and_one_for_the_unclosed_final()
@@ -42,7 +43,7 @@ public sealed class GameResultsTests : IDisposable
 
         Assert.Equal((B, 1000, 2), (stats.BiggestGain!.Player, stats.BiggestGain.Delta, stats.BiggestGain.Round));
         Assert.Equal("Topic 2", stats.BiggestGain.Question!.Topic);
-        Assert.Equal((B, -900, GameResultsFile.FinalRound), (stats.BiggestLoss!.Player, stats.BiggestLoss.Delta, stats.BiggestLoss.Round));
+        Assert.Equal((B, -900, BoardRules.FinalRound), (stats.BiggestLoss!.Player, stats.BiggestLoss.Delta, stats.BiggestLoss.Round));
     }
 
     [Fact]
@@ -81,7 +82,7 @@ public sealed class GameResultsTests : IDisposable
         var stats = GameStatistics.From(SampleGame());
 
         Assert.Equal(
-            new[] { (A, GameResultsFile.FinalRound, 500), (B, 2, 1100) },
+            new[] { (A, BoardRules.FinalRound, 500), (B, 2, 1100) },
             stats.BestRounds.Select(r => (r.Player, r.Round, r.Points)));
     }
 
@@ -186,7 +187,7 @@ public sealed class GameResultsTests : IDisposable
 
         Assert.Equal(GameResultsFile.CurrentFormat, loaded.Format);
         Assert.Equal(2, GameResultsFile.CurrentFormat);
-        Assert.Equal([(1, 3, 1), (GameResultsFile.FinalRound, 2, 6)], loaded.PlayedCells().Order());
+        Assert.Equal([(1, 3, 1), (BoardRules.FinalRound, 2, 6)], loaded.PlayedCells().Order());
     }
 
     [Fact]

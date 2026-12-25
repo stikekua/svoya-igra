@@ -34,9 +34,12 @@ public static class GameResultsStore
         return path;
     }
 
-    public static GameResultsFile Load(string path)
+    public static GameResultsFile Load(string path) => Parse(File.ReadAllText(path), path);
+
+    /// <param name="path">Where it is from, for the message when it cannot be read.</param>
+    public static GameResultsFile Parse(string json, string path)
     {
-        var results = JsonSerializer.Deserialize<GameResultsFile>(File.ReadAllText(path), JsonOptions)
+        var results = JsonSerializer.Deserialize<GameResultsFile>(json, JsonOptions)
             ?? throw new InvalidDataException($"{path} is empty");
         if (results.Format > GameResultsFile.CurrentFormat)
             throw new InvalidDataException($"{path} has results format {results.Format}; this version reads up to {GameResultsFile.CurrentFormat}");

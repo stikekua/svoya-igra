@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Rules;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -12,7 +13,7 @@ namespace SvoyaIgra.Game.ViewModels;
 public class SetupRoundNode : ViewModelBase
 {
     public int Round { get; }
-    public string Header => Round == CellKey.FinalRound ? "Final" : $"Round {Round}";
+    public string Header => Round == BoardRules.FinalRound ? "Final" : $"Round {Round}";
     /// <summary>"🐱 1/2 · 🔨 0/2 · ⚡ 0/2"; empty for the final.</summary>
     public string Counts { get; }
     public ObservableCollection<SetupTopicNode> Topics { get; }
@@ -22,7 +23,7 @@ public class SetupRoundNode : ViewModelBase
     {
         Round = round;
         var list = cells.ToList();
-        Counts = round == CellKey.FinalRound ? ""
+        Counts = round == BoardRules.FinalRound ? ""
             : $"🐱 {list.Count(c => c.Special == SpecialKind.Cat)}/{SessionSetupService.MaxSpecialsPerRound} · " +
               $"🔨 {list.Count(c => c.Special == SpecialKind.Auction)}/{SessionSetupService.MaxSpecialsPerRound} · " +
               $"⚡ {list.Count(c => c.Special == SpecialKind.DailyDouble)}/{SessionSetupService.MaxSpecialsPerRound}";
@@ -74,7 +75,7 @@ public class SetupCellNode : ViewModelBase
     public SetupCellNode(BoardCellDto cell)
     {
         Cell = cell;
-        Price = cell.Key.IsFinal ? 0 : SessionSetupService.Nominal(cell.Key.Round, cell.Key.Level);
+        Price = cell.Key.IsFinal ? 0 : BoardRules.Price(cell.Key.Round, cell.Key.Level);
         Icons = string.Concat(
             cell.Special switch { SpecialKind.Cat => "🐱", SpecialKind.Auction => "🔨", SpecialKind.DailyDouble => "⚡", _ => "" },
             cell.Question?.Type switch

@@ -66,7 +66,7 @@ public sealed class TestGame : IDisposable
             new ObservableCollection<Topic>(Enumerable.Range(0, 6).Select(topic => new Topic(
                 Enumerable.Range(1, 5).Select(level => Cell(round, topic, level, level * 100 * round)).ToList(), $"Topic {round}.{topic}")))));
         Vm.Final.Reset();
-        Vm.Final.SetTopics(Enumerable.Range(0, players + 1).Select(i => Cell(GameResultsFile.FinalRound, i, 6, 0)).ToList());
+        Vm.Final.SetTopics(Enumerable.Range(0, players + 1).Select(i => Cell(BoardRules.FinalRound, i, 6, 0)).ToList());
 
         Question Cell(int round, int topic, int level, int price) =>
             new($"Topic {round}.{topic}", $"Question {round}.{topic}.{level}", $"Answer {round}.{topic}.{level}", price)

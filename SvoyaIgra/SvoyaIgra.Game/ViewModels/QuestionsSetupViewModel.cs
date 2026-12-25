@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Options;
+﻿using SvoyaIgra.Shared.Rules;
+using Microsoft.Extensions.Options;
 using SvoyaIgra.Dal.Offline;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.MultimediaProvider.Stores;
@@ -175,7 +176,7 @@ namespace SvoyaIgra.Game.ViewModels
 
                         string questionText = topic + " question " + k.ToString();
                         string answer = "answer for " + questionText;
-                        string mediaLink = "00000000-0000-0000-0000-000000000000";
+                        string mediaLink = MultimediaIds.Empty;
                         if ((QuestionType)k + 1 == QuestionType.Musical)
                         {
                             mediaLink = "00000000-0000-0000-0000-000000000001"; //default music
@@ -184,10 +185,10 @@ namespace SvoyaIgra.Game.ViewModels
                         {
                             mediaLink = "00000000-0000-0000-0000-000000000002"; //default video
                         }
-                        listOfQuestions.Add(new Question(topic, questionText, answer, (k * 100 + 100) * (z + 1), (QuestionType)k + 1, mediaLink));
+                        listOfQuestions.Add(new Question(topic, questionText, answer, BoardRules.Price(z + 1, k + 1), (QuestionType)k + 1, mediaLink));
                     }
                     if (i == 5) // the last topic starts with a question with options
-                        listOfQuestions[0] = new Question(topic, $"{topic} question 0\nA) option one\nB) option two\nC) option three\nD) option four", "option two", 100 * (z + 1), QuestionType.Choice);
+                        listOfQuestions[0] = new Question(topic, $"{topic} question 0\nA) option one\nB) option two\nC) option three\nD) option four", "option two", BoardRules.Price(z + 1, 1), QuestionType.Choice);
                     topics.Add(new Topic(listOfQuestions, "Round " + (z + 1).ToString() + " Topic " + i.ToString()));
                 }
                 rounds.Add(topics);

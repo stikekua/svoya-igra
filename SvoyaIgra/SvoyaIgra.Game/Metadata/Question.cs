@@ -11,7 +11,7 @@ namespace SvoyaIgra.Game.Metadata
         public string QuestionText { get; set; } = "";
         public string QuestionAnswer { get; set; } = "";
         public string TopicName { get; set; } = "";
-        public string MediaLink { get; set; } = "00000000-0000-0000-0000-000000000000";
+        public string MediaLink { get; set; } = MultimediaIds.Empty;
         public int Price { get; set; } = 0;
 
         /// <summary>The bank question behind it; null for test questions.</summary>
@@ -109,7 +109,7 @@ namespace SvoyaIgra.Game.Metadata
             QuestionType = questionType;
             TopicName=topicName;
         }
-        public Question(string topicName, string questionText, string questionAnswer, int price, QuestionType questionType = QuestionType.Text, string mediaLink = "00000000-0000-0000-0000-000000000000")
+        public Question(string topicName, string questionText, string questionAnswer, int price, QuestionType questionType = QuestionType.Text, string mediaLink = MultimediaIds.Empty)
         {
             TopicName = topicName;
             QuestionText = questionText;

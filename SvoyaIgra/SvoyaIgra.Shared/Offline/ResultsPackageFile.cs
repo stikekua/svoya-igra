@@ -65,13 +65,7 @@ public static class ResultsPackageFile
             Text(archive.GetEntry(JournalEntry) ?? throw new InvalidDataException($"{path}: {JournalEntry} is missing")),
             GameResultsStore.JsonOptions)!;
         var resultsEntry = archive.Entries.FirstOrDefault(e => e.FullName.StartsWith(ResultsFolder) && e.FullName.EndsWith(".json"));
-        GameResultsFile? results = null;
-        if (resultsEntry != null)
-        {
-            results = JsonSerializer.Deserialize<GameResultsFile>(Text(resultsEntry), GameResultsStore.JsonOptions);
-            if (results?.Format > GameResultsFile.CurrentFormat)
-                throw new InvalidDataException($"{path} has results format {results.Format}; this version reads up to {GameResultsFile.CurrentFormat}");
-        }
+        var results = resultsEntry == null ? null : GameResultsStore.Parse(Text(resultsEntry), path);
         var log = archive.GetEntry(LogEntry) is { } logEntry ? Text(logEntry) : null;
         return new ResultsPackage(manifest, journal, results, resultsEntry?.Name, log);
     }

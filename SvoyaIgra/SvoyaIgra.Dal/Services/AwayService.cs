@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Entities;
 using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Dal.Dto;
@@ -7,7 +8,6 @@ namespace SvoyaIgra.Dal.Services;
 
 public class AwayService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory) : IAwayService
 {
-    private const string EmptyMultimedia = "00000000-0000-0000-0000-000000000000";
     private readonly SessionSetupService _setup = new(dbContextFactory);
 
     public async Task<AwayExportDto> GoAwayAsync(Guid sessionId)
@@ -133,7 +133,7 @@ public class AwayService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory)
                 c.Key.Round, c.Key.TopicOrder, c.Key.Level, c.TopicId, c.TopicName, c.SourceTopicName,
                 stored.GetValueOrDefault((c.Key.Round, c.Key.TopicOrder, c.Key.Level)),
                 c.Question?.Text, c.Question?.Answer, c.TextOverride, c.AnswerOverride, (int)(c.Question?.Type ?? default),
-                c.Question?.MultimediaId ?? EmptyMultimedia, (int)c.Special, c.CatPrice, c.IsChosen, c.PlayedAt)).ToList());
+                c.Question?.MultimediaId ?? MultimediaIds.Empty, (int)c.Special, c.CatPrice, c.IsChosen, c.PlayedAt)).ToList());
     }
 
     private static async Task<GameSession> SessionAsync(SvoyaIgraDbContext db, Guid sessionId) =>

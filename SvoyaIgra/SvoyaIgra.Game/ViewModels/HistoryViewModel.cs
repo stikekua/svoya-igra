@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Rules;
 using System.Collections.Generic;
 using System.Linq;
 using SvoyaIgra.Game.Services;
@@ -61,7 +62,7 @@ public class HistoryViewModel : ViewModelBase
     private static string SummaryOf(GameResultsFile results, GameStatistics stats)
     {
         string Name(int player) => results.Players.FirstOrDefault(p => p.Index == player)?.Name ?? $"Player {player + 1}";
-        static string Round(int round) => round == GameResultsFile.FinalRound ? "the final" : $"round {round}";
+        static string Round(int round) => round == BoardRules.FinalRound ? "the final" : $"round {round}";
 
         var parts = new List<string> { $"Lead changes: {stats.LeadChanges}" };
         if (stats.BiggestGain is { } gain && gain.Question != null)
