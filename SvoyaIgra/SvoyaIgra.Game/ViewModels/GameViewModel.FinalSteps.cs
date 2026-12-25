@@ -59,14 +59,10 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>The strike screen or the final question: the players' plates in full colour, everybody plays.</summary>
         public bool IsFinalPlaying => IsFinalStrikePhase || IsFinalQuestionOpen;
 
-        /// <summary>The right answer has no picture or text view of its own (e.g. a musical question): it is written on the panel.</summary>
-        private bool _isFinalAnswerWritten;
+        /// <summary>The play screen shows a line of text in place of the question: the topic during the bets.</summary>
+        public bool IsFinalPanelShown => IsFinalQuestionOpen && FinalStage == FinalStage.Bets;
 
-        /// <summary>The play screen shows a line of text in place of the question: the topic during the bets, or the answer.</summary>
-        public bool IsFinalPanelShown =>
-            IsFinalQuestionOpen && (FinalStage == FinalStage.Bets || (FinalStage == FinalStage.Answer && _isFinalAnswerWritten));
-
-        public string FinalPanelText => FinalStage == FinalStage.Bets ? CurrentQuestion?.TopicName : CurrentQuestion?.QuestionAnswer;
+        public string FinalPanelText => CurrentQuestion?.TopicName;
 
         /// <summary>What the host does now.</summary>
         public string FinalHint
@@ -101,7 +97,6 @@ namespace SvoyaIgra.Game.ViewModels
             if (!CanGoFinalStep(stage)) return;
             StopMediaInQustionMethod(null);
             StopQuestionTimer();
-            _isFinalAnswerWritten = false;
             if (stage != FinalStage.Answer) HideFinalAnswer();
             if (FinalStage == FinalStage.Bets && stage != FinalStage.Bets)
             {
@@ -110,42 +105,15 @@ namespace SvoyaIgra.Game.ViewModels
                 if (bets.Count > 0) Log($"Final bets: {string.Join(", ", bets)}");
             }
             if (stage == FinalStage.Time) RunTimer(FinalTimerSeconds);
-            if (stage == FinalStage.Answer) ShowFinalAnswer();
+            if (stage == FinalStage.Answer) ShowAnswer();
             FinalStage = stage;
         }
 
         private void HideFinalAnswer()
         {
-            IsTextAnswerShown = false;
+            HideAnswer();
             foreach (var option in ChoiceOptions) option.IsRevealed = false;
             NotifyChoice();
-            if (CurrentQuestion.QuestionType == QuestionTypeEnum.Picture && FinalStage == FinalStage.Answer) ShowPictureInQustionMethod(MultimediaForEnum.Question);
-        }
-
-        private void ShowFinalAnswer()
-        {
-            if (CurrentQuestion.QuestionType == QuestionTypeEnum.Text || (CurrentQuestion.QuestionType == QuestionTypeEnum.Choice && !IsChoiceQuestionOpen))
-            {
-                IsTextAnswerShown = true;
-                _isFinalAnswerWritten = CurrentQuestion.QuestionType == QuestionTypeEnum.Choice; // its options cannot be played
-                return;
-            }
-            if (IsChoiceQuestionOpen)
-            {
-                RevealChoice();
-                return;
-            }
-            var hasFile = HasAnswerFile();
-            _isFinalAnswerWritten = !hasFile || CurrentQuestion.QuestionType is QuestionTypeEnum.Musical or QuestionTypeEnum.PictureSeries;
-            if (!hasFile) return;
-            if (CurrentQuestion.QuestionType == QuestionTypeEnum.Picture) ShowPictureInQustionMethod(MultimediaForEnum.Answer);
-            else if (CurrentQuestion.QuestionType is QuestionTypeEnum.Musical or QuestionTypeEnum.Video) PlayMediaInQustionMethod(MultimediaForEnum.Answer);
-        }
-
-        private bool HasAnswerFile()
-        {
-            try { return FirstMediaFile(MultimediaForEnum.Answer).path != null; }
-            catch (Exception) { return false; } // no media at all: the answer is written instead
         }
 
         /// <summary>The close of the final, once per game file, whichever way the host goes to the results.</summary>
@@ -164,6 +132,7 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(IsFinalPlaying));
             OnPropertyChanged(nameof(IsFinalPanelShown));
             OnPropertyChanged(nameof(IsPictureOnScreen));
+            OnPropertyChanged(nameof(CanShowAnswer));
             OnPropertyChanged(nameof(FinalPanelText));
             GoFinalStepCommand?.RaiseCanExecuteChanged();
         }

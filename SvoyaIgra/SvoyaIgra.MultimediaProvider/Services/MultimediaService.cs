@@ -52,6 +52,18 @@ public class MultimediaService : IMultimediaService
         return (path, mediaType);
     }
 
+    public MultimediaChoice ChooseMultimedia(string multimediaId, MultimediaForEnum multimediaFor, MediaType preferred = MediaType.None)
+    {
+        var provider = new FileExtensionMediaTypeProvider();
+        var files = _multimediaStore.ListMultimedia(multimediaId).Where(f => f.Item1 == multimediaFor).Select(f => f.Item2)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .Select(name => (Name: name, Type: provider.TryGetMediaType(name, out var type) ? type : MediaType.None)).ToList();
+        var skipped = files.Where(f => f.Type == MediaType.None).Select(f => f.Name).ToList();
+        foreach (var (name, type) in files.Where(f => f.Type != MediaType.None).OrderByDescending(f => f.Type == preferred))
+            if (_multimediaStore.GetMultimediaPath(multimediaId, multimediaFor, name) is { } path) return new MultimediaChoice(path, type, skipped);
+        return new MultimediaChoice(null, MediaType.None, skipped);
+    }
+
     public Task SaveMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName, Stream fileStream)
     {
         return _multimediaStore.SaveMultimedia(multimediaId, multimediaFor, fileName, fileStream);

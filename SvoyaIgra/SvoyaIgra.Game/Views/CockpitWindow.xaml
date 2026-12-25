@@ -447,23 +447,8 @@
                         </GroupBox>
                     </StackPanel>
                     <cockpit:SpecialPanel Margin="0 6 0 0" Visibility="{Binding IsSpecialQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                    <GroupBox Header="Text" Margin="0 6 0 0" Visibility="{Binding ShowTextBlock, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <StackPanel Orientation="Horizontal" Margin="4">
-                            <Button Content="Show question" Command="{Binding ShowTextQuestionCommand}"/>
-                            <Button Content="Show answer" Command="{Binding ShowTextAnswerCommand}"/>
-                        </StackPanel>
-                    </GroupBox>
                     <GroupBox Header="Options" Margin="0 6 0 0" Visibility="{Binding ShowOptionsBlock, Converter={StaticResource BoolToVisibilityConverter}}">
                         <cockpit:ChoicePanel Margin="4"/>
-                    </GroupBox>
-                    <GroupBox Header="Picture" Margin="0 6 0 0" Visibility="{Binding ShowPictureBlock, Converter={StaticResource BoolToVisibilityConverter}}">
-                        <StackPanel Orientation="Horizontal" Margin="4">
-                            <Button Content="Show Question" Command="{Binding ShowPictureInQustionCommand}"
-                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
-                            <Button Content="Show Answer" Command="{Binding ShowPictureInQustionCommand}"
-                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"
-                            Margin="5,0,0,0"/>
-                        </StackPanel>
                     </GroupBox>
                     <GroupBox Header="Picture series" Margin="0 6 0 0" Visibility="{Binding ShowPictureSeriesBlock, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Margin="4">
@@ -476,8 +461,6 @@
                             <Button Content="Play Question" Command="{Binding PlayMediaInQustionCommand}"
                             CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
                             <Button Content="Stop" Command="{Binding StopMediaInQustionCommand}" />
-                            <Button Content="Play Answer" Command="{Binding PlayMediaInQustionCommand}"
-                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
                         </StackPanel>
                     </GroupBox>
                     <GroupBox Header="Video" Margin="0 6 0 0" Visibility="{Binding ShowVideoBlock, Converter={StaticResource BoolToVisibilityConverter}}">
@@ -485,9 +468,14 @@
                             <Button Content="Play Question" Command="{Binding PlayMediaInQustionCommand}"
                             CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
                             <Button Content="Stop" Command="{Binding StopMediaInQustionCommand}"/>
-                            <Button Content="Play Answer" Command="{Binding PlayMediaInQustionCommand}"
-                            CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
                         </StackPanel>
+                    </GroupBox>
+                    <GroupBox Header="Answer" Margin="0 6 0 0" Visibility="{Binding ShowAnswerBlock, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <WrapPanel Margin="4">
+                            <Button Content="Show answer" Command="{Binding ShowAnswerCommand}"/>
+                            <Button Content="Back to question" Command="{Binding ShowQuestionCommand}"/>
+                            <TextBlock Text="{Binding AnswerMediaText}" Foreground="#666" VerticalAlignment="Center" Margin="8 0 0 0"/>
+                        </WrapPanel>
                     </GroupBox>
                     <cockpit:FinalStrikePanel Margin="0 6 0 0"
                                               Visibility="{Binding IsFinalStrikePhase, Converter={StaticResource BoolToVisibilityConverter}}"/>
@@ -685,32 +673,17 @@
                                     CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
                             <Button Content="■ Stop" Style="{StaticResource PanelButton}"
                                     Command="{Binding StopMediaInQustionCommand}"/>
-                            <Button Content="▶ Answer" Style="{StaticResource PanelButton}"
-                                    Command="{Binding PlayMediaInQustionCommand}"
-                                    CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
                         </StackPanel>
 
                         <!-- Options -->
                         <cockpit:ChoicePanel Margin="0 14 0 0" Visibility="{Binding IsChoiceQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}"/>
 
-                        <!-- Text -->
+                        <!-- The answer: its text, with a picture, a sound or a video if it has one -->
                         <StackPanel Orientation="Horizontal" Margin="0 14 0 0"
-                                    Visibility="{Binding IsTextQuestionOpen, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <Button Content="Show question" Style="{StaticResource PanelButton}"
-                                    Command="{Binding ShowTextQuestionCommand}"/>
-                            <Button Content="Show answer  (A)" Style="{StaticResource PanelButton}"
-                                    Command="{Binding ShowTextAnswerCommand}"/>
-                        </StackPanel>
-
-                        <!-- Picture -->
-                        <StackPanel Orientation="Horizontal" Margin="0 14 0 0"
-                                    Visibility="{Binding IsPictureQuestion, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <Button Content="Show question" Style="{StaticResource PanelButton}"
-                                    Command="{Binding ShowPictureInQustionCommand}"
-                                    CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
-                            <Button Content="Show answer" Style="{StaticResource PanelButton}"
-                                    Command="{Binding ShowPictureInQustionCommand}"
-                                    CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Answer}"/>
+                                    Visibility="{Binding ShowAnswerBlock, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <Button Content="Show answer  (A)" Style="{StaticResource PanelButton}" Command="{Binding ShowAnswerCommand}"/>
+                            <Button Content="Back to question" Style="{StaticResource PanelButton}" Command="{Binding ShowQuestionCommand}"/>
+                            <TextBlock Text="{Binding AnswerMediaText}" FontSize="16" Foreground="#666" VerticalAlignment="Center"/>
                         </StackPanel>
 
                         <!-- Picture series -->

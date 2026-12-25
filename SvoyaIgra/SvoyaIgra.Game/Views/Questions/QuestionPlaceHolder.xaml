@@ -28,7 +28,9 @@
         <questions:QuestionIntro Grid.Row="1"
                                  Visibility="{Binding IsQuestionIntroShown, Converter={StaticResource visibilityCollapsedConverter}}"/>
 
-        <!-- The final: the topic while the players bet (or an answer that has no view of its own) -->
+        <questions:AnswerScreen Grid.Row="1" Visibility="{Binding IsAnswerScreenShown, Converter={StaticResource visibilityCollapsedConverter}, FallbackValue=Collapsed}"/>
+
+        <!-- The final: the topic while the players bet -->
         <ContentControl Grid.Row="1" Style="{StaticResource QuestionPanel}"
                         Visibility="{Binding IsFinalPanelShown, Converter={StaticResource visibilityCollapsedConverter}, FallbackValue=Collapsed}">
             <play:FittedTextBlock SourceText="{Binding FinalPanelText}" LargestSize="150" BoxWidth="1700" BoxHeight="760"
@@ -42,6 +44,9 @@
                 <Style TargetType="Viewbox">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsQuestionIntroShown}" Value="True">
+                            <Setter Property="Visibility" Value="Hidden"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsAnswerScreenShown}" Value="True">
                             <Setter Property="Visibility" Value="Hidden"/>
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsFinalPanelShown}" Value="True">

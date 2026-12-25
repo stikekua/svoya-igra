@@ -13,6 +13,8 @@ using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Game.ViewModels;
 using SvoyaIgra.Game.Views.PlayScreen;
+using SvoyaIgra.Game.Views.Questions;
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Shared.Themes;
 
 namespace SvoyaIgra.GameSmoke;
@@ -69,6 +71,8 @@ public static partial class Program
         }
         if (_part == "2") return;
         CheckFonts();
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+        await BadAnswerFiles(vm);
         await MyTheme(vm, themes);
     }
 
@@ -178,6 +182,91 @@ public static partial class Program
             if (child is T hit) yield return hit;
             foreach (var deeper in Descendants<T>(child)) yield return deeper;
         }
+    }
+
+    /// <summary>
+    /// The answer has a kind of its own: a text question answered with a picture, a picture with a sound, a musical one with a
+    /// video, a video with nothing but text. The files are made in the store of this run.
+    /// </summary>
+    private static async Task AnswerScreens(GameViewModel vm, Func<string, Task> shot, string theme)
+    {
+        var picture = Path.Combine(OfflineRoot, "answer.png");
+        if (!File.Exists(picture))
+        {
+            var drawing = new DrawingVisual();
+            using (var dc = drawing.RenderOpen()) dc.DrawRectangle(new LinearGradientBrush(Colors.Bisque, Colors.SeaGreen, 60), null, new Rect(0, 0, 1000, 700));
+            var pixels = new RenderTargetBitmap(1000, 700, 96, 96, PixelFormats.Pbgra32);
+            pixels.Render(drawing);
+            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(pixels) } };
+            using var file = File.Create(picture);
+            png.Save(file);
+        }
+        var resources = Path.Combine(AppContext.BaseDirectory, "Resources");
+        foreach (var (type, answerFile, media, screen) in new[]
+                 {
+                     (QuestionTypeEnum.Text, picture, MediaType.Image, "answer-picture"),
+                     (QuestionTypeEnum.Picture, Path.Combine(resources, "Sounds", "FinalTime.wav"), MediaType.Audio, "answer-sound"),
+                     (QuestionTypeEnum.Musical, Path.Combine(resources, "Videos", "Cat.wmv"), MediaType.Video, "answer-video"),
+                     (QuestionTypeEnum.Video, null, MediaType.None, "answer-text"),
+                 })
+        {
+            var q = vm.CurrentRoundQuestions[2].Questions.First(x => x.QuestionType == type);
+            var (link, answer) = (q.MediaLink, q.QuestionAnswer);
+            q.MediaLink = Guid.NewGuid().ToString();
+            q.QuestionAnswer = media == MediaType.None ? "Нева" : "Санкт-Петербург, Нева, Пётр Первый"; // one word must not fill the screen
+            if (answerFile != null)
+            {
+                var folder = Directory.CreateDirectory(Path.Combine(OfflineRoot, "Media", q.MediaLink, "Answer")).FullName;
+                File.Copy(answerFile, Path.Combine(folder, "answer" + Path.GetExtension(answerFile)));
+            }
+            vm.OpenQuestionCommand.Execute(q);
+            await Step(200);
+            Check(!Views().Contains("AnswerScreen") && vm.AnswerMedia == media, $"{theme}: a {type} question whose answer is {media} (got {vm.AnswerMedia})");
+            vm.ShowAnswerCommand.Execute(null);
+            await Step(media == MediaType.Video ? 1200 : 200);
+            await shot(screen);
+            var texts = Texts("AnswerScreen");
+            Check(texts.Contains(q.QuestionAnswer) && (vm.AnswerImage != null) == (media == MediaType.Image)
+                  && (vm.AnswerMediaElement?.Source != null) == media is MediaType.Audio or MediaType.Video, $"{theme}, {screen}: the text and the file of the answer (got {string.Join(" | ", texts)}; {vm.GameLog.FirstOrDefault(e => e.Text.Contains("cannot be"))?.Text})");
+            if (media is MediaType.Audio or MediaType.Video)
+                Check(vm.AnswerMediaElement!.NaturalDuration.HasTimeSpan && vm.AnswerMediaElement.Position > TimeSpan.Zero, $"{theme}, {screen}: it plays (at {vm.AnswerMediaElement.Position})");
+            var panel = Descendants<AnswerScreen>(PlayScreen()).First();
+            Check(Descendants<FittedTextBlock>(panel).All(t => t.FontSize <= 96), $"{theme}, {screen}: a short answer keeps a normal size");
+            var cut = Descendants<FrameworkElement>(panel).Where(e => e.IsVisible && e is Image or MediaElement or FittedTextBlock
+                && e.TransformToAncestor(panel).TransformBounds(new Rect(e.RenderSize)) is var r && (r.Top < 0 || r.Bottom > 874)).Select(e => e.GetType().Name).ToList();
+            Check(cut.Count == 0, $"{theme}, {screen}: everything stays inside (outside: {string.Join(", ", cut)})");
+            vm.CloseQuestionCommand.Execute(null);
+            (q.MediaLink, q.QuestionAnswer, q.NotYetAsked) = (link, answer, true);
+        }
+    }
+
+    /// <summary>
+    /// Bad files of an answer: damaged ones and unknown kinds. The text is shown alone, the log says why, no message box
+    /// comes over the game (the watchdog of the smoke counts one as a failure).
+    /// </summary>
+    private static async Task BadAnswerFiles(GameViewModel vm)
+    {
+        foreach (var (type, name, said) in new[]
+                 {
+                     (QuestionTypeEnum.Text, "damaged.png", "cannot be read"), (QuestionTypeEnum.Picture, "damaged.mp4", "cannot be played"),
+                     (QuestionTypeEnum.Musical, "damaged.mp3", "cannot be played"), (QuestionTypeEnum.Text, "notes.psd", "unknown kind of file"),
+                 })
+        {
+            var q = vm.CurrentRoundQuestions[2].Questions.First(x => x.QuestionType == type);
+            var link = q.MediaLink;
+            q.MediaLink = Guid.NewGuid().ToString();
+            var folder = Directory.CreateDirectory(Path.Combine(OfflineRoot, "Media", q.MediaLink, "Answer")).FullName;
+            File.WriteAllText(Path.Combine(folder, name), "this is not what the name says");
+            vm.OpenQuestionCommand.Execute(q);
+            await Step(200);
+            vm.ShowAnswerCommand.Execute(null);
+            await WaitFor(() => vm.GameLog.Any(e => e.Text.Contains(name) && e.Text.Contains(said)), $"{name}: the log says why the file is not shown");
+            await Step(300);
+            Check(vm.IsAnswerShown && vm.AnswerMedia == MediaType.None && Texts("AnswerScreen").Contains(q.QuestionAnswer), $"{name}: the answer is its text alone (got {vm.AnswerMedia}, {string.Join(" | ", Texts("AnswerScreen"))})");
+            vm.CloseQuestionCommand.Execute(null);
+            (q.MediaLink, q.NotYetAsked) = (link, true);
+        }
+        await Step(2500); // the watchdog looks for message boxes every 2 s
     }
 
     /// <summary>A picture question: the colour behind it is there only with the picture, not under the topic and price or the board.</summary>
@@ -297,6 +386,7 @@ public static partial class Program
         vm.CloseQuestionCommand.Execute(null);
         music.NotYetAsked = true;
         await PictureScreen(vm, Shot, theme);
+        await AnswerScreens(vm, Shot, theme);
         await OptionsScreens(vm, Shot, theme);
         Go(GamePhaseEnum.TopicsPreview); await Step(3500); await Shot("preview");
         Go(GamePhaseEnum.FinalRound);

@@ -1,0 +1,71 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.Questions.AnswerScreen"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ia="http://schemas.microsoft.com/xaml/behaviors"
+             xmlns:entities="clr-namespace:SvoyaIgra.Shared.Entities;assembly=SvoyaIgra.Shared"
+             xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen">
+    <!-- Play screen, while GameViewModel.IsAnswerScreenShown: the answer of any question. Its text alone, or under a picture or
+         a video; a sound plays with the text. -->
+    <UserControl.Resources>
+        <Style TargetType="play:FittedTextBlock" x:Key="AnswerText">
+            <Setter Property="SourceText" Value="{Binding CurrentQuestion.QuestionAnswer}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource PlayQuestionFont}"/>
+            <Setter Property="FontWeight" Value="{DynamicResource PlayQuestionWeight}"/>
+            <Setter Property="LargestSize" Value="96"/>
+            <Setter Property="BoxWidth" Value="1700"/>
+            <Setter Property="BoxHeight" Value="770"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding AnswerMedia}" Value="{x:Static entities:MediaType.Image}">
+                    <Setter Property="LargestSize" Value="72"/><Setter Property="BoxHeight" Value="130"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding AnswerMedia}" Value="{x:Static entities:MediaType.Video}">
+                    <Setter Property="LargestSize" Value="72"/><Setter Property="BoxHeight" Value="130"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="FrameworkElement" x:Key="AboveText">
+            <Setter Property="Height" Value="640"/>
+            <Setter Property="MaxWidth" Value="1740"/>
+            <Setter Property="Margin" Value="0 0 0 20"/>
+        </Style>
+    </UserControl.Resources>
+    <ContentControl Style="{StaticResource QuestionPanel}">
+        <StackPanel VerticalAlignment="Center">
+            <Image Source="{Binding AnswerImage}" Stretch="Uniform">
+                <Image.Style>
+                    <Style TargetType="Image" BasedOn="{StaticResource AboveText}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding AnswerImage}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Image.Style>
+            </Image>
+            <!-- Without a video it takes no place, but stays there to play a sound -->
+            <MediaElement LoadedBehavior="Manual" UnloadedBehavior="Stop" Stretch="Uniform" HorizontalAlignment="Center">
+                <MediaElement.Style>
+                    <Style TargetType="MediaElement">
+                        <Setter Property="Height" Value="0"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding AnswerMedia}" Value="{x:Static entities:MediaType.Video}">
+                                <Setter Property="Height" Value="640"/>
+                                <Setter Property="MaxWidth" Value="1740"/>
+                                <Setter Property="Margin" Value="0 0 0 20"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </MediaElement.Style>
+                <ia:Interaction.Triggers>
+                    <ia:EventTrigger EventName="Loaded">
+                        <ia:InvokeCommandAction Command="{Binding AnswerMediaElementLoadedCommand}" CommandParameter="{Binding RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=MediaElement}}"/>
+                    </ia:EventTrigger>
+                </ia:Interaction.Triggers>
+            </MediaElement>
+            <Grid>
+                <play:FittedTextBlock Style="{StaticResource AnswerText}" Foreground="Black" Visibility="{DynamicResource PlayQuestionShadowVisibility}">
+                    <play:FittedTextBlock.RenderTransform><TranslateTransform X="4" Y="4"/></play:FittedTextBlock.RenderTransform>
+                </play:FittedTextBlock>
+                <play:FittedTextBlock Style="{StaticResource AnswerText}" Foreground="{DynamicResource PlayQuestion}"/>
+            </Grid>
+        </StackPanel>
+    </ContentControl>
+</UserControl>

@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.IO;
 using SvoyaIgra.WebSocketProvider.Client;
 using SvoyaIgra.Shared.Constants;
+using SvoyaIgra.MultimediaProvider.Helpers;
 using SvoyaIgra.MultimediaProvider.Services;
 using System.Windows.Media;
 using SvoyaIgra.Shared.Entities;
@@ -254,7 +255,6 @@ namespace SvoyaIgra.Game.ViewModels
                     OnPropertyChanged(nameof(GamePhase));
                     OnPropertyChanged(nameof(IsIntroOnScreen));
                     OnPropertyChanged(nameof(IsQuestion));
-                    OnPropertyChanged(nameof(IsTextQuestionOpen));
                     OnPropertyChanged(nameof(IsQuestionPanelShown));
                     OnPropertyChanged(nameof(CanStartButtonTest));
                     NotifyPhaseNavigation();
@@ -433,14 +433,12 @@ namespace SvoyaIgra.Game.ViewModels
         private void EnterFinalQuestion()
         {
             CurrentQuestion = FinalQuestion;
-            IsTextAnswerShown = false;
             BuildFinalBets();
             _settingsBeforeFinal ??= (PlayerSelectionMode, AutoCloseuestionOnPositiveAnswer, AutoNextPLayerOnNegativeAnswer);
             AutoCloseuestionOnPositiveAnswer = false;
             AutoNextPLayerOnNegativeAnswer = false;
             PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
             GamePhase = (int)GamePhaseEnum.Question;
-            _isFinalAnswerWritten = false;
             FinalStage = FinalStage == FinalStage.Bets ? FinalStage.Bets : FinalStage.Question;
         }
 
@@ -512,9 +510,7 @@ namespace SvoyaIgra.Game.ViewModels
             IsIntroOnScreen || GamePhase is (int)GamePhaseEnum.TopicsPreview or (int)GamePhaseEnum.Results;
 
         /// <summary>Not in the final: its steps show the question and the answer.</summary>
-        public bool ShowTextBlock => IsTextQuestionOpen && !IsFinalQuestionOpen;
         public bool ShowOptionsBlock => IsChoiceQuestionOpen && !IsFinalQuestionOpen;
-        public bool ShowPictureBlock => IsQuestion && IsPictureQuestion;
         public bool ShowPictureSeriesBlock => IsQuestion && IsPictureSeriesQuestion;
         public bool ShowMusicBlock => IsQuestion && IsMusicQuestion;
         public bool ShowVideoBlock => IsQuestion && IsVideoQuestion;
@@ -533,12 +529,10 @@ namespace SvoyaIgra.Game.ViewModels
         {
             OnPropertyChanged(nameof(IsRoundBoardPhase));
             OnPropertyChanged(nameof(IsDisplayOnlyPhase));
-            OnPropertyChanged(nameof(ShowPictureBlock));
             OnPropertyChanged(nameof(ShowPictureSeriesBlock));
             OnPropertyChanged(nameof(ShowMusicBlock));
             OnPropertyChanged(nameof(ShowVideoBlock));
-            OnPropertyChanged(nameof(IsTextQuestionOpen));
-            OnPropertyChanged(nameof(ShowTextBlock));
+            NotifyAnswer();
             OnPropertyChanged(nameof(ShowOptionsBlock));
             NotifySpecial();
             NotifyChoice();
@@ -634,28 +628,6 @@ namespace SvoyaIgra.Game.ViewModels
             _questionTimerClock.Stop();
             IsQuestionTimerRunning = false;
         }
-
-        #endregion
-
-        #region Text answer
-
-        bool _isTextAnswerShown;
-        /// <summary>The play screen shows the answer of a text question in place of its text.</summary>
-        public bool IsTextAnswerShown
-        {
-            get => _isTextAnswerShown;
-            private set
-            {
-                if (_isTextAnswerShown == value) return;
-                _isTextAnswerShown = value;
-                OnPropertyChanged(nameof(IsTextAnswerShown));
-            }
-        }
-
-        public bool IsTextQuestionOpen => IsQuestion && CurrentQuestion?.QuestionType == QuestionTypeEnum.Text;
-
-        public RelayCommand ShowTextAnswerCommand { get; set; }
-        public RelayCommand ShowTextQuestionCommand { get; set; }
 
         #endregion
 
@@ -829,7 +801,7 @@ namespace SvoyaIgra.Game.ViewModels
         public bool IsPictureSeriesQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries;
         /// <summary>The play screen shows a picture question now: not its topic and price, a special intro or the final's topic.</summary>
         public bool IsPictureOnScreen =>
-            IsQuestion && (IsPictureQuestion || IsPictureSeriesQuestion) && !IsQuestionIntroShown && !IsFinalPanelShown
+            IsQuestion && (IsPictureQuestion || IsPictureSeriesQuestion) && !IsQuestionIntroShown && !IsFinalPanelShown && !IsAnswerScreenShown
             && !(CurrentQuestion.IsSpecial && CurrentQuestion.SpecialIntroWasNotPlayed);
         public bool IsMusicQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Musical;
         public bool IsVideoQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Video;
@@ -1338,6 +1310,7 @@ namespace SvoyaIgra.Game.ViewModels
             InitFinalStepCommands();
             InitSpecialCommands();
             InitChoiceCommands();
+            InitAnswerCommands();
             FinalBetCorrectCommand = new RelayCommand(r => ApplyFinalBet(r, +1), CanApplyFinalBet);
             FinalBetWrongCommand = new RelayCommand(r => ApplyFinalBet(r, -1), CanApplyFinalBet);
             ShowScoreCorrectionCommand = new RelayCommand(ShowScoreCorrectionMethod, _ => CanShowScoreCorrection);
@@ -1345,8 +1318,6 @@ namespace SvoyaIgra.Game.ViewModels
             SelectCorrectionPlayerCommand = new RelayCommand(p => CorrectionPlayerIndex = Convert.ToInt32(p));
             SetCorrectionAmountCommand = new RelayCommand(a => CorrectionAmount = Convert.ToInt32(a));
             ApplyCorrectionCommand = new RelayCommand(ApplyCorrectionMethod, _ => CorrectionPlayerIndex >= 0 && CorrectionAmount > 0);
-            ShowTextAnswerCommand = new RelayCommand(_ => IsTextAnswerShown = true, _ => IsTextQuestionOpen);
-            ShowTextQuestionCommand = new RelayCommand(_ => IsTextAnswerShown = false, _ => IsTextQuestionOpen);
             BackPhaseCommand = new RelayCommand(BackPhaseMethod, _ => BackPhase != null);
             CloseSpecialIntroCommand = new RelayCommand(CloseSpecialIntroMethod);
             
@@ -1632,7 +1603,7 @@ namespace SvoyaIgra.Game.ViewModels
                         }
 
                         ImageSourceQuestion = null;
-
+                        LoadAnswer();
 
                         switch (CurrentQuestion.QuestionType)
                         {
@@ -1751,37 +1722,26 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region Image
 
-        private BitmapImage GetBitmapImage(MemoryStream ms)
-        {
-            var bitmap = new BitmapImage();
-            try
-            {
-                bitmap.BeginInit();
-                bitmap.StreamSource = ms;
-                bitmap.EndInit();
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show($"Some problem in GetBitmapImage, message:{e.Message}");
-            }
-            return bitmap;
-        }
-
+        /// <summary>A picture read at once, or null when the file is damaged or not a picture: that goes to the log, never over the game.</summary>
         private BitmapImage GetBitmapImage(string path)
         {
-            var bitmap = new BitmapImage();
             try
             {
+                var bitmap = new BitmapImage();
                 bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
                 bitmap.UriSource = new Uri(path, UriKind.Absolute);
                 bitmap.EndInit();
+                return bitmap;
             }
             catch (Exception e)
             {
-                MessageBox.Show($"Some problem in GetBitmapImage, message:{e.Message}");
+                Log($"The picture {Path.GetFileName(path)} cannot be read: {e.Message}");
+                return null;
             }
-            return bitmap;
         }
+
+        private static bool IsPictureFile(string name) => new FileExtensionMediaTypeProvider().TryGetMediaType(name, out var type) && type == MediaType.Image;
 
         private void LoadPictureSeries()
         {
@@ -1789,19 +1749,11 @@ namespace SvoyaIgra.Game.ViewModels
             string multimediaId = CurrentQuestion.MediaLink;
             var mutimediaCfg = _multimediaService.GetMultimediaConfig(multimediaId);
 
-            foreach (var fileName in mutimediaCfg.QuestionFiles)
+            foreach (var fileName in mutimediaCfg.QuestionFiles.Order(StringComparer.Ordinal).Where(IsPictureFile))
             {
-                var mutimedia = _multimediaService.GetMultimediaPath(multimediaId, MultimediaForEnum.Question, fileName);
-                if (mutimedia.mediaType == MediaType.Image)
-                {
-                    var bitmap = GetBitmapImage(mutimedia.path);
+                if (_multimediaService.GetMultimediaPath(multimediaId, MultimediaForEnum.Question, fileName).path is { } path && GetBitmapImage(path) is { } bitmap)
                     PictureSeriesBitmaps.Add(bitmap);
-                }
-
-                if (PictureSeriesBitmaps.Count == 4)
-                {
-                    break;
-                }
+                if (PictureSeriesBitmaps.Count == 4) break;
             }
 
             _pictureSeriesIndex = 0;
@@ -1809,12 +1761,18 @@ namespace SvoyaIgra.Game.ViewModels
             if (CurrentInPictureSeries == null) LogMissingMedia(MultimediaForEnum.Question);
         }
 
-        /// <summary>The first question or answer file of the open question; null if it has none.</summary>
+        /// <summary>The question or answer file of the open question; null if it has none the game can show.</summary>
         private (string? path, MediaType mediaType) FirstMediaFile(MultimediaForEnum mediaFor)
         {
-            var config = _multimediaService.GetMultimediaConfig(CurrentQuestion.MediaLink);
-            var fileName = (mediaFor == MultimediaForEnum.Answer ? config.AnswerFiles : config.QuestionFiles).FirstOrDefault();
-            return fileName == null ? (null, MediaType.None) : _multimediaService.GetMultimediaPath(CurrentQuestion.MediaLink, mediaFor, fileName);
+            var preferred = mediaFor == MultimediaForEnum.Answer ? MediaType.None : CurrentQuestion.QuestionType switch
+            {
+                QuestionTypeEnum.Musical => MediaType.Audio,
+                QuestionTypeEnum.Video => MediaType.Video,
+                _ => MediaType.Image,
+            };
+            var choice = _multimediaService.ChooseMultimedia(CurrentQuestion.MediaLink, mediaFor, preferred);
+            if (choice.Skipped.Count > 0) Log($"Not shown, unknown kind of file: {string.Join(", ", choice.Skipped)} ({CurrentQuestion.TopicName} {CurrentQuestion.Price})");
+            return (choice.Path, choice.Type);
         }
 
         private void LogMissingMedia(MultimediaForEnum mediaFor) =>
@@ -2018,7 +1976,6 @@ namespace SvoyaIgra.Game.ViewModels
                 CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
                 CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
                 OnCellOpened(CurrentRoundQuestions[topicIndex].Questions[questionIndex]);
-                IsTextAnswerShown = false;
                 StopQuestionTimer();
                 _questionTimerUsed = false;
 
@@ -2045,6 +2002,7 @@ namespace SvoyaIgra.Game.ViewModels
             {
                 if (MusicQuestionMediaElement != null) MusicQuestionMediaElement.Stop();
                 if (VideoQuestionMediaElement != null) VideoQuestionMediaElement.Stop();
+                AnswerMediaElement?.Stop();
                 if (FinalMusicPlayer != null) FinalMusicPlayer.Stop();
             }
             catch (Exception e)
@@ -2101,7 +2059,6 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                IsTextAnswerShown = false;
                 StopQuestionTimer();
                 if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
                 {
@@ -2169,6 +2126,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     CurrentQuestion.SpecialIntroWasNotPlayed = false;
                     StopVideo(SpecialtyVideoMediaElement);
+                    NotifyAnswer();
                     OnPropertyChanged(nameof(CurrentQuestion));
                     OnPropertyChanged(nameof(IsPictureOnScreen));
                     OnPropertyChanged(nameof(CurrentRoundQuestions));
@@ -2184,7 +2142,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                MusicQuestionMediaElement = (MediaElement)obj;
+                MusicQuestionMediaElement = WatchFailures((MediaElement)obj);
             }
             catch (Exception e)
             {
@@ -2195,7 +2153,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             try
             {
-                VideoQuestionMediaElement = (MediaElement)obj;
+                VideoQuestionMediaElement = WatchFailures((MediaElement)obj);
             }
             catch (Exception e)
             {

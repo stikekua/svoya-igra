@@ -68,7 +68,7 @@ namespace SvoyaIgra.Game.ViewModels
         private void InitChoiceCommands()
         {
             ChooseOptionCommand = new RelayCommand(i => ChooseOption(Convert.ToInt32(i)));
-            ShowChoiceAnswerCommand = new RelayCommand(_ => RevealChoice(), _ => IsChoiceQuestionOpen && !IsChoiceDecided);
+            ShowChoiceAnswerCommand = new RelayCommand(_ => ShowAnswer(), _ => IsChoiceQuestionOpen && !IsAnswerShown && CanShowAnswer);
         }
 
         private void LoadChoice()
@@ -77,8 +77,13 @@ namespace SvoyaIgra.Game.ViewModels
             if (problem != null) Log($"Options of {CurrentQuestion.TopicName} {CurrentQuestion.Price} cannot be played: {problem}");
             ChoiceOptions = _choice?.Options.Select((text, i) => new ChoiceOption(i, text, i == _choice.RightIndex)).ToList() ?? [];
             // A picture is optional here, so only a link that leads nowhere is reported.
-            if (Guid.TryParse(CurrentQuestion.MediaLink, out var media) && media != Guid.Empty) ShowPictureInQustionMethod(MultimediaForEnum.Question);
+            ShowChoicePicture();
             NotifyLayout();
+        }
+
+        private void ShowChoicePicture()
+        {
+            if (Guid.TryParse(CurrentQuestion.MediaLink, out var media) && media != Guid.Empty) ShowPictureInQustionMethod(MultimediaForEnum.Question);
         }
 
         /// <summary>The host clicks the option the player named (its button, or the keys 1–4).</summary>

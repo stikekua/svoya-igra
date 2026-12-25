@@ -87,6 +87,7 @@
 | `Type` text/picture/video | `QuestionType.Text` / `Picture` / `Video` |
 | `Text`, `Answer` | `Text`, `Answer` |
 | медиа вопроса и ответа | `<id>/Question/question.*`, `<id>/Answer/answer.*` |
+| `AnswerMediaType` picture/video | не нужен: игра берёт тип ответа из расширения файла, он не зависит от типа вопроса |
 | `MediaFileId`, `IsManager` | не переносятся |
 
 ## Риски

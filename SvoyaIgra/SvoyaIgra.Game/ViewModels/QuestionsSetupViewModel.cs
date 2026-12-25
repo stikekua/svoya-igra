@@ -13,6 +13,7 @@ using System.Windows;
 using SvoyaIgra.Game.Enums;
 using System.Runtime.ConstrainedExecution;
 using SvoyaIgra.Shared.Constants;
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.MultimediaProvider.Services;
 using System.Threading.Tasks;
 
@@ -526,7 +527,11 @@ namespace SvoyaIgra.Game.ViewModels
             try
             {
                 var report = await _multimediaService.PrefetchAsync(links);
-                var missing = report.Empty.Select(id => $"no files: {id}").Concat(report.Failed).ToList();
+                // Files the game cannot show (an unknown format): better known now than in the middle of the game.
+                var unknown = links.Where(id => Guid.TryParse(id, out var guid) && guid != Guid.Empty).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .SelectMany(id => new[] { MultimediaForEnum.Question, MultimediaForEnum.Answer }
+                        .SelectMany(part => _multimediaService.ChooseMultimedia(id, part).Skipped.Select(name => $"unknown kind of file: {id}/{part}/{name}")));
+                var missing = report.Empty.Select(id => $"no files: {id}").Concat(report.Failed).Concat(unknown).ToList();
                 MediaStatus = missing.Count == 0
                     ? $"Media: {report.Files} files ready ({report.Downloaded} downloaded)"
                     : $"Media: {report.Files} files ready, {missing.Count} missing:{Environment.NewLine}" + string.Join(Environment.NewLine, missing);

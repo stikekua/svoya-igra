@@ -5,13 +5,13 @@ namespace SvoyaIgra.MultimediaProvider.Helpers;
 public class FileExtensionMediaTypeProvider
 {
     private static string[] imageExtensions = {
-        ".PNG", ".JPG", ".JPEG", ".BMP", ".GIF", //etc
+        ".PNG", ".JPG", ".JPEG", ".BMP", ".GIF", ".WEBP", ".JFIF", //etc
     };
     private static string[] audioExtensions = {
-        ".WAV", ".MID", ".MIDI", ".WMA", ".MP3", ".OGG", ".RMA", //etc
+        ".WAV", ".MID", ".MIDI", ".WMA", ".MP3", ".OGG", ".RMA", ".M4A", ".AAC", ".FLAC", //etc
     };
     private static string[] videoExtensions = {
-        ".AVI", ".MP4", ".DIVX", ".WMV", //etc
+        ".AVI", ".MP4", ".DIVX", ".WMV", ".MOV", ".M4V", ".MKV", //etc
     };
 
     public bool TryGetMediaType(string subpath, out MediaType mediaType)

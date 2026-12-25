@@ -79,8 +79,7 @@ namespace SvoyaIgra.Game
                     break;
                 case Key.A:
                     if (e.IsRepeat) break;
-                    if (vm.ShowTextAnswerCommand.CanExecute(null)) vm.ShowTextAnswerCommand.Execute(null);
-                    if (vm.ShowChoiceAnswerCommand.CanExecute(null)) vm.ShowChoiceAnswerCommand.Execute(null);
+                    if (vm.ShowAnswerCommand.CanExecute(null)) vm.ShowAnswerCommand.Execute(null);
                     break;
                 case Key.C:
                     if (!e.IsRepeat) vm.CloseQuestionCommand.Execute(null);

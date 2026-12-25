@@ -202,5 +202,4 @@ public class ThemeSample
             new Topic(Enumerable.Range(1, 5).Select(i => new Question(name, "", "", i * 100) { NotYetAsked = (row + i) % 6 != 0 }).ToList(), name)));
 
     public Question CurrentQuestion { get; } = new("", "Этот город стал столицей Российской империи в 1712 году", "", 100);
-    public bool IsTextAnswerShown => false;
 }

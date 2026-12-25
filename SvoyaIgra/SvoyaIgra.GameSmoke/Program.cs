@@ -35,6 +35,7 @@ using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.Services;
 using SvoyaIgra.Game.ViewModels;
 using SvoyaIgra.Shared.Themes;
+using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.Shared.Entities;
 using SvoyaIgra.Shared.GameResults;
@@ -919,7 +920,7 @@ public static partial class Program
         Check(vm.FinalHint.Contains("Time is up"), $"the hint says that the time is up (got '{vm.FinalHint}')");
         vm.GoFinalStepCommand.Execute(FinalStage.Answer);
         await Step(500);
-        Check(Texts("TextQuestion").Contains(vm.CurrentQuestion.QuestionAnswer), "Show answer: the right answer on the play screen");
+        Check(Texts("AnswerScreen").Contains(vm.CurrentQuestion.QuestionAnswer), "Show answer: the right answer on the play screen");
         CheckScoresOnScreen(vm, "the final answer");
         vm.FinalTimerSeconds = 90;
         var clippedFinal = ClippedInCockpit();
@@ -1192,16 +1193,15 @@ public static partial class Program
         };
         Check(Views().Contains(expectedView), $"{name}: shows {expectedView}");
         Check(!vm.IsQuestionTimerRunning && !Views().Contains("QuestionTimerBars"), $"{name}: no timer before Ready (RCA)");
-        var expectedBlock = q.QuestionType switch
+        string[] expectedBlocks = q.QuestionType switch
         {
-            QuestionTypeEnum.Picture => "Picture",
-            QuestionTypeEnum.PictureSeries => "Picture series",
-            QuestionTypeEnum.Musical => "Music",
-            QuestionTypeEnum.Video => "Video",
-            _ => "Text",
+            QuestionTypeEnum.PictureSeries => ["Picture series", "Answer"],
+            QuestionTypeEnum.Musical => ["Music", "Answer"],
+            QuestionTypeEnum.Video => ["Video", "Answer"],
+            _ => ["Answer"],
         };
         var blocks = CockpitHeaders().Intersect(TypeBlocks).ToList();
-        Check(blocks.SequenceEqual([expectedBlock]), $"{name}: only the {expectedBlock} block shows (got {string.Join(", ", blocks)})");
+        Check(blocks.SequenceEqual(expectedBlocks), $"{name}: only the blocks {string.Join(", ", expectedBlocks)} show (got {string.Join(", ", blocks)})");
         var clipped = ClippedInCockpit();
         Check(clipped.Count == 0, $"{name}: every button and text fits in the cockpit (cut: {string.Join(", ", clipped)})");
         if (first)
@@ -1223,21 +1223,21 @@ public static partial class Program
             await Step(300);
         }
 
+        // The answer of any question, whatever it is itself: the text always, with the file of its Answer folder if it has one.
         if (q.QuestionType == QuestionTypeEnum.Text)
-        {
-            Check(!vm.IsTextAnswerShown && Texts("TextQuestion").Contains(q.QuestionText), $"{name}: the play screen shows the question text");
-            vm.ShowTextAnswerCommand.Execute(null);
-            await Step(500);
-            var shown = Texts("TextQuestion");
-            Check(vm.IsTextAnswerShown && shown.Contains(q.QuestionAnswer) && !shown.Contains(q.QuestionText),
-                $"{name}: Show answer puts the answer in place of the text (got {string.Join(" | ", shown)})");
-            if (!_textAnswerShot) { SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-text-answer.png")); _textAnswerShot = true; }
-            vm.ShowTextQuestionCommand.Execute(null);
-            await Step(500);
-            Check(!vm.IsTextAnswerShown && Texts("TextQuestion").Contains(q.QuestionText), $"{name}: Show question brings the text back");
-            vm.ShowTextAnswerCommand.Execute(null); // left shown: the next question must open with its text
-        }
-        else Check(!vm.ShowTextAnswerCommand.CanExecute(null), $"{name}: no text answer for a {q.QuestionType} question");
+            Check(!vm.IsAnswerShown && Texts("TextQuestion").Contains(q.QuestionText), $"{name}: the play screen shows the question text");
+        vm.ShowAnswerCommand.Execute(null);
+        await Step(500);
+        var shown = Texts("AnswerScreen");
+        Check(vm.IsAnswerShown && shown.Contains(q.QuestionAnswer) && !Views().Contains(expectedView), $"{name}: Show answer puts the answer in place of the question (got {string.Join(" | ", shown)}; {Views()})");
+        Check((vm.AnswerImage != null) == (vm.AnswerMedia == MediaType.Image)
+              && (vm.AnswerMediaElement?.Source != null) == vm.AnswerMedia is MediaType.Audio or MediaType.Video, $"{name}: with its file ({vm.AnswerMediaText})");
+        Log($"  answer: {vm.AnswerMediaText}");
+        if (!_textAnswerShot) { SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-text-answer.png")); _textAnswerShot = true; }
+        vm.ShowQuestionCommand.Execute(null);
+        await Step(500);
+        Check(!vm.IsAnswerShown && Views().Contains(expectedView) && !Views().Contains("AnswerScreen"), $"{name}: Back to question brings it back");
+        if (q.QuestionType == QuestionTypeEnum.Text) vm.ShowAnswerCommand.Execute(null); // left shown: the next question must open with itself
 
         if (q.QuestionType is QuestionTypeEnum.Picture or QuestionTypeEnum.PictureSeries)
         {
@@ -1485,7 +1485,7 @@ public static partial class Program
         target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.KeyUpEvent });
     }
 
-    private static readonly string[] TypeBlocks = ["Text", "Options", "Picture", "Picture series", "Music", "Video", "Final round music"];
+    private static readonly string[] TypeBlocks = ["Options", "Picture series", "Music", "Video", "Answer", "Final round music"];
 
     /// <summary>Headers of the visible group boxes in the cockpit.</summary>
     private static List<string> CockpitHeaders()
