@@ -907,6 +907,22 @@ public static partial class Program
         Check(green.Bet == greenBefore / 2 && vm.FinalStage == FinalStage.Bets, $"Back and Next keep the bets (got {green.Bet})");
         SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-final-topic.png"));
 
+        // The question waits for every bet: 0 or more than the score is none.
+        var waiting = Row(PlayerIndexEnum.Yellow);
+        bool CanShow() => vm.GoFinalStepCommand.CanExecute(FinalStage.Question);
+        Check(!CanShow(), "no question while a bet is missing");
+        foreach (var bet in new[] { 0, waiting.Score + 1 })
+        {
+            waiting.Bet = bet;
+            Check(!CanShow() && waiting.IsBetWrong && vm.FinalHint.Contains($"{waiting.Name} from 1 to {waiting.Score}"), $"a bet of {bet} with {waiting.Score} is none (hint '{vm.FinalHint}')");
+        }
+        foreach (var row in vm.FinalBets.Where(r => r.IsPlaying && !r.IsBetMade)) row.Bet = 1;
+        Check(CanShow() && vm.FinalHint.StartsWith("All bets"), $"with every bet written down the question can be shown (hint '{vm.FinalHint}')");
+        var cockpit = Application.Current.Windows.Cast<Window>().Single(w => w.GetType().Name == "CockpitWindow");
+        var box = Descendants<System.Windows.Controls.TextBox>(cockpit).Single(t => t.IsVisible && t.DataContext == waiting);
+        box.Text = "";
+        Check(waiting.Bet == null && !CanShow(), "a bet rubbed out in its box is missing again");
+        waiting.Bet = 1;
         vm.GoFinalStepCommand.Execute(FinalStage.Question);
         await Step(500);
         Check(!vm.IsFinalPanelShown && Texts("TextQuestion").Contains(vm.CurrentQuestion.QuestionText) && !vm.IsQuestionTimerRunning, "Show question: the question, no time yet");
@@ -957,8 +973,11 @@ public static partial class Program
         if (blue.IsPlaying)
         {
             blue.Bet = 0;
+            Check(!vm.FinalBetCorrectCommand.CanExecute(blue), "a bet of 0 cannot be scored");
+            blue.Bet = 1;
             vm.FinalBetCorrectCommand.Execute(blue);
-            Check(blue.IsLocked, "a bet of 0 locks the row (nothing recorded)");
+            _scoreChanges++;
+            Check(blue.IsLocked, "a bet of 1 is scored");
         }
 
         // Open the final again: the rows come back locked from the results file.

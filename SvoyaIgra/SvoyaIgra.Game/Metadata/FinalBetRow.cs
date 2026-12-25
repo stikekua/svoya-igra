@@ -24,7 +24,7 @@ namespace SvoyaIgra.Game.Metadata
         public int Score
         {
             get => _score;
-            set { if (_score == value) return; _score = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsBetValid)); }
+            set { if (_score == value) return; _score = value; OnPropertyChanged(); NotifyBet(); }
         }
 
         bool _isPlaying;
@@ -36,14 +36,25 @@ namespace SvoyaIgra.Game.Metadata
             set { if (_isPlaying == value) return; _isPlaying = value; OnPropertyChanged(); }
         }
 
-        int _bet;
-        public int Bet
+        int? _bet;
+        /// <summary>From 1 to the score; null while nothing is written down.</summary>
+        public int? Bet
         {
             get => _bet;
-            set { if (_bet == value) return; _bet = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsBetValid)); }
+            set { if (_bet == value) return; _bet = value; OnPropertyChanged(); NotifyBet(); }
         }
 
-        public bool IsBetValid => Bet >= 0 && Bet <= Score;
+        /// <summary>A bet that can be played is written down.</summary>
+        public bool IsBetMade => Bet >= 1 && Bet <= Score;
+
+        /// <summary>Something is written down that is no bet: 0, or more than the player has.</summary>
+        public bool IsBetWrong => Bet != null && !IsBetMade;
+
+        private void NotifyBet()
+        {
+            OnPropertyChanged(nameof(IsBetMade));
+            OnPropertyChanged(nameof(IsBetWrong));
+        }
 
         bool _isLocked;
         public bool IsLocked

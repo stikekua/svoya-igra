@@ -219,7 +219,9 @@ public static partial class Program
         Check(vm.FinalBets.All(r => !r.IsPlaying) && vm.FinalHint.StartsWith("Nobody can bet"), $"the final with nobody above 0 says that nobody can bet (got '{vm.FinalHint}')");
         Correct("+");
         Check(vm.FinalBets[0].IsPlaying && vm.FinalHint.EndsWith(vm.Players[0].Name), $"after a correction the player can bet (got '{vm.FinalHint}')");
+        Check(!vm.GoFinalStepCommand.CanExecute(FinalStage.Question), "the question waits for this bet");
         Correct("-");
+        Check(vm.GoFinalStepCommand.CanExecute(FinalStage.Question), "with nobody who can bet the question is not held back");
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.PreGame);
         await Step(300);
 
@@ -597,6 +599,7 @@ public static partial class Program
         // The final's steps: the topic, the question, the answer. Then every topic back for the next theme.
         var finals = vm.FinalTopics.Select(t => t.Question).ToList();
         vm.OpenFinalQuestion(); await Shot("final-topic");
+        foreach (var row in vm.FinalBets.Where(r => r.IsPlaying)) row.Bet = row.Score;
         vm.GoFinalStep(FinalStage.Question); await Shot("final-question");
         vm.GoFinalStep(FinalStage.Time); await Shot("final-time");
         vm.GoFinalStep(FinalStage.Answer); await Shot("final-answer");

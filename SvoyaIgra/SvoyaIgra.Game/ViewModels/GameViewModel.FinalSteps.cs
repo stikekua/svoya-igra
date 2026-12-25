@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SvoyaIgra.Game.Enums;
+using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.MultimediaProvider;
 using SvoyaIgra.Shared.Entities;
@@ -74,7 +75,9 @@ namespace SvoyaIgra.Game.ViewModels
                     case FinalStage.Bets when FinalBets.All(r => !r.IsPlaying):
                         return "Nobody can bet: a bet needs a score above 0. Score correction adds points.";
                     case FinalStage.Bets:
-                        var without = FinalBets.Where(r => r is { IsPlaying: true, IsLocked: false, Bet: 0 }).Select(r => r.Name).ToList();
+                        var wrong = BetsMissing.Where(r => r.IsBetWrong).Select(r => $"{r.Name} from 1 to {r.Score}").ToList();
+                        if (wrong.Count > 0) return $"This bet is not possible: {string.Join(", ", wrong)}";
+                        var without = BetsMissing.Select(r => r.Name).ToList();
                         return without.Count > 0 ? $"Write down the bets. No bet yet: {string.Join(", ", without)}" : "All bets are written down: show the question.";
                     case FinalStage.Question: return "Read the question, then start the time.";
                     case FinalStage.Time:
@@ -84,15 +87,19 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
+        /// <summary>Who plays the final and has no bet, or none that is possible.</summary>
+        private IEnumerable<FinalBetRow> BetsMissing => FinalBets.Where(r => r is { IsPlaying: true, IsLocked: false, IsBetMade: false });
+
         public RelayCommand GoFinalStepCommand { get; private set; }
 
         private void InitFinalStepCommands() =>
             GoFinalStepCommand = new RelayCommand(s => { if (s is FinalStage stage) GoFinalStep(stage); },
                 s => s is FinalStage stage && CanGoFinalStep(stage));
 
-        /// <summary>The question comes after the bets; the time and the answer after the question. Back is always possible.</summary>
+        /// <summary>The question comes after every bet is written down; the time and the answer after the question. Back is always possible.</summary>
         private bool CanGoFinalStep(FinalStage stage) =>
-            IsFinalQuestionOpen && (stage <= FinalStage.Question || FinalStage != FinalStage.Bets);
+            IsFinalQuestionOpen && (stage == FinalStage.Bets || FinalStage != FinalStage.Bets
+                || (stage == FinalStage.Question && !BetsMissing.Any()));
 
         public void GoFinalStep(FinalStage stage)
         {

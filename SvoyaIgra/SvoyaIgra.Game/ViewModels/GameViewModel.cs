@@ -416,15 +416,12 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>The final's bets table, rebuilt each time the final opens.</summary>
         public ObservableCollection<FinalBetRow> FinalBets { get; } = new();
 
-        /// <summary>Players whose bet of 0 was applied: nothing recorded, but the row stays locked.</summary>
-        readonly HashSet<int> _finalZeroBets = new();
-
         public RelayCommand FinalBetCorrectCommand { get; set; }
         public RelayCommand FinalBetWrongCommand { get; set; }
 
         /// <summary>Not before the question was shown: during the bets ✓ and ✗ would only be a wrong click.</summary>
         private bool CanApplyFinalBet(object obj) =>
-            FinalStage != FinalStage.Bets && obj is FinalBetRow { IsPlaying: true, IsLocked: false, IsBetValid: true };
+            FinalStage != FinalStage.Bets && obj is FinalBetRow { IsPlaying: true, IsLocked: false, IsBetMade: true };
 
         /// <summary>
         /// The final's topic on the play screen, then its steps (<see cref="FinalStage"/>): manual selection, no auto close.
@@ -459,7 +456,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (_results.Current?.SessionId != _finalBetsSession)
             {
-                _finalZeroBets.Clear();
+                if (_finalBetsSession != null) FinalBets.Clear(); // the bets of another game
                 _finalBetsSession = _results.Current?.SessionId;
             }
             var typed = FinalBets.Where(r => !r.IsLocked).ToDictionary(r => r.PlayerIndex, r => r.Bet); // Back and Next keep them
@@ -469,9 +466,9 @@ namespace SvoyaIgra.Game.ViewModels
                 var index = i;
                 var recorded = _results.Current?.Events.Any(e => e.Kind == ResultsEventKind.Score
                     && e.Round == GameResultsFile.FinalRound && e.Question != null && e.Player == index) == true;
-                var row = new FinalBetRow(i, Players[i].Name, Players[i].ColorCode, Players[i].Score, recorded || _finalZeroBets.Contains(i));
+                var row = new FinalBetRow(i, Players[i].Name, Players[i].ColorCode, Players[i].Score, recorded);
                 if (!row.IsLocked && typed.TryGetValue(i, out var bet)) row.Bet = bet;
-                row.PropertyChanged += (_, _) => OnPropertyChanged(nameof(FinalHint)); // who has no bet yet
+                row.PropertyChanged += (_, _) => { OnPropertyChanged(nameof(FinalHint)); GoFinalStepCommand?.RaiseCanExecuteChanged(); }; // who has no bet yet
                 FinalBets.Add(row);
             }
         }
@@ -482,14 +479,10 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (!CanApplyFinalBet(obj)) return;
             var row = (FinalBetRow)obj;
-            var delta = sign * row.Bet;
-            if (delta == 0) _finalZeroBets.Add(row.PlayerIndex);
-            else
-            {
-                Players[row.PlayerIndex].Score += delta;
-                OnPropertyChanged(nameof(Players));
-                RecordScoreChange(row.PlayerIndex, delta, ResultsQuestionOf(FinalQuestion), " final");
-            }
+            var delta = sign * row.Bet!.Value;
+            Players[row.PlayerIndex].Score += delta;
+            OnPropertyChanged(nameof(Players));
+            RecordScoreChange(row.PlayerIndex, delta, ResultsQuestionOf(FinalQuestion), " final");
             var after = Players[row.PlayerIndex].Score;
             row.IsLocked = true;
             row.ResultText = $"{(delta < 0 ? "−" : "+")}{row.Bet} → {after}";
