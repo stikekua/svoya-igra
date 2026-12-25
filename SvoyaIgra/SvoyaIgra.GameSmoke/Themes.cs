@@ -311,7 +311,17 @@ public static partial class Program
             await Step(200);
             Check(!Views().Contains("AnswerScreen") && vm.AnswerMedia == media, $"{theme}: a {type} question whose answer is {media} (got {vm.AnswerMedia})");
             vm.ShowAnswerCommand.Execute(null);
-            await Step(media == MediaType.Video ? 1200 : 200);
+            // The Windows player sometimes fails on a good file and the game tries once more: within 6 s it must play. A position
+            // alone says nothing, for a moment it is the one of the file before: it has to move on, twice, in a file that is open.
+            var (at, moves) = (TimeSpan.Zero, 0);
+            for (var i = 0; i < 30 && media is MediaType.Audio or MediaType.Video && moves < 2; i++)
+            {
+                await Step(200);
+                var now = vm.AnswerMediaElement is { Source: not null, NaturalDuration.HasTimeSpan: true } player ? player.Position : TimeSpan.Zero;
+                moves = now > at && at > TimeSpan.Zero ? moves + 1 : 0;
+                at = now;
+            }
+            await Step(200);
             await shot(screen);
             var texts = Texts("AnswerScreen");
             Check(texts.Contains(q.QuestionAnswer) && (vm.AnswerImage != null) == (media == MediaType.Image)
