@@ -1,6 +1,7 @@
 <UserControl x:Class="SvoyaIgra.Game.Views.QuestionsSetup.GameStep"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:constants="clr-namespace:SvoyaIgra.Shared.Constants;assembly=SvoyaIgra.Shared">
     <!-- Step 1 Game: the list of sessions, a new one, open / continue / view. DataContext: QuestionsSetupViewModel. -->
     <DockPanel Margin="12">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0 0 0 10">
@@ -28,7 +29,7 @@
                     </Style>
                 </StackPanel.Style>
             <TextBlock Text="New game:" VerticalAlignment="Center" FontWeight="Bold" Margin="0 0 8 0"/>
-            <TextBox Text="{Binding NewSessionName, UpdateSourceTrigger=PropertyChanged}" Width="220" VerticalContentAlignment="Center"
+            <TextBox Text="{Binding NewSessionName, UpdateSourceTrigger=PropertyChanged}" MaxLength="{x:Static constants:DbConstants.StringLength}" Width="220" VerticalContentAlignment="Center"
                      ToolTip="Name of the game (optional; the date by default)"/>
             <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding CurrentLanguage}" Width="60" Margin="8 0"/>
             <Button Content="New" Command="{Binding NewSessionCommand}" Padding="14 4"/>

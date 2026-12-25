@@ -1,4 +1,5 @@
-﻿using SvoyaIgra.Game.ViewModels.Helpers;
+﻿using SvoyaIgra.Shared.Constants;
+using SvoyaIgra.Game.ViewModels.Helpers;
 
 namespace SvoyaIgra.Game.Metadata
 {
@@ -7,18 +8,18 @@ namespace SvoyaIgra.Game.Metadata
         string _name { get; set; }
         /// <summary>
         /// The name on the play screen and of the session's team: set by Update names, a loaded session or a restored
-        /// results file. Setting it also sets <see cref="DraftName"/>.
+        /// results file. Another name also replaces <see cref="DraftName"/>; the same one leaves what the host is typing:
+        /// before the start every change in the Question setup loads the session again.
         /// </summary>
         public string Name
         {
             get { return _name; }
             set
             {
-                if (value!=_name)
-                {
-                    _name = value ?? string.Empty;
-                    OnPropertyChanged(nameof(Name));
-                }
+                value ??= string.Empty;
+                if (value == _name) return;
+                _name = value;
+                OnPropertyChanged(nameof(Name));
                 DraftName = _name;
             }
         }
@@ -31,6 +32,7 @@ namespace SvoyaIgra.Game.Metadata
             set
             {
                 value ??= string.Empty;
+                if (value.Length > DbConstants.StringLength) value = value[..DbConstants.StringLength]; // a longer one is not saved
                 if (value == _draftName) return;
                 _draftName = value;
                 OnPropertyChanged(nameof(DraftName));

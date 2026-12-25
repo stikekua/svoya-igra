@@ -208,6 +208,9 @@ public static partial class Program
         await Step(300);
         var (pregameWidth, screenWidth) = Widths("PlayScreenWindow", "PreGame");
         Check(pregameWidth <= screenWidth, $"a long name stays on the play screen ({pregameWidth:0} of {screenWidth:0} px)");
+        Check(vm.Players[0].Name.Length == 50, $"a name is no longer than the database takes (got {vm.Players[0].Name.Length})");
+        var nameBoxes = Application.Current.Windows.Cast<Window>().Where(w => w.GetType().Name == "CockpitWindow").SelectMany(Descendants<TextBox>).Where(t => t.DataContext is Player).ToList();
+        Check(nameBoxes.Count == vm.Players.Count && nameBoxes.All(t => t.MaxLength == 50), $"the name boxes take no more either (got {string.Join(", ", nameBoxes.Select(t => t.MaxLength))})");
         vm.Players[0].DraftName = name0;
         vm.UpdateNamesCommand.Execute(null);
         Check(!vm.ShowSetupCommand.CanExecute(null), "no Setup overlay before the game (Setup is the screen)");
@@ -747,6 +750,8 @@ public static partial class Program
         Check(vm.AllRoundsQuestions[2][3].Questions[4].Price == 1500, "prices are level x 100 x round");
         Check(vm.Players[0].Name == "Smoke Red" && vm.Players[0].DraftName == "Smoke Red", $"team names become the player names (got '{vm.Players[0].Name}')");
         vm.Players[0].DraftName = "Smoke Red 2";
+        await App.ServiceProvider.GetRequiredService<QuestionsSetupViewModel>().LoadIntoGameAsync();
+        Check(vm.Players[0].DraftName == "Smoke Red 2", $"the same game loaded again (any change of its board does it) leaves the name being typed (got '{vm.Players[0].DraftName}')");
         await Step(1500);
         Check((await dal.GetSessionAsync(sessionId))!.Teams[0].Name == "Smoke Red", "a name typed in the cockpit is not saved before Update names");
         vm.UpdateNamesCommand.Execute(null);

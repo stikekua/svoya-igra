@@ -1,6 +1,7 @@
 <UserControl x:Class="SvoyaIgra.Game.Views.QuestionsSetup.PeopleStep"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:constants="clr-namespace:SvoyaIgra.Shared.Constants;assembly=SvoyaIgra.Shared"
              x:Name="Root">
     <!-- Step 2 People: host, the player count (2..4), one team per player (name + people), a new person. Topics of players are excluded.
          DataContext: QuestionsSetupViewModel. -->
@@ -25,7 +26,7 @@
                     <DataTemplate>
                         <Border BorderBrush="{Binding ColorCode}" BorderThickness="6 0 0 0" Background="#F7F7F7" Padding="10 6" Margin="0 0 0 8">
                             <DockPanel>
-                                <TextBox DockPanel.Dock="Left" Text="{Binding Name}" Width="180" FontSize="15" VerticalContentAlignment="Center"
+                                <TextBox DockPanel.Dock="Left" Text="{Binding Name}" MaxLength="{x:Static constants:DbConstants.StringLength}" Width="180" FontSize="15" VerticalContentAlignment="Center"
                                          ToolTip="Team name (shown on the play screen); saved when you leave the box">
                                     <TextBox.InputBindings>
                                         <KeyBinding Key="Enter" Command="{Binding RenameCommand}"/>
@@ -69,7 +70,7 @@
 
             <GroupBox Header="New person">
                 <StackPanel Orientation="Horizontal" Margin="6">
-                    <TextBox Text="{Binding NewPersonName, UpdateSourceTrigger=PropertyChanged}" Width="200" VerticalContentAlignment="Center"/>
+                    <TextBox Text="{Binding NewPersonName, UpdateSourceTrigger=PropertyChanged}" MaxLength="{x:Static constants:DbConstants.StringLength}" Width="200" VerticalContentAlignment="Center"/>
                     <TextBlock Text="writes questions as" VerticalAlignment="Center" Margin="10 0 6 0"/>
                     <ComboBox ItemsSource="{Binding Authors}" SelectedItem="{Binding NewPersonAuthor}" DisplayMemberPath="Name" Width="200"
                               ToolTip="Leave empty if this person writes no questions"/>

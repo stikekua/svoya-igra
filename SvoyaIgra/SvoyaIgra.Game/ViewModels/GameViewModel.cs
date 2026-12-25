@@ -2311,7 +2311,7 @@ namespace SvoyaIgra.Game.ViewModels
                 var results = _results.Begin(sessionId);
                 if (isOtherSession)
                 {
-                    foreach (var p in Players) p.Score = 0;
+                    foreach (var p in Players) (p.Score, p.DraftName) = (0, p.Name);
                     OnPropertyChanged(nameof(Players));
                 }
                 if (results.Events.Count > 0)
