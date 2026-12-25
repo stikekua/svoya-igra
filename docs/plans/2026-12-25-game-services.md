@@ -100,7 +100,8 @@ public interface IGameWindows
 - Timers and the dispatcher: they belong to the round and the final.
 - The button connection (`WS`): the hub's status and false starts (branch `dev-buttons`) come there first.
 
-So after this step `GameViewModel` still cannot be tested without WPF. That is what step 3 is for.
+So after this step `GameViewModel` still cannot be tested without WPF. That is what step 3 is for. (Wrong: it can, see
+`2026-12-25-game-viewmodels.md`.)
 
 ## Checking
 
