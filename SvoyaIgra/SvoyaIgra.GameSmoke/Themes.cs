@@ -477,7 +477,9 @@ public static partial class Program
         vm.SelectPlayerCommand.Execute(0);
         vm.ScoreBoardText = "100";
         vm.ChooseOption(2);
-        Check(vm.ChoiceOptions[2].IsStruck, $"{theme}: a wrong option is struck out");
+        await Step(200);
+        var places = Descendants<Border>(PlayScreen()).Where(b => b is { IsVisible: true, Width: 720, DataContext: ChoiceOption }).Select(b => ((ChoiceOption)b.DataContext).Letter).ToList();
+        Check(vm.ChoiceOptions[2].IsStruck && places.Count == 3 && !places.Contains(vm.ChoiceOptions[2].Letter), $"{theme}: a wrong option is no longer on the play screen (got {string.Join(" ", places)})");
         vm.ShowChoiceAnswerCommand.Execute(null);
         await shot("options-answer");
         Check(vm.ChoiceOptions[1].IsRevealed, $"{theme}: Show answer lights the right option up");
@@ -556,9 +558,11 @@ public static partial class Program
         Go(GamePhaseEnum.FinalRound);
         if (vm.FinalTopics.All(t => !t.IsStruck)) vm.StrikeTopic(1);
         await Shot("strike");
+        CheckTopics();
         var struck = vm.FinalTopics.Where(t => !t.IsStruck).Skip(1).Select(t => t.TopicOrder).ToList();
         foreach (var topic in struck) vm.StrikeTopic(topic);
         await Shot("last");
+        CheckTopics();
         // The final's steps: the topic, the question, the answer. Then every topic back for the next theme.
         var finals = vm.FinalTopics.Select(t => t.Question).ToList();
         vm.OpenFinalQuestion(); await Shot("final-topic");
@@ -576,5 +580,11 @@ public static partial class Program
         vm.StartButtonTestCommand.Execute(null); await Shot("buttontest");
         vm.EndButtonTestCommand.Execute(null);
         await Step(200);
+
+        void CheckTopics()
+        {
+            var shown = Descendants<TextBlock>(PlayScreen()).Where(t => t.IsVisible && t.DataContext is FinalTopic).Select(t => (FinalTopic)t.DataContext).Distinct().ToList();
+            Check(shown.Count > 0 && shown.SequenceEqual(vm.FinalTopics.Where(t => !t.IsStruck)), $"{theme}: only the final topics that are left are on the play screen (got {string.Join(", ", shown.Select(t => t.Name))})");
+        }
     }
 }

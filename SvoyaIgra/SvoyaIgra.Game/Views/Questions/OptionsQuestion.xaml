@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:play="clr-namespace:SvoyaIgra.Game.Views.PlayScreen">
     <!-- A question with options: at the left the text, under a picture if it has one; at the right a column of 3 or 4
-         options of one size, whatever is in them. A wrong option is struck out, the right one lights up. -->
+         options of one size, whatever is in them. A wrong option disappears once the host struck it out
+         and leaves its place empty, the right one lights up. -->
     <UserControl.Resources>
         <Style TargetType="play:FittedTextBlock" x:Key="Fitted">
             <Setter Property="FontFamily" Value="{DynamicResource PlayQuestionFont}"/>
@@ -28,7 +29,6 @@
             <Setter Property="BoxHeight" Value="140"/>
             <Setter Property="Foreground" Value="{DynamicResource PlayQuestion}"/>
             <Style.Triggers>
-                <DataTrigger Binding="{Binding IsStruck}" Value="True"><Setter Property="TextDecorations" Value="Strikethrough"/></DataTrigger>
                 <DataTrigger Binding="{Binding IsRevealed}" Value="True"><Setter Property="Foreground" Value="{DynamicResource PlayRightText}"/></DataTrigger>
             </Style.Triggers>
         </Style>
@@ -61,7 +61,7 @@
                                     <Setter Property="BorderBrush" Value="{DynamicResource PlayQuestion}"/>
                                     <Setter Property="Background" Value="Transparent"/>
                                     <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStruck}" Value="True"><Setter Property="Opacity" Value="0.35"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding IsStruck}" Value="True"><Setter Property="Visibility" Value="Hidden"/></DataTrigger>
                                         <DataTrigger Binding="{Binding IsRevealed}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource PlayRight}"/>
                                             <Setter Property="BorderBrush" Value="{DynamicResource PlayRightText}"/>
