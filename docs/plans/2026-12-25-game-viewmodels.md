@@ -94,6 +94,7 @@ step 1 a mistake in the game shows in seconds instead of two minutes, and the sm
   this version of the Game.
 - Step 3: `HistoryViewModel`. Step 4: `Shared/Rules/Countdown` and `CountdownViewModel`, one for the topic and price (`IntroTime`), one for the
   question and the final (`QuestionTime`). The clock comes from outside, so a test lets the time run out without waiting.
+- The names with typing errors were corrected after all, in a commit of their own.
 - Step 5: `FinalViewModel`; what it needs of the game is `IFinalGame`, eight members.
 - `GameViewModel` has 2056 lines now, from 2745: more than the 1800 of the plan, which had counted the button test and the settings of
   the times out of it. The open question stays in it, as planned. 86 tests of the whole game; six more mistakes on purpose were caught.

@@ -45,7 +45,7 @@
                 <Button Content="Load cfg"
                         Margin="15,0,0,0"
                         Width="100"
-                        Command="{Binding LoadMutimediaCommand}"/>
+                        Command="{Binding LoadMultimediaCommand}"/>
 
             </StackPanel>
 

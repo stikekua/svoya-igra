@@ -405,10 +405,10 @@
                                     </StackPanel>
 
                                     <CheckBox Content="Auto Close on + answer" 
-                                              IsChecked="{Binding AutoCloseuestionOnPositiveAnswer, Mode=TwoWay}"
+                                              IsChecked="{Binding AutoCloseQuestionOnPositiveAnswer, Mode=TwoWay}"
                                               Margin="0 5"/>
                                     <CheckBox Content="Auto NextPlayer on - answer" 
-                                              IsChecked="{Binding AutoNextPLayerOnNegativeAnswer, Mode=TwoWay}"
+                                              IsChecked="{Binding AutoNextPlayerOnNegativeAnswer, Mode=TwoWay}"
                                               Margin="0 5"/>
 
                                 </StackPanel>
@@ -461,16 +461,16 @@
                     </GroupBox>
                     <GroupBox Header="Music" Margin="0 6 0 0" Visibility="{Binding ShowMusicBlock, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Margin="4">
-                            <Button Content="Play Question" Command="{Binding PlayMediaInQustionCommand}"
+                            <Button Content="Play Question" Command="{Binding PlayMediaInQuestionCommand}"
                             CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
-                            <Button Content="Stop" Command="{Binding StopMediaInQustionCommand}" />
+                            <Button Content="Stop" Command="{Binding StopMediaInQuestionCommand}" />
                         </StackPanel>
                     </GroupBox>
                     <GroupBox Header="Video" Margin="0 6 0 0" Visibility="{Binding ShowVideoBlock, Converter={StaticResource BoolToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Margin="4">
-                            <Button Content="Play Question" Command="{Binding PlayMediaInQustionCommand}"
+                            <Button Content="Play Question" Command="{Binding PlayMediaInQuestionCommand}"
                             CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
-                            <Button Content="Stop" Command="{Binding StopMediaInQustionCommand}"/>
+                            <Button Content="Stop" Command="{Binding StopMediaInQuestionCommand}"/>
                         </StackPanel>
                     </GroupBox>
                     <GroupBox Header="Answer" Margin="0 6 0 0" Visibility="{Binding ShowAnswerBlock, Converter={StaticResource BoolToVisibilityConverter}}">
@@ -487,7 +487,7 @@
                             <Button Content="Play"
                             Command="{Binding PlayFinalMusicCommand}"/>
                             <Button Content="Stop"
-                            Command="{Binding StopMediaInQustionCommand}"
+                            Command="{Binding StopMediaInQuestionCommand}"
                             CommandParameter="Play"/>
                         </StackPanel>
                     </GroupBox>
@@ -673,10 +673,10 @@
                         <StackPanel Orientation="Horizontal" Margin="0 14 0 0"
                                     Visibility="{Binding IsMediaQuestion, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Button Content="▶ Question" Style="{StaticResource PanelButton}"
-                                    Command="{Binding PlayMediaInQustionCommand}"
+                                    Command="{Binding PlayMediaInQuestionCommand}"
                                     CommandParameter="{x:Static sharedEntities:MultimediaForEnum.Question}"/>
                             <Button Content="■ Stop" Style="{StaticResource PanelButton}"
-                                    Command="{Binding StopMediaInQustionCommand}"/>
+                                    Command="{Binding StopMediaInQuestionCommand}"/>
                         </StackPanel>
 
                         <!-- Options -->

@@ -26,7 +26,7 @@ public sealed class RoundTests : IDisposable
     [Fact]
     public void With_auto_close_the_right_answer_goes_back_to_the_board()
     {
-        _game.Vm.AutoCloseuestionOnPositiveAnswer = true;
+        _game.Vm.AutoCloseQuestionOnPositiveAnswer = true;
         var question = _game.Open(0, 3);
         _game.Hub(1, Green);
         _game.Right();
@@ -39,7 +39,7 @@ public sealed class RoundTests : IDisposable
     [Fact]
     public void The_score_is_recorded_before_the_question_is_closed()
     {
-        _game.Vm.AutoCloseuestionOnPositiveAnswer = true;
+        _game.Vm.AutoCloseQuestionOnPositiveAnswer = true;
         _game.Open(2, 4);
         _game.Hub(1, Blue);
         _game.Right();
@@ -78,7 +78,7 @@ public sealed class RoundTests : IDisposable
     [Fact]
     public void Without_auto_next_the_host_decides_when_the_next_one_answers()
     {
-        _game.Vm.AutoNextPLayerOnNegativeAnswer = false;
+        _game.Vm.AutoNextPlayerOnNegativeAnswer = false;
         _game.Open(0, 2);
         _game.Hub(1, Red, Yellow);
         _game.Wrong();

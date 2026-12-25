@@ -51,10 +51,10 @@ namespace SvoyaIgra.Btn.WSTestServer
             
             QueueOperator.ProcessMessage(msg.Data);
 
-            //send actulal status
+            //send actual status
             var wsMsg = QueueOperator.MakeWsMessage();
             Console.WriteLine(wsMsg);
-            server.Brodcast(wsMsg);
+            server.Broadcast(wsMsg);
 
             Console.WriteLine();
         }

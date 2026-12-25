@@ -67,7 +67,7 @@ public static partial class Program
             vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
             vm.SelectPlayerCommand.Execute(player);
             vm.ScoreBoardText = Math.Abs(delta).ToString();
-            vm.AutoCloseuestionOnPositiveAnswer = false;
+            vm.AutoCloseQuestionOnPositiveAnswer = false;
             vm.ChangePlayerScoreCommand.Execute(delta < 0 ? "-" : "+");
             vm.CloseQuestionCommand.Execute(null);
         }
@@ -262,7 +262,7 @@ public static partial class Program
                     vm.OpenQuestionCommand.Execute(q);
                     Check(vm.IsQuestion && vm.CurrentQuestion == q, $"{when}: a {special} {type} question opens");
                     vm.CloseSpecialIntroCommand.Execute(null);
-                    if (type != QuestionTypeEnum.Text) vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+                    if (type != QuestionTypeEnum.Text) vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
                     vm.ShowAnswerCommand.Execute(null);
                     Check(vm.IsAnswerShown, $"{when}: a {special} {type} question shows its answer");
                     vm.CloseQuestionCommand.Execute(null);
@@ -305,7 +305,7 @@ public static partial class Program
             Check(Views().Contains(view.Name), $"{type}: its view is on the play screen (got {Views()})");
             if (role is { } r)
             {
-                vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+                vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
                 await WaitFor(() => Player(r) is { Source: not null, NaturalDuration.HasTimeSpan: true }, $"{type}: the first one plays");
             }
             if (type == QuestionTypeEnum.Picture) Check(vm.ImageSourceQuestion != null, "the first picture is shown");
@@ -358,7 +358,7 @@ public static partial class Program
         vm.StartGameCommand.Execute(null);
         var mode = vm.PlayerSelectionMode;
         vm.PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
-        vm.AutoCloseuestionOnPositiveAnswer = false;
+        vm.AutoCloseQuestionOnPositiveAnswer = false;
         vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
         await Expect("a new game, nobody has points", "you decide", red, green, blue, yellow);
 

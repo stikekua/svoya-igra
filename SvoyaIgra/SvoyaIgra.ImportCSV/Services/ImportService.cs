@@ -33,8 +33,8 @@ public class ImportService : IImportService
             try
             {
                 var records = csvReader.GetRecords<CsvQuestion>().ToList();
-                var gropedRecords = records.GroupBy(x => x.Topic);
-                foreach (var record in gropedRecords)
+                var groupedRecords = records.GroupBy(x => x.Topic);
+                foreach (var record in groupedRecords)
                 {
                     topics.Add(new TopicDto
                     {

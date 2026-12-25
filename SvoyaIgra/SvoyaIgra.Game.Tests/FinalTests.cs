@@ -94,13 +94,13 @@ public sealed class FinalTests : IDisposable
     [Fact]
     public void The_settings_of_the_rounds_come_back_after_the_final()
     {
-        _game.Vm.AutoCloseuestionOnPositiveAnswer = true;
+        _game.Vm.AutoCloseQuestionOnPositiveAnswer = true;
         Strike(_game);
         _game.Vm.Final.Open();
-        Assert.False(_game.Vm.AutoCloseuestionOnPositiveAnswer);
+        Assert.False(_game.Vm.AutoCloseQuestionOnPositiveAnswer);
 
         _game.Go(GamePhaseEnum.Results);
-        Assert.True(_game.Vm.AutoCloseuestionOnPositiveAnswer && _game.Vm.AutoNextPLayerOnNegativeAnswer);
+        Assert.True(_game.Vm.AutoCloseQuestionOnPositiveAnswer && _game.Vm.AutoNextPlayerOnNegativeAnswer);
     }
 
     [Fact]

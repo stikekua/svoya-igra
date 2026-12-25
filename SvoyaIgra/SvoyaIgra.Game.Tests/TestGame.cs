@@ -54,8 +54,8 @@ public sealed class TestGame : IDisposable
             new ButtonsViewModel(address => { Connection.Address = address; return Connection; }, Messages), Clock)
         {
             QuestionIntroSeconds = 0,
-            AutoCloseuestionOnPositiveAnswer = false,
-            AutoNextPLayerOnNegativeAnswer = true,
+            AutoCloseQuestionOnPositiveAnswer = false,
+            AutoNextPlayerOnNegativeAnswer = true,
         };
         if (connected) Vm.Buttons.ConnectCommand.Execute(null);
         // As Load into game does it.

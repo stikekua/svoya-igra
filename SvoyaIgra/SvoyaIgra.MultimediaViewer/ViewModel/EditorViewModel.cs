@@ -70,8 +70,8 @@ public partial class EditorViewModel : ObservableObject
     {
         // With S3 storage the folder is the local cache: bring it up to date first.
         await _multimediaService.PrefetchAsync(new[] { Selected_multimedia });
-        var mutimediaCfg = _multimediaService.GetMultimediaConfig(Selected_multimedia);
-        var path = mutimediaCfg.FolderPath;
+        var multimediaCfg = _multimediaService.GetMultimediaConfig(Selected_multimedia);
+        var path = multimediaCfg.FolderPath;
         Directory.CreateDirectory(Path.Combine(path, "Question"));
         Directory.CreateDirectory(Path.Combine(path, "Answer"));
         if (Directory.Exists(path))

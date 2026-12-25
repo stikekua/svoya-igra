@@ -74,12 +74,12 @@ public partial class ViewerViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void LoadMutimedia(object obj)
+    private void LoadMultimedia(object obj)
     {
-        var mutimediaCfg = _multimediaService.GetMultimediaConfig(Id);
+        var multimediaCfg = _multimediaService.GetMultimediaConfig(Id);
 
-        Qfiles = mutimediaCfg.QuestionFiles;
-        Afiles = mutimediaCfg.AnswerFiles;
+        Qfiles = multimediaCfg.QuestionFiles;
+        Afiles = multimediaCfg.AnswerFiles;
     }
 
     [RelayCommand(CanExecute = nameof(CanLoadPicture))]
@@ -96,31 +96,31 @@ public partial class ViewerViewModel : ObservableObject
             Multimedia_for = MultimediaForEnum.Answer;
         }
 
-        var mutimediaStream = _multimediaService.GetMultimedia(Id, Multimedia_for, Selected);
+        var multimediaStream = _multimediaService.GetMultimedia(Id, Multimedia_for, Selected);
 
-        var mutimedia = _multimediaService.GetMultimediaPath(Id, Multimedia_for, Selected);
-        File_path = mutimedia.path ?? "";
-        MediaType = mutimediaStream.mediaType;
+        var multimedia = _multimediaService.GetMultimediaPath(Id, Multimedia_for, Selected);
+        File_path = multimedia.path ?? "";
+        MediaType = multimediaStream.mediaType;
 
-        if (mutimediaStream.mediaType == MediaType.Image)
+        if (multimediaStream.mediaType == MediaType.Image)
         {
-            var ms = ConverToMemoryStream(mutimediaStream.stream);
+            var ms = ConvertToMemoryStream(multimediaStream.stream);
             SetImageSource(ms);
 
             MediaVisibility = Visibility.Hidden;
             ImageVisibility = Visibility.Visible;
         }
-        else if (mutimediaStream.mediaType == MediaType.Audio)
+        else if (multimediaStream.mediaType == MediaType.Audio)
         {
-            //var ms = ConverToMemoryStream(mutimediaStream.stream);
+            //var ms = ConvertToMemoryStream(multimediaStream.stream);
             MediaElementObject.Source = new Uri(File_path);
             
             MediaVisibility = Visibility.Visible;
             ImageVisibility = Visibility.Collapsed;
         }
-        else if (mutimediaStream.mediaType == MediaType.Video)
+        else if (multimediaStream.mediaType == MediaType.Video)
         {
-            //var ms = ConverToMemoryStream(mutimediaStream.stream);
+            //var ms = ConvertToMemoryStream(multimediaStream.stream);
             MediaElementObject.Source = new Uri(File_path);
             
             MediaVisibility = Visibility.Visible;
@@ -161,7 +161,7 @@ public partial class ViewerViewModel : ObservableObject
         Image = imgsrc;
     }
 
-    private MemoryStream ConverToMemoryStream(Stream stream)
+    private MemoryStream ConvertToMemoryStream(Stream stream)
     {
         MemoryStream ms = new MemoryStream();
         stream.CopyTo(ms);

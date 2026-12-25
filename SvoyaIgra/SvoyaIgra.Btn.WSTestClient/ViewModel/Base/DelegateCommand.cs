@@ -5,7 +5,7 @@ namespace SvoyaIgra.Btn.WSTestClient.ViewModel.Base
 {
     public class DelegateCommand : ICommand
     {
-        //These delegates store methods to be called that contains the body of the Execute and CanExecue methods
+        //These delegates store methods to be called that contains the body of the Execute and CanExecute methods
         //for each particular instance of DelegateCommand.
         private readonly Predicate<object> _canExecute;
         private readonly Action<object> _Execute;

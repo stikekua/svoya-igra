@@ -56,7 +56,7 @@ namespace SvoyaIgra.WebSocketProvider.Server
             }
         }
 
-        public void Brodcast(string message)
+        public void Broadcast(string message)
         {
             _wssv.WebSocketServices["/"].Sessions.Broadcast(message);
         }

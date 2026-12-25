@@ -381,7 +381,7 @@ public static partial class Program
                 vm.PlayFinalMusicCommand.Execute(null);
                 await Step(1000);
                 Check(File.Exists(App.ServiceProvider.GetRequiredService<PlayScreenMedia>().FinalMusicFile), "final music file found");
-                vm.StopMediaInQustionCommand.Execute("Play");
+                vm.StopMediaInQuestionCommand.Execute("Play");
                 await FinalBets(vm);
             }
 
@@ -1285,17 +1285,17 @@ public static partial class Program
 
         if (q.QuestionType is QuestionTypeEnum.Picture or QuestionTypeEnum.PictureSeries)
         {
-            vm.ShowPictureInQustionCommand.Execute(MultimediaForEnum.Question);
+            vm.ShowPictureInQuestionCommand.Execute(MultimediaForEnum.Question);
             await Step(1000);
             Check(vm.ImageSourceQuestion != null, $"{name}: picture loaded");
         }
         if (q.QuestionType is QuestionTypeEnum.Musical or QuestionTypeEnum.Video)
         {
-            vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+            vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
             await Step(2000);
             var element = Player(q.QuestionType == QuestionTypeEnum.Musical ? MediaRole.Music : MediaRole.Video);
             Check(element?.Source != null, $"{name}: media element got its file (behaviors work)");
-            vm.StopMediaInQustionCommand.Execute(null);
+            vm.StopMediaInQuestionCommand.Execute(null);
         }
 
         if (q.IsSpecial)
@@ -1793,7 +1793,7 @@ public static partial class Program
             var msg = JsonSerializer.Deserialize<Message>(message);
             if (msg?.Data == null) return;
             QueueOperator.ProcessMessage(msg.Data);
-            server.Brodcast(QueueOperator.MakeWsMessage());
+            server.Broadcast(QueueOperator.MakeWsMessage());
         };
         server.Start();
         return server;

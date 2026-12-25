@@ -83,7 +83,7 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void ShowChoicePicture()
         {
-            if (Guid.TryParse(CurrentQuestion.MediaLink, out var media) && media != Guid.Empty) ShowPictureInQustionMethod(MultimediaForEnum.Question);
+            if (Guid.TryParse(CurrentQuestion.MediaLink, out var media) && media != Guid.Empty) ShowPictureInQuestionMethod(MultimediaForEnum.Question);
         }
 
         /// <summary>The host clicks the option the player named (its button, or the keys 1–4).</summary>

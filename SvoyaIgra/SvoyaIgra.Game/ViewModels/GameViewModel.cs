@@ -318,9 +318,9 @@ namespace SvoyaIgra.Game.ViewModels
         void IFinalGame.EnterFinalQuestion(Question question)
         {
             CurrentQuestion = question;
-            _settingsBeforeFinal ??= (PlayerSelectionMode, AutoCloseuestionOnPositiveAnswer, AutoNextPLayerOnNegativeAnswer);
-            AutoCloseuestionOnPositiveAnswer = false;
-            AutoNextPLayerOnNegativeAnswer = false;
+            _settingsBeforeFinal ??= (PlayerSelectionMode, AutoCloseQuestionOnPositiveAnswer, AutoNextPlayerOnNegativeAnswer);
+            AutoCloseQuestionOnPositiveAnswer = false;
+            AutoNextPlayerOnNegativeAnswer = false;
             PlayerSelectionMode = PlayerSelectionModeEnum.Manual;
             GamePhase = (int)GamePhaseEnum.Question;
         }
@@ -370,8 +370,8 @@ namespace SvoyaIgra.Game.ViewModels
             if (_settingsBeforeFinal is not { } before) return;
             _settingsBeforeFinal = null;
             PlayerSelectionMode = before.Mode;
-            AutoCloseuestionOnPositiveAnswer = before.AutoClose;
-            AutoNextPLayerOnNegativeAnswer = before.AutoNext;
+            AutoCloseQuestionOnPositiveAnswer = before.AutoClose;
+            AutoNextPlayerOnNegativeAnswer = before.AutoNext;
         }
 
         #endregion
@@ -642,11 +642,11 @@ namespace SvoyaIgra.Game.ViewModels
         public RelayCommand OpenQuestionCommand { get; set; }
         public RelayCommand CloseQuestionCommand { get; set; }
 
-        public RelayCommand ShowPictureInQustionCommand { get; set; }
+        public RelayCommand ShowPictureInQuestionCommand { get; set; }
         public RelayCommand NextInPictureSeriesCommand { get; set; }
         
-        public RelayCommand PlayMediaInQustionCommand { get; set; }
-        public RelayCommand StopMediaInQustionCommand { get; set; }
+        public RelayCommand PlayMediaInQuestionCommand { get; set; }
+        public RelayCommand StopMediaInQuestionCommand { get; set; }
 
         public RelayCommand PlayFinalMusicCommand { get; set; }
 
@@ -899,30 +899,30 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
-        bool _autoCloseuestionOnPositiveAnswer = true;
-        public bool AutoCloseuestionOnPositiveAnswer
+        bool _autoCloseQuestionOnPositiveAnswer = true;
+        public bool AutoCloseQuestionOnPositiveAnswer
         {
-            get { return _autoCloseuestionOnPositiveAnswer; }
+            get { return _autoCloseQuestionOnPositiveAnswer; }
             set
             {
-                if (_autoCloseuestionOnPositiveAnswer != value)
+                if (_autoCloseQuestionOnPositiveAnswer != value)
                 {
-                    _autoCloseuestionOnPositiveAnswer = value;
-                    OnPropertyChanged(nameof(AutoCloseuestionOnPositiveAnswer));
+                    _autoCloseQuestionOnPositiveAnswer = value;
+                    OnPropertyChanged(nameof(AutoCloseQuestionOnPositiveAnswer));
                 }
             }
         }
 
-        bool _autoNextPLayerOnNegativeAnswer = true;
-        public bool AutoNextPLayerOnNegativeAnswer
+        bool _autoNextPlayerOnNegativeAnswer = true;
+        public bool AutoNextPlayerOnNegativeAnswer
         {
-            get { return _autoNextPLayerOnNegativeAnswer; }
+            get { return _autoNextPlayerOnNegativeAnswer; }
             set
             {
-                if (_autoNextPLayerOnNegativeAnswer != value)
+                if (_autoNextPlayerOnNegativeAnswer != value)
                 {
-                    _autoNextPLayerOnNegativeAnswer = value;
-                    OnPropertyChanged(nameof(AutoNextPLayerOnNegativeAnswer));
+                    _autoNextPlayerOnNegativeAnswer = value;
+                    OnPropertyChanged(nameof(AutoNextPlayerOnNegativeAnswer));
                 }
             }
         }
@@ -996,12 +996,12 @@ namespace SvoyaIgra.Game.ViewModels
             
             OpenQuestionCommand = new RelayCommand(OpenQuestionMethod);
             CloseQuestionCommand = new RelayCommand(CloseQuestionMethod);
-            ShowPictureInQustionCommand = new RelayCommand(ShowPictureInQustionMethod);
+            ShowPictureInQuestionCommand = new RelayCommand(ShowPictureInQuestionMethod);
             NextInPictureSeriesCommand = new RelayCommand(NextInPictureSeriesMethod);
             ChangePlayerScoreCommand = new RelayCommand(ChangePlayerScoreMethod);
             SelectPlayerCommand = new RelayCommand(SelectPlayerMethod);
-            PlayMediaInQustionCommand = new RelayCommand(PlayMediaInQustionMethod);
-            StopMediaInQustionCommand = new RelayCommand(_ => _media.Stop());
+            PlayMediaInQuestionCommand = new RelayCommand(PlayMediaInQuestionMethod);
+            StopMediaInQuestionCommand = new RelayCommand(_ => _media.Stop());
             PlayFinalMusicCommand = new RelayCommand(_ => _media.PlayFinalMusic());
             
 
@@ -1108,7 +1108,7 @@ namespace SvoyaIgra.Game.ViewModels
                     ImageSourceQuestion = null;
                     LoadAnswer();
 
-                    if (CurrentQuestion.QuestionType == QuestionTypeEnum.Picture) ShowPictureInQustionMethod(MultimediaForEnum.Question);
+                    if (CurrentQuestion.QuestionType == QuestionTypeEnum.Picture) ShowPictureInQuestionMethod(MultimediaForEnum.Question);
                     else if (CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries) LoadPictureSeries();
                     else if (CurrentQuestion.QuestionType == QuestionTypeEnum.Choice) LoadChoice();
                     break;
@@ -1162,9 +1162,9 @@ namespace SvoyaIgra.Game.ViewModels
         {
             PictureSeriesBitmaps = new ObservableCollection<BitmapImage>();
             string multimediaId = CurrentQuestion.MediaLink;
-            var mutimediaCfg = _multimediaService.GetMultimediaConfig(multimediaId);
+            var multimediaCfg = _multimediaService.GetMultimediaConfig(multimediaId);
 
-            foreach (var fileName in mutimediaCfg.QuestionFiles.Order(StringComparer.Ordinal).Where(IsPictureFile))
+            foreach (var fileName in multimediaCfg.QuestionFiles.Order(StringComparer.Ordinal).Where(IsPictureFile))
             {
                 if (_multimediaService.GetMultimediaPath(multimediaId, MultimediaForEnum.Question, fileName).path is { } path && GetBitmapImage(path) is { } bitmap)
                     PictureSeriesBitmaps.Add(bitmap);
@@ -1193,15 +1193,15 @@ namespace SvoyaIgra.Game.ViewModels
         private void LogMissingMedia(MultimediaForEnum mediaFor) =>
             Log($"No {mediaFor.ToString().ToLowerInvariant()} media file: {CurrentQuestion.TopicName} {CurrentQuestion.Price}");
 
-        private void ShowPictureInQustionMethod(object obj)
+        private void ShowPictureInQuestionMethod(object obj)
         {
             MultimediaForEnum questionFor = (MultimediaForEnum)obj;
-            var mutimedia = FirstMediaFile(questionFor);
-            if (mutimedia.path == null) LogMissingMedia(questionFor);
+            var multimedia = FirstMediaFile(questionFor);
+            if (multimedia.path == null) LogMissingMedia(questionFor);
 
-            if (mutimedia.mediaType == MediaType.Image)
+            if (multimedia.mediaType == MediaType.Image)
             {
-                ImageSourceQuestion = GetBitmapImage(mutimedia.path);
+                ImageSourceQuestion = GetBitmapImage(multimedia.path);
             }
             else
             {
@@ -1247,7 +1247,7 @@ namespace SvoyaIgra.Game.ViewModels
             if (SelectedPlayerIndex < 0 || obj is not ("+" or "-")) return;
             var isRight = obj is "+";
             var outcome = AnswerRules.After(new AnswerSituation(isRight, IsChoiceQuestionOpen, IsChoiceDecided, IsSpecialQuestionOpen,
-                IsManualSelection, IsQuestion && AutoCloseuestionOnPositiveAnswer, AutoNextPLayerOnNegativeAnswer,
+                IsManualSelection, IsQuestion && AutoCloseQuestionOnPositiveAnswer, AutoNextPlayerOnNegativeAnswer,
                 IsLastInQueue: AnswerQueue.Count > 0 && AnswerQueue[^1].IsCurrent));
 
             var delta = isRight ? ScoreToChange : -ScoreToChange;
@@ -1333,7 +1333,7 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(CurrentRoundQuestions));
         }
 
-        private void PlayMediaInQustionMethod(object obj)
+        private void PlayMediaInQuestionMethod(object obj)
         {
             MultimediaForEnum questionFor = (MultimediaForEnum)obj;
             var whatToPlay = FirstMediaFile(questionFor);

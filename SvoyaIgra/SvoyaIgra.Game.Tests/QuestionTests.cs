@@ -101,7 +101,7 @@ public sealed class QuestionTests : IDisposable
     [Fact]
     public void The_right_option_gives_the_price_and_is_shown_until_the_host_closes()
     {
-        _game.Vm.AutoCloseuestionOnPositiveAnswer = true;
+        _game.Vm.AutoCloseQuestionOnPositiveAnswer = true;
         OpenChoice();
         _game.Hub(1, Red);
         _game.Vm.ChooseOption(1);
@@ -178,7 +178,7 @@ public sealed class QuestionTests : IDisposable
         _game.Files.Add(question, MultimediaForEnum.Question, "tune.mp3", MediaType.Audio);
         _game.Open(0, 1);
         Assert.DoesNotContain("Music tune.mp3", _game.Media.Calls);
-        _game.Vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+        _game.Vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
         Assert.Contains("Music tune.mp3", _game.Media.Calls);
         _game.Close();
 
@@ -192,7 +192,7 @@ public sealed class QuestionTests : IDisposable
     {
         _game.Vm.CurrentRoundQuestions[0].Questions[0].QuestionType = QuestionTypeEnum.Musical;
         _game.Open(0, 1);
-        _game.Vm.PlayMediaInQustionCommand.Execute(MultimediaForEnum.Question);
+        _game.Vm.PlayMediaInQuestionCommand.Execute(MultimediaForEnum.Question);
 
         Assert.Contains(_game.Vm.GameLog, e => e.Text.StartsWith("No question media file"));
     }
