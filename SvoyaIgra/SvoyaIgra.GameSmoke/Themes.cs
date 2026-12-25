@@ -624,7 +624,7 @@ public static partial class Program
         vm.ImageSourceQuestion = pixels;
         await Step(200);
         Check(!Behind().IsVisible, $"{theme}: nothing of the picture under its topic and price");
-        await WaitFor(() => !vm.IsQuestionIntroShown, "the topic and price give way to the picture");
+        await WaitFor(() => !vm.IntroTime.IsRunning, "the topic and price give way to the picture");
         await shot("picture");
         Check(Behind().IsVisible && (Behind().Background is LinearGradientBrush) == (theme == "Jeopardy"), $"{theme}: {(theme == "Jeopardy" ? "a gradient" : "the background of the theme")} behind the picture (got {Behind().Background})");
         vm.CloseQuestionCommand.Execute(null);
@@ -731,11 +731,11 @@ public static partial class Program
         vm.QuestionIntroSeconds = 3;
         vm.OpenQuestionCommand.Execute(text);
         await Step(300);
-        var from = vm.QuestionIntroTimeLeft;
+        var from = vm.IntroTime.SecondsLeft;
         SaveScreenshot("CockpitWindow", Path.Combine(ThemeShots, "cockpit-wait.png"));
         await Shot("intro");
-        await WaitFor(() => !vm.IsQuestionIntroShown || vm.QuestionIntroTimeLeft < from, "the cockpit counts the seconds down");
-        await WaitFor(() => !vm.IsQuestionIntroShown, "the topic and price give way to the question");
+        await WaitFor(() => !vm.IntroTime.IsRunning || vm.IntroTime.SecondsLeft < from, "the cockpit counts the seconds down");
+        await WaitFor(() => !vm.IntroTime.IsRunning, "the topic and price give way to the question");
         Check(vm.IsTimeToRead, $"{theme}: the cockpit says to read the question");
         await Shot("question");
         SaveScreenshot("CockpitWindow", Path.Combine(ThemeShots, "cockpit-read.png"));

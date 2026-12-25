@@ -108,7 +108,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (!IsChoiceQuestionOpen) return;
             foreach (var option in ChoiceOptions) option.IsRevealed = option.IsRight;
-            StopQuestionTimer();
+            QuestionTime.Stop();
             NotifySpecial();
             NotifyChoice();
         }

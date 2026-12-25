@@ -41,11 +41,11 @@ public sealed class QuestionTests : IDisposable
         _game.Vm.ChooseSpecialPlayerCommand.Execute(Green);
         _game.Vm.ScoreBoardText = "500";
         _game.Vm.SetReadyForAnswersCommand.Execute(null);
-        Assert.True(_game.Vm.IsQuestionTimerRunning);
+        Assert.True(_game.Vm.QuestionTime.IsRunning);
         _game.Wrong();
 
         Assert.Equal([0, -500, 0, 0], _game.Scores);
-        Assert.False(_game.Vm.IsQuestionTimerRunning);
+        Assert.False(_game.Vm.QuestionTime.IsRunning);
         Assert.Equal(-1, _game.Vm.SelectedPlayerIndex);
         _game.Close();
         Assert.Equal(["Player Green"], _game.Vm.Choosers.Select(p => p.Name));

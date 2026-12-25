@@ -72,9 +72,9 @@ public sealed class FinalTests : IDisposable
         Assert.False(_game.Vm.FinalBetCorrectCommand.CanExecute(_game.Vm.FinalBets[Red])); // not before the question
         Step(FinalStage.Question);
         Step(FinalStage.Time);
-        Assert.True(_game.Vm.IsQuestionTimerRunning);
+        Assert.True(_game.Vm.QuestionTime.IsRunning);
         Step(FinalStage.Answer);
-        Assert.False(_game.Vm.IsQuestionTimerRunning);
+        Assert.False(_game.Vm.QuestionTime.IsRunning);
         Assert.True(_game.Vm.IsAnswerShown);
 
         _game.Vm.FinalBetWrongCommand.Execute(_game.Vm.FinalBets[Red]);

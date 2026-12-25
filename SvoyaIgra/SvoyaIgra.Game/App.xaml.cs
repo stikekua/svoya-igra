@@ -61,6 +61,7 @@ namespace SvoyaIgra.Game
 
                 // Register all ViewModels.
                 services.AddSingleton<ButtonsViewModel>();
+                services.AddSingleton(TimeProvider.System);
                 services.AddSingleton<GameViewModel>();
                 services.AddSingleton<QuestionsSetupViewModel>();
                 services.AddSingleton<ThemeViewModel>();

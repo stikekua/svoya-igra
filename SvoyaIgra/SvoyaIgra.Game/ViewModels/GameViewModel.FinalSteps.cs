@@ -69,7 +69,7 @@ namespace SvoyaIgra.Game.ViewModels
                         return without.Count > 0 ? $"Write down the bets. No bet yet: {string.Join(", ", without)}" : "All bets are written down: show the question.";
                     case FinalStage.Question: return "Read the question, then start the time.";
                     case FinalStage.Time:
-                        return IsQuestionTimerRunning ? "The players think." : "Time is up: listen to the answers, then show the right one.";
+                        return QuestionTime.IsRunning ? "The players think." : "Time is up: listen to the answers, then show the right one.";
                     default: return "Mark who was right.";
                 }
             }
@@ -91,7 +91,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             if (!CanGoFinalStep(stage)) return;
             _media.Stop();
-            StopQuestionTimer();
+            QuestionTime.Stop();
             if (stage != FinalStage.Answer) HideFinalAnswer();
             if (FinalStage == FinalStage.Bets && stage != FinalStage.Bets)
             {
@@ -99,7 +99,7 @@ namespace SvoyaIgra.Game.ViewModels
                 var bets = FinalBets.Where(r => r is { IsPlaying: true, IsLocked: false }).Select(r => $"{r.Name} {r.Bet}").ToList();
                 if (bets.Count > 0) Log($"Final bets: {string.Join(", ", bets)}");
             }
-            if (stage == FinalStage.Time) RunTimer(FinalTimerSeconds);
+            if (stage == FinalStage.Time) QuestionTime.Start(FinalTimerSeconds);
             if (stage == FinalStage.Answer) ShowAnswer();
             FinalStage = stage;
         }

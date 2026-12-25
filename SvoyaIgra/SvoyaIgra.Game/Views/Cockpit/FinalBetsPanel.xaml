@@ -38,9 +38,9 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
             <DockPanel Margin="0 8 0 12" MinHeight="34">
-                <Border DockPanel.Dock="Right" CornerRadius="4" Padding="12 2" Margin="10 0 0 0" VerticalAlignment="Center" Background="{Binding QuestionTimerColor}"
-                        Visibility="{Binding IsQuestionTimerRunning, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <TextBlock FontSize="22" FontWeight="Bold" Foreground="White"><Run Text="{Binding QuestionTimeLeft, Mode=OneWay}"/><Run Text=" s"/></TextBlock>
+                <Border DockPanel.Dock="Right" CornerRadius="4" Padding="12 2" Margin="10 0 0 0" VerticalAlignment="Center" Background="{Binding QuestionTime.Color}"
+                        Visibility="{Binding QuestionTime.IsRunning, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock FontSize="22" FontWeight="Bold" Foreground="White"><Run Text="{Binding QuestionTime.SecondsLeft, Mode=OneWay}"/><Run Text=" s"/></TextBlock>
                 </Border>
                 <TextBlock Text="{Binding FinalHint}" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center"/>
             </DockPanel>

@@ -2,26 +2,26 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              IsHitTestVisible="False">
-    <!-- Play screen: the question timer as bars on the four edges (GameViewModel.QuestionTimeFraction),
+    <!-- Play screen: the question timer as bars on the four edges (GameViewModel.QuestionTime.Fraction),
          shrinking to the middle of each edge; green, orange under half, red under a fifth. -->
     <UserControl.Resources>
         <Style TargetType="Rectangle">
-            <Setter Property="Fill" Value="{Binding QuestionTimerColor}"/>
+            <Setter Property="Fill" Value="{Binding QuestionTime.Color}"/>
             <Setter Property="RenderTransformOrigin" Value="0.5 0.5"/>
         </Style>
     </UserControl.Resources>
     <Grid>
         <Rectangle Height="16" VerticalAlignment="Top">
-            <Rectangle.RenderTransform><ScaleTransform ScaleX="{Binding QuestionTimeFraction}"/></Rectangle.RenderTransform>
+            <Rectangle.RenderTransform><ScaleTransform ScaleX="{Binding QuestionTime.Fraction}"/></Rectangle.RenderTransform>
         </Rectangle>
         <Rectangle Height="16" VerticalAlignment="Bottom">
-            <Rectangle.RenderTransform><ScaleTransform ScaleX="{Binding QuestionTimeFraction}"/></Rectangle.RenderTransform>
+            <Rectangle.RenderTransform><ScaleTransform ScaleX="{Binding QuestionTime.Fraction}"/></Rectangle.RenderTransform>
         </Rectangle>
         <Rectangle Width="16" HorizontalAlignment="Left">
-            <Rectangle.RenderTransform><ScaleTransform ScaleY="{Binding QuestionTimeFraction}"/></Rectangle.RenderTransform>
+            <Rectangle.RenderTransform><ScaleTransform ScaleY="{Binding QuestionTime.Fraction}"/></Rectangle.RenderTransform>
         </Rectangle>
         <Rectangle Width="16" HorizontalAlignment="Right">
-            <Rectangle.RenderTransform><ScaleTransform ScaleY="{Binding QuestionTimeFraction}"/></Rectangle.RenderTransform>
+            <Rectangle.RenderTransform><ScaleTransform ScaleY="{Binding QuestionTime.Fraction}"/></Rectangle.RenderTransform>
         </Rectangle>
     </Grid>
 </UserControl>

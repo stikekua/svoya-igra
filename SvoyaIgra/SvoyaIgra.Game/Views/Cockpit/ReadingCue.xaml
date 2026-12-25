@@ -12,9 +12,9 @@
     <!-- When to read a regular question: the seconds left while the play screen shows its topic and price, then "read".
          The place is kept until the question closes, so that the text under it does not move. DataContext: GameViewModel. -->
     <Grid Height="48" Margin="0 10 0 0" Visibility="{Binding HasReadingCue, Converter={StaticResource CueVisibility}}">
-        <Border Background="#FFE082" CornerRadius="4" Padding="14 0" Visibility="{Binding IsQuestionIntroShown, Converter={StaticResource CueVisibility}}">
+        <Border Background="#FFE082" CornerRadius="4" Padding="14 0" Visibility="{Binding IntroTime.IsRunning, Converter={StaticResource CueVisibility}}">
             <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{Binding QuestionIntroTimeLeft}" FontSize="34" MinWidth="40"/>
+                <TextBlock Text="{Binding IntroTime.SecondsLeft}" FontSize="34" MinWidth="40"/>
                 <TextBlock Text="Wait: topic and price on the screen"/>
             </StackPanel>
         </Border>

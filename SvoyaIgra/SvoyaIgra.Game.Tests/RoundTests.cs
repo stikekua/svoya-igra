@@ -129,16 +129,16 @@ public sealed class RoundTests : IDisposable
     public void Ready_starts_the_time_once_and_the_answer_stops_it()
     {
         _game.Open(0, 1);
-        Assert.False(_game.Vm.IsQuestionTimerRunning);
+        Assert.False(_game.Vm.QuestionTime.IsRunning);
         Assert.True(_game.Vm.IsTimeToRead);
 
         _game.Vm.SetReadyForAnswersCommand.Execute(null);
-        Assert.True(_game.Vm.IsQuestionTimerRunning);
+        Assert.True(_game.Vm.QuestionTime.IsRunning);
         Assert.False(_game.Vm.IsTimeToRead);
 
         _game.Vm.ShowAnswerCommand.Execute(null);
         _game.Vm.SetReadyForAnswersCommand.Execute(null);
-        Assert.False(_game.Vm.IsQuestionTimerRunning);
+        Assert.False(_game.Vm.QuestionTime.IsRunning);
     }
 
     [Fact]

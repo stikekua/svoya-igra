@@ -300,7 +300,7 @@ public static partial class Program
             if (phase == GamePhaseEnum.FinalRound)
             {
                 await FinalStrike(vm, dal, sessionId);
-                Check(!vm.IsQuestionTimerRunning, "no question timer in the final");
+                Check(!vm.QuestionTime.IsRunning, "no question timer in the final");
                 Check(vm.IsFinalQuestionOpen && vm.NextPhase == GamePhaseEnum.Results && vm.BackPhase == GamePhaseEnum.FinalRound,
                     $"in the final Next goes to Results and Back to the strike screen (got {vm.NextPhase} / {vm.BackPhase})");
                 CheckCockpitLayout(vm, GamePhaseEnum.Question);
@@ -945,15 +945,15 @@ public static partial class Program
         waiting.Bet = 1;
         vm.GoFinalStepCommand.Execute(FinalStage.Question);
         await Step(500);
-        Check(!vm.IsFinalPanelShown && Texts("TextQuestion").Contains(vm.CurrentQuestion.QuestionText) && !vm.IsQuestionTimerRunning, "Show question: the question, no time yet");
+        Check(!vm.IsFinalPanelShown && Texts("TextQuestion").Contains(vm.CurrentQuestion.QuestionText) && !vm.QuestionTime.IsRunning, "Show question: the question, no time yet");
         Check(vm.GameLog.Any(e => e.Text.StartsWith("Final bets:") && e.Text.Contains($"{green.Name} {green.Bet}")), "the bets are in the log");
         CheckScoresOnScreen(vm, "the final question");
         vm.FinalTimerSeconds = 5;
         vm.GoFinalStepCommand.Execute(FinalStage.Time);
         await Step(700);
-        Check(vm.IsQuestionTimerRunning && vm.QuestionTimeLeft is > 0 and <= 5 && Views().Contains("QuestionTimerBars"), $"the final has its own time (left {vm.QuestionTimeLeft})");
+        Check(vm.QuestionTime.IsRunning && vm.QuestionTime.SecondsLeft is > 0 and <= 5 && Views().Contains("QuestionTimerBars"), $"the final has its own time (left {vm.QuestionTime.SecondsLeft})");
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-cockpit-final-time.png"));
-        await WaitFor(() => !vm.IsQuestionTimerRunning, "the time of the final runs out");
+        await WaitFor(() => !vm.QuestionTime.IsRunning, "the time of the final runs out");
         Check(vm.FinalHint.Contains("Time is up"), $"the hint says that the time is up (got '{vm.FinalHint}')");
         vm.GoFinalStepCommand.Execute(FinalStage.Answer);
         await Step(500);
@@ -1194,17 +1194,17 @@ public static partial class Program
         if (!q.IsSpecial)
         {
             var intro = Texts("QuestionIntro");
-            Check(vm.IsQuestionIntroShown && intro.Contains(q.TopicName) && intro.Contains(q.Price.ToString()),
+            Check(vm.IntroTime.IsRunning && intro.Contains(q.TopicName) && intro.Contains(q.Price.ToString()),
                 $"{name}: the play screen shows the topic and price first (got {string.Join(", ", intro)})");
             Check(!Views().Contains("TextQuestion") && !Views().Contains("PictureQuestion"), $"{name}: the question waits behind the topic and price");
             if (first) SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-intro.png"));
             var cue = Texts("ReadingCue");
-            Check(!vm.IsQuestionIntroShown || (vm.QuestionIntroTimeLeft is 1 or 2 && !vm.IsTimeToRead && cue.Any(t => t.StartsWith("Wait")) && !cue.Any(t => t.Contains("Read the question"))),
-                $"{name}: the cockpit counts down to the question (left {vm.QuestionIntroTimeLeft}, got {string.Join(" | ", cue)})");
-            await WaitFor(() => !vm.IsQuestionIntroShown && !Views().Contains("QuestionIntro"), $"{name}: the topic and price give way to the question");
+            Check(!vm.IntroTime.IsRunning || (vm.IntroTime.SecondsLeft is 1 or 2 && !vm.IsTimeToRead && cue.Any(t => t.StartsWith("Wait")) && !cue.Any(t => t.Contains("Read the question"))),
+                $"{name}: the cockpit counts down to the question (left {vm.IntroTime.SecondsLeft}, got {string.Join(" | ", cue)})");
+            await WaitFor(() => !vm.IntroTime.IsRunning && !Views().Contains("QuestionIntro"), $"{name}: the topic and price give way to the question");
             Check(vm.IsTimeToRead && Texts("ReadingCue") is var read && read.Any(t => t.Contains("Read the question")) && !read.Any(t => t.StartsWith("Wait")), $"{name}: then the cockpit says to read it");
         }
-        else Check(!vm.IsQuestionIntroShown, $"{name}: a special question keeps its own intro, no topic and price");
+        else Check(!vm.IntroTime.IsRunning, $"{name}: a special question keeps its own intro, no topic and price");
         await Step(1500);
         Log($"  opened: {Views()}");
         Check(vm.GamePhase == (int)GamePhaseEnum.Question, $"{name}: question phase");
@@ -1236,7 +1236,7 @@ public static partial class Program
             _ => "TextQuestion",
         };
         Check(Views().Contains(expectedView), $"{name}: shows {expectedView}");
-        Check(!vm.IsQuestionTimerRunning && !Views().Contains("QuestionTimerBars"), $"{name}: no timer before Ready (RCA)");
+        Check(!vm.QuestionTime.IsRunning && !Views().Contains("QuestionTimerBars"), $"{name}: no timer before Ready (RCA)");
         string[] expectedBlocks = q.QuestionType switch
         {
             QuestionTypeEnum.PictureSeries => ["Picture series", "Answer"],
@@ -1306,26 +1306,26 @@ public static partial class Program
 
         vm.SetReadyForAnswersCommand.Execute(null);
         await Step(800);
-        Check(vm.IsQuestionTimerRunning && Views().Contains("QuestionTimerBars"), $"{name}: Ready (RCA) starts the timer");
-        var fraction = vm.QuestionTimeFraction;
+        Check(vm.QuestionTime.IsRunning && Views().Contains("QuestionTimerBars"), $"{name}: Ready (RCA) starts the timer");
+        var fraction = vm.QuestionTime.Fraction;
         await Step(1000);
-        Check(vm.QuestionTimeFraction < fraction, $"{name}: the timer bars shrink ({fraction:0.00} -> {vm.QuestionTimeFraction:0.00})");
+        Check(vm.QuestionTime.Fraction < fraction, $"{name}: the timer bars shrink ({fraction:0.00} -> {vm.QuestionTime.Fraction:0.00})");
         if (first)
         {
             SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-timer.png"));
-            await WaitFor(() => !vm.IsQuestionTimerRunning, $"{name}: the timer runs out");
+            await WaitFor(() => !vm.QuestionTime.IsRunning, $"{name}: the timer runs out");
             Check(!Views().Contains("QuestionTimerBars") && vm.GameLog.Any(e => e.Text.StartsWith("Time is up")), $"{name}: time up: bars gone, logged");
             vm.SetReadyForAnswersCommand.Execute(null);
             await Step(500);
-            Check(!vm.IsQuestionTimerRunning, $"{name}: Ready again after time is up does not restart the timer");
+            Check(!vm.QuestionTime.IsRunning, $"{name}: Ready again after time is up does not restart the timer");
             vm.QuestionTimerSeconds = 20;
         }
         else
         {
-            var running = vm.QuestionTimeFraction;
+            var running = vm.QuestionTime.Fraction;
             vm.SetReadyForAnswersCommand.Execute(null);
             await Step(300);
-            Check(vm.IsQuestionTimerRunning && vm.QuestionTimeFraction < running, $"{name}: Ready again keeps the running timer ({running:0.00} -> {vm.QuestionTimeFraction:0.00})");
+            Check(vm.QuestionTime.IsRunning && vm.QuestionTime.Fraction < running, $"{name}: Ready again keeps the running timer ({running:0.00} -> {vm.QuestionTime.Fraction:0.00})");
         }
         buzzer.Send("Blue");
         await Step(1200);
@@ -1350,7 +1350,7 @@ public static partial class Program
         vm.CloseQuestionCommand.Execute(null);
         await Step(1500);
         Check(vm.GamePhase != (int)GamePhaseEnum.Question, $"{name}: closes back to the round");
-        Check(!vm.IsQuestionTimerRunning, $"{name}: closing stops the timer");
+        Check(!vm.QuestionTime.IsRunning, $"{name}: closing stops the timer");
     }
 
     /// <summary>
@@ -1369,7 +1369,7 @@ public static partial class Program
         vm.SetReadyForAnswersCommand.Execute(null);
         buzzer.Send("Blue");
         await Step(1000);
-        Check(!vm.IsQuestionTimerRunning && vm.SelectedPlayerIndex == -1 && vm.AnswerQueue.Count == 0, $"{name}: nobody plays until the host says who, whoever presses");
+        Check(!vm.QuestionTime.IsRunning && vm.SelectedPlayerIndex == -1 && vm.AnswerQueue.Count == 0, $"{name}: nobody plays until the host says who, whoever presses");
 
         vm.Players[green].Score = 5000; // enough to bid
         var others = vm.Players.Where((_, i) => i != green).Select(p => p.Score).ToList();
@@ -1412,7 +1412,7 @@ public static partial class Program
         }
         else vm.SetReadyForAnswersCommand.Execute(null);
         await Step(800);
-        Check(vm.IsQuestionTimerRunning && Views().Contains("QuestionTimerBars"), $"{name}: the player's time starts");
+        Check(vm.QuestionTime.IsRunning && Views().Contains("QuestionTimerBars"), $"{name}: the player's time starts");
         Check(vm.SelectedPlayerIndex == green && vm.IsAvailableForScoreChange, $"{name}: the chosen player stays chosen");
         Check(vm.GameLog.Any(e => e.Text == $"{q.SpecialityType}: plays for {amount}" && e.PlayerName == vm.Players[green].Name), $"{name}: the log says who plays and for how much");
 
@@ -1426,7 +1426,7 @@ public static partial class Program
         Check(recorded.Player == green && recorded.Delta == (right ? amount : -amount) && recorded.Question?.Special == q.SpecialityType.ToString()
               && recorded.Question.Price == (bid ? q.Price : amount), $"{name}: recorded with its question (got {recorded.Delta} on {recorded.Question?.Topic} {recorded.Question?.Price})");
         if (!right)
-            Check(vm.IsQuestion && vm.SelectedPlayerIndex == -1 && !vm.IsQuestionTimerRunning && !vm.IsAvailableForScoreChange,
+            Check(vm.IsQuestion && vm.SelectedPlayerIndex == -1 && !vm.QuestionTime.IsRunning && !vm.IsAvailableForScoreChange,
                 $"{name}: after a wrong answer the question waits to be closed, nobody else answers");
         _questionsPlayed++;
 
@@ -1482,7 +1482,7 @@ public static partial class Program
         await Step(800);
         _scoreChanges++;
         Check(vm.Players[red].Score == redBefore + (lastOneLeft ? -q.Price : q.Price), $"{name}: Red {(lastOneLeft ? "loses" : "gets")} {q.Price} (score {redBefore} -> {vm.Players[red].Score})");
-        Check(vm.IsQuestion && vm.ChoiceOptions[1].IsRevealed && vm.SelectedPlayerIndex == -1 && !vm.IsQuestionTimerRunning, $"{name}: the right option lights up, the time stops, the question stays open");
+        Check(vm.IsQuestion && vm.ChoiceOptions[1].IsRevealed && vm.SelectedPlayerIndex == -1 && !vm.QuestionTime.IsRunning, $"{name}: the right option lights up, the time stops, the question stays open");
         vm.SetReadyForAnswersCommand.Execute(null);
         buzzer.Send("Green");
         await Step(800);

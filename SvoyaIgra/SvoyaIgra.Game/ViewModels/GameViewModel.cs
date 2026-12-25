@@ -164,7 +164,7 @@ namespace SvoyaIgra.Game.ViewModels
                         OnPropertyChanged(nameof(IsGameStarted));
                     }
                     if (IsQuestion) IsSetupOverlayShown = false;
-                    else { HideQuestionIntro(); StopQuestionTimer(); RestoreSettingsAfterFinal(); }
+                    else { IntroTime.Stop(); QuestionTime.Stop(); RestoreSettingsAfterFinal(); }
 
                     Guard("Media", () => _media.Stop()); // the play screen only hides its views: what still plays has to be stopped
                     Guard(GamePhases.Name((GamePhaseEnum)value), GamePhaseUpdate); // the phase has changed, whatever fails in showing it
@@ -447,41 +447,9 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
-        bool _isQuestionTimerRunning;
-        public bool IsQuestionTimerRunning
-        {
-            get => _isQuestionTimerRunning;
-            private set
-            {
-                if (_isQuestionTimerRunning == value) return;
-                _isQuestionTimerRunning = value;
-                OnPropertyChanged(nameof(IsQuestionTimerRunning));
-                OnPropertyChanged(nameof(FinalHint));
-            }
-        }
+        /// <summary>The time of the open question, or of the final.</summary>
+        public CountdownViewModel QuestionTime { get; }
 
-        double _questionTimeFraction = 1;
-        /// <summary>Time left as a share of the whole: 1 when the question shows, 0 when time is up.</summary>
-        public double QuestionTimeFraction
-        {
-            get => _questionTimeFraction;
-            private set
-            {
-                _questionTimeFraction = value;
-                OnPropertyChanged(nameof(QuestionTimeFraction));
-                OnPropertyChanged(nameof(QuestionTimeLeft));
-                OnPropertyChanged(nameof(QuestionTimerColor));
-            }
-        }
-
-        public int QuestionTimeLeft => (int)Math.Ceiling(QuestionTimeFraction * _runningTimerSeconds);
-
-        public string QuestionTimerColor =>
-            QuestionTimeFraction > 0.5 ? "#22C55E" : QuestionTimeFraction > 0.2 ? "#F59E0B" : "#EF4444";
-
-        DispatcherTimer _questionTimer;
-        readonly System.Diagnostics.Stopwatch _questionTimerClock = new();
-        int _runningTimerSeconds = 20;
         /// <summary>The timer of the open question has started: it runs once per question, from the first Ready (RCA).</summary>
         bool _questionTimerUsed;
 
@@ -491,33 +459,7 @@ namespace SvoyaIgra.Game.ViewModels
             if (!IsQuestion || IsFinalQuestionOpen || _questionTimerUsed) return;
             _questionTimerUsed = true;
             NotifyReadingCue();
-            RunTimer(QuestionTimerSeconds);
-        }
-
-        private void RunTimer(int seconds)
-        {
-            _runningTimerSeconds = seconds;
-            QuestionTimeFraction = 1;
-            _questionTimerClock.Restart();
-            _questionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-            _questionTimer.Tick += (_, _) =>
-            {
-                var left = 1 - _questionTimerClock.Elapsed.TotalSeconds / _runningTimerSeconds;
-                if (left > 0) { QuestionTimeFraction = left; return; }
-                StopQuestionTimer();
-                QuestionTimeFraction = 0;
-                Log($"Time is up: {CurrentQuestion?.TopicName} {CurrentQuestion?.Price}");
-            };
-            _questionTimer.Start();
-            IsQuestionTimerRunning = true;
-        }
-
-        private void StopQuestionTimer()
-        {
-            _questionTimer?.Stop();
-            _questionTimer = null;
-            _questionTimerClock.Stop();
-            IsQuestionTimerRunning = false;
+            QuestionTime.Start(QuestionTimerSeconds);
         }
 
         #endregion
@@ -651,7 +593,7 @@ namespace SvoyaIgra.Game.ViewModels
         public bool IsPictureSeriesQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.PictureSeries;
         /// <summary>The play screen shows a picture question now: not its topic and price, a special intro or the final's topic.</summary>
         public bool IsPictureOnScreen =>
-            IsQuestion && (IsPictureQuestion || IsPictureSeriesQuestion) && !IsQuestionIntroShown && !IsFinalPanelShown && !IsAnswerScreenShown
+            IsQuestion && (IsPictureQuestion || IsPictureSeriesQuestion) && !IntroTime.IsRunning && !IsFinalPanelShown && !IsAnswerScreenShown
             && !(CurrentQuestion.IsSpecial && CurrentQuestion.SpecialIntroWasNotPlayed);
         public bool IsMusicQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Musical;
         public bool IsVideoQuestion => CurrentQuestion.QuestionType == QuestionTypeEnum.Video;
@@ -816,7 +758,6 @@ namespace SvoyaIgra.Game.ViewModels
 
         #region Question intro
 
-        /// <summary>How long the play screen shows the topic and price before a regular question.</summary>
         int _questionIntroSeconds = 3;
         /// <summary>How long the play screen shows the topic and price before a regular question; set in the setup (0–10 s, 0 = none).</summary>
         public int QuestionIntroSeconds
@@ -831,69 +772,22 @@ namespace SvoyaIgra.Game.ViewModels
             }
         }
 
-        bool _isQuestionIntroShown;
-        /// <summary>The play screen shows the opened question's topic and price instead of the question.</summary>
-        public bool IsQuestionIntroShown
-        {
-            get { return _isQuestionIntroShown; }
-            private set
-            {
-                if (_isQuestionIntroShown == value) return;
-                _isQuestionIntroShown = value;
-                OnPropertyChanged(nameof(IsQuestionIntroShown));
-                OnPropertyChanged(nameof(IsPictureOnScreen));
-                NotifyReadingCue();
-            }
-        }
-
-        int _questionIntroTimeLeft;
-        /// <summary>Seconds until the question replaces its topic and price: the host waits with the reading.</summary>
-        public int QuestionIntroTimeLeft
-        {
-            get => _questionIntroTimeLeft;
-            private set
-            {
-                if (_questionIntroTimeLeft == value) return;
-                _questionIntroTimeLeft = value;
-                OnPropertyChanged(nameof(QuestionIntroTimeLeft));
-            }
-        }
+        /// <summary>
+        /// Runs while the play screen shows the opened question's topic and price instead of the question: the host waits with
+        /// the reading.
+        /// </summary>
+        public CountdownViewModel IntroTime { get; }
 
         /// <summary>A regular round question: the cockpit says when to read it. A special one starts when the host closes its intro.</summary>
         public bool HasReadingCue => IsQuestion && !IsFinalQuestionOpen && CurrentQuestion?.IsSpecial == false;
 
         /// <summary>The question is on the play screen, and Ready was not pressed yet.</summary>
-        public bool IsTimeToRead => HasReadingCue && !IsQuestionIntroShown && !_questionTimerUsed && !IsAnswerShown;
+        public bool IsTimeToRead => HasReadingCue && !IntroTime.IsRunning && !_questionTimerUsed && !IsAnswerShown;
 
         private void NotifyReadingCue()
         {
             OnPropertyChanged(nameof(HasReadingCue));
             OnPropertyChanged(nameof(IsTimeToRead));
-        }
-
-        DispatcherTimer _questionIntroTimer;
-
-        private void ShowQuestionIntro()
-        {
-            _questionIntroTimer?.Stop();
-            var (seconds, clock) = (QuestionIntroSeconds, System.Diagnostics.Stopwatch.StartNew());
-            QuestionIntroTimeLeft = seconds;
-            IsQuestionIntroShown = true;
-            _questionIntroTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
-            _questionIntroTimer.Tick += (_, _) =>
-            {
-                var left = seconds - clock.Elapsed.TotalSeconds;
-                if (left > 0) QuestionIntroTimeLeft = (int)Math.Ceiling(left);
-                else HideQuestionIntro();
-            };
-            _questionIntroTimer.Start();
-        }
-
-        private void HideQuestionIntro()
-        {
-            _questionIntroTimer?.Stop();
-            _questionIntroTimer = null;
-            IsQuestionIntroShown = false;
         }
 
         #endregion
@@ -1071,7 +965,7 @@ namespace SvoyaIgra.Game.ViewModels
         #endregion
 
         public GameViewModel(IMultimediaService multimediaService, GameResultsRecorder results, ISessionSetupService sessionSetup, PlayScreenThemeService themes,
-            IHostMessages messages, IPlayScreenMedia media, IGameWindows windows, ButtonsViewModel buttons)
+            IHostMessages messages, IPlayScreenMedia media, IGameWindows windows, ButtonsViewModel buttons, TimeProvider clock)
         {
             _multimediaService = multimediaService;
             _results = results;
@@ -1080,6 +974,16 @@ namespace SvoyaIgra.Game.ViewModels
             Buttons = buttons;
             Buttons.Said += line => Log(line);
             Buttons.QueueChanged += OnQueueChanged;
+            IntroTime = new CountdownViewModel(clock);
+            IntroTime.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(CountdownViewModel.IsRunning)) return;
+                OnPropertyChanged(nameof(IsPictureOnScreen));
+                NotifyReadingCue();
+            };
+            QuestionTime = new CountdownViewModel(clock);
+            QuestionTime.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(CountdownViewModel.IsRunning)) OnPropertyChanged(nameof(FinalHint)); };
+            QuestionTime.RanOut += () => Log($"Time is up: {CurrentQuestion?.TopicName} {CurrentQuestion?.Price}");
             _media = media;
             _windows = windows;
             _windows.PlayScreenChanged += () =>
@@ -1389,7 +1293,7 @@ namespace SvoyaIgra.Game.ViewModels
             RecordScoreChange(SelectedPlayerIndex, delta); // before the question is closed, which is recorded too
 
             if (outcome.RevealRight) RevealChoice();
-            if (outcome.StopTimer) StopQuestionTimer();
+            if (outcome.StopTimer) QuestionTime.Stop();
             if (outcome.Close) CloseQuestionMethod(null);
             if (outcome.ClearAmount) ScoreBoardText = "0";
             if (outcome.Deselect) SelectPlayerMethod(-1);
@@ -1451,7 +1355,7 @@ namespace SvoyaIgra.Game.ViewModels
             CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
             CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
             OnCellOpened(CurrentRoundQuestions[topicIndex].Questions[questionIndex]);
-            StopQuestionTimer();
+            QuestionTime.Stop();
             _questionTimerUsed = false;
 
             _questionPanelDismissed = false;
@@ -1459,7 +1363,7 @@ namespace SvoyaIgra.Game.ViewModels
             GamePhase = (int)GamePhaseEnum.Question;
             Log($"{CurrentQuestion.TopicName} {CurrentQuestion.Price} opened");
             // A Cat or an Auction has its own intro video; a regular question shows its topic and price first.
-            if (!CurrentQuestion.IsSpecial && QuestionIntroSeconds > 0) ShowQuestionIntro();
+            if (!CurrentQuestion.IsSpecial && QuestionIntroSeconds > 0) IntroTime.Start(QuestionIntroSeconds);
             if (CurrentQuestion.SpecialityType == SpecialityTypesEnum.Cat) ScoreBoardText = CurrentQuestion.SpecialityCatPrice.ToString();
             else ScoreBoardText = CurrentQuestion.Price.ToString();
 
@@ -1489,7 +1393,7 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void CloseQuestionMethod(object obj)
         {
-            StopQuestionTimer();
+            QuestionTime.Stop();
             if (GamePhase == (int)GamePhaseEnum.Question && CurrentQuestion != null)
             {
                 _results.RecordQuestionClosed(_resultsRound, ResultsQuestionOf(CurrentQuestion), Players,

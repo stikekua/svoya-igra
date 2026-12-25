@@ -32,6 +32,7 @@ public sealed class TestGame : IDisposable
     public FakeMessages Messages { get; } = new();
     public FakeFiles Files { get; } = new();
     public FakeConnection Connection { get; } = new();
+    public FakeClock Clock { get; } = new();
     public GameResultsRecorder Results { get; }
     public string Folder { get; }
     public Guid Session { get; }
@@ -50,7 +51,7 @@ public sealed class TestGame : IDisposable
         Setup = (FakeSetup)(object)setup;
         Vm = new GameViewModel(Files, Results, setup,
             new PlayScreenThemeService(Options.Create(new PlayScreenThemeOptions { Path = Path.Combine(Folder, "theme.json") })), Messages, Media, Windows,
-            new ButtonsViewModel(address => { Connection.Address = address; return Connection; }, Messages))
+            new ButtonsViewModel(address => { Connection.Address = address; return Connection; }, Messages), Clock)
         {
             QuestionIntroSeconds = 0,
             AutoCloseuestionOnPositiveAnswer = false,
@@ -111,6 +112,14 @@ public sealed class TestGame : IDisposable
         Hub(1);
     }
 
+    /// <summary>So many seconds pass, and both countdowns see it.</summary>
+    public void Wait(double seconds)
+    {
+        Clock.Now += TimeSpan.FromSeconds(seconds);
+        Vm.IntroTime.Update();
+        Vm.QuestionTime.Update();
+    }
+
     public int[] Scores => Vm.Players.Select(p => p.Score).ToArray();
     public IEnumerable<ResultsEvent> Events => Results.Current?.Events ?? [];
 
@@ -157,6 +166,14 @@ public sealed class FakeMedia : IPlayScreenMedia
         Calls.Add(call);
         if (Failure != null) throw Failure;
     }
+}
+
+/// <summary>A clock that goes only when it is told to.</summary>
+public sealed class FakeClock : TimeProvider
+{
+    public TimeSpan Now { get; set; }
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+    public override long GetTimestamp() => Now.Ticks;
 }
 
 /// <summary>The hub of the buttons.</summary>

@@ -95,9 +95,9 @@ namespace SvoyaIgra.Game.ViewModels
         private void ShowAnswer()
         {
             if (!CanShowAnswer) return;
-            HideQuestionIntro();
+            IntroTime.Stop();
             _media.Stop();
-            StopQuestionTimer();
+            QuestionTime.Stop();
             if (_answerMedia == MediaType.Image)
             {
                 if (IsChoiceQuestionOpen) ImageSourceQuestion = AnswerImage; // beside the options, where the question's picture is
