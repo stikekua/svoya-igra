@@ -24,7 +24,7 @@ namespace SvoyaIgra.Game.Views.GamePhases
         private static readonly DependencyProperty ThemeTextProperty = DependencyProperty.Register(
             "ThemeText", typeof(Brush), typeof(ScoreHistory), new PropertyMetadata(Brushes.White, (d, _) => ((ScoreHistory)d).Redraw()));
 
-        private GameViewModel? _viewModel;
+        private HistoryViewModel? _viewModel;
 
         public ScoreHistory()
         {
@@ -33,7 +33,7 @@ namespace SvoyaIgra.Game.Views.GamePhases
             DataContextChanged += (_, _) =>
             {
                 if (_viewModel != null) _viewModel.PropertyChanged -= OnViewModelChanged;
-                _viewModel = DataContext as GameViewModel;
+                _viewModel = (DataContext as GameViewModel)?.History;
                 if (_viewModel != null) _viewModel.PropertyChanged += OnViewModelChanged;
                 Redraw();
             };
@@ -41,7 +41,7 @@ namespace SvoyaIgra.Game.Views.GamePhases
 
         private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
         {
-            if (e.PropertyName is nameof(GameViewModel.HistoryStats) or nameof(GameViewModel.IsHistoryShown)) Redraw();
+            if (e.PropertyName is nameof(HistoryViewModel.Stats) or nameof(HistoryViewModel.IsShown)) Redraw();
         }
 
         private void Redraw()
@@ -50,7 +50,7 @@ namespace SvoyaIgra.Game.Views.GamePhases
             Table.Children.Clear();
             Table.RowDefinitions.Clear();
             Table.ColumnDefinitions.Clear();
-            if (_viewModel is not { IsHistoryShown: true, History: { } results, HistoryStats: { } stats }) return;
+            if (_viewModel is not { IsShown: true, Results: { } results, Stats: { } stats }) return;
 
             var text = (Brush)GetValue(ThemeTextProperty);
             var players = results.Players.Where(p => p.Index >= 0 && p.Index < stats.Players.Count).ToList();

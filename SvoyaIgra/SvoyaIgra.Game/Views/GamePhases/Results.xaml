@@ -9,7 +9,7 @@
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
     <Grid>
-    <Viewbox Visibility="{Binding IsScoreBarsShown, Converter={StaticResource visibilityCollapsedConverter}}">
+    <Viewbox Visibility="{Binding History.IsScoreBarsShown, Converter={StaticResource visibilityCollapsedConverter}}">
         <StackPanel>
             <TextBlock Text="Results" Margin="10" Style="{StaticResource TopicTextBlockStyle}" FontSize="14"/>
 
@@ -79,6 +79,6 @@
 
         </StackPanel>
     </Viewbox>
-    <local:ScoreHistory Visibility="{Binding IsHistoryShown, Converter={StaticResource visibilityCollapsedConverter}}"/>
+    <local:ScoreHistory Visibility="{Binding History.IsShown, Converter={StaticResource visibilityCollapsedConverter}}"/>
     </Grid>
 </UserControl>

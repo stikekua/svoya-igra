@@ -488,13 +488,13 @@ public static partial class Program
                 $"results file matches the run ({_scoreChanges} score changes, {_questionsPlayed} questions)");
             Check(results.Players.Count == 4 && results.Players.All(p => p.Color.StartsWith('#')), "results file lists the 4 players with colours");
         }
-        vm.ToggleHistoryCommand.Execute(null);
+        vm.History.ToggleCommand.Execute(null);
         await Step(1500);
-        Log($"history: {Views()}; {vm.HistorySummary}");
+        Log($"history: {Views()}; {vm.History.Summary}");
         Check(Views().Contains("ScoreHistory") && Visible<System.Windows.Shapes.Polyline>("ScoreHistory") == 8, "History shows a score line (and its dark edge) per player");
         Check(Visible<System.Windows.Shapes.Rectangle>("ScoreHistory") == 4, "History table header has a colour per player");
         SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-history.png"));
-        vm.ToggleHistoryCommand.Execute(null);
+        vm.History.ToggleCommand.Execute(null);
         await Step(800);
         Check(!Views().Contains("ScoreHistory"), "History toggles back to the score bars");
 

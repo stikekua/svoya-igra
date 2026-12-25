@@ -147,7 +147,7 @@ namespace SvoyaIgra.Game.ViewModels
                 {
                     _gamePhase = value;
                     _resultsRound = GamePhases.RoundOf((GamePhaseEnum)value) ?? _resultsRound;
-                    if (value != (int)GamePhaseEnum.Results) IsHistoryShown = false;
+                    if (value != (int)GamePhaseEnum.Results) History.Hide();
                     else OnGameFinished();
                     OnPropertyChanged(nameof(GamePhase));
                     OnPropertyChanged(nameof(IsIntroOnScreen));
@@ -982,31 +982,8 @@ namespace SvoyaIgra.Game.ViewModels
         /// <summary>Round of the recorded events: 1–3, GameResultsFile.FinalRound, or 0 before the first round.</summary>
         private int _resultsRound;
 
-        bool _isHistoryShown;
-        /// <summary>Results phase: the history chart and statistics instead of the score bars.</summary>
-        public bool IsHistoryShown
-        {
-            get { return _isHistoryShown; }
-            set
-            {
-                if (_isHistoryShown != value)
-                {
-                    _isHistoryShown = value;
-                    OnPropertyChanged(nameof(IsHistoryShown));
-                    OnPropertyChanged(nameof(IsScoreBarsShown));
-                    OnPropertyChanged(nameof(HistoryButtonText));
-                }
-            }
-        }
-        public bool IsScoreBarsShown => !IsHistoryShown;
-        public string HistoryButtonText => IsHistoryShown ? "Scores" : "History";
-
-        /// <summary>The recorded game, taken when the History screen is opened.</summary>
-        public GameResultsFile? History { get; private set; }
-        public GameStatistics? HistoryStats { get; private set; }
-        public string HistorySummary { get; private set; } = "";
-
-        public RelayCommand ToggleHistoryCommand { get; set; }
+        /// <summary>The recorded game as a chart and statistics.</summary>
+        public HistoryViewModel History { get; }
 
         #endregion
 
@@ -1098,6 +1075,7 @@ namespace SvoyaIgra.Game.ViewModels
         {
             _multimediaService = multimediaService;
             _results = results;
+            History = new HistoryViewModel(results);
             _messages = messages;
             Buttons = buttons;
             Buttons.Said += line => Log(line);
@@ -1155,7 +1133,6 @@ namespace SvoyaIgra.Game.ViewModels
             PlayFinalMusicCommand = new RelayCommand(_ => _media.PlayFinalMusic());
             
 
-            ToggleHistoryCommand = new RelayCommand(ToggleHistoryMethod);
             DismissQuestionPanelCommand = new RelayCommand(_ => SetQuestionPanelDismissed(true));
             ShowQuestionPanelCommand = new RelayCommand(_ => SetQuestionPanelDismissed(false));
             StartButtonTestCommand = new RelayCommand(StartButtonTestMethod, _ => CanStartButtonTest);
@@ -1639,36 +1616,6 @@ namespace SvoyaIgra.Game.ViewModels
             if (names == _lastLoggedQueue) return;
             _lastLoggedQueue = names;
             if (names.Length > 0) Log($"Queue: {names}");
-        }
-
-        private void ToggleHistoryMethod(object obj)
-        {
-            if (!IsHistoryShown)
-            {
-                History = _results.Current;
-                HistoryStats = History == null ? null : GameStatistics.From(History);
-                HistorySummary = History == null || HistoryStats == null
-                    ? "No scores recorded yet"
-                    : Summary(History, HistoryStats);
-                OnPropertyChanged(nameof(History));
-                OnPropertyChanged(nameof(HistorySummary));
-                OnPropertyChanged(nameof(HistoryStats)); // last: the view redraws on it
-            }
-            IsHistoryShown = !IsHistoryShown;
-        }
-
-        /// <summary>The line under the table: what belongs to the whole game, not to one player.</summary>
-        private static string Summary(GameResultsFile results, GameStatistics stats)
-        {
-            string Name(int player) => results.Players.FirstOrDefault(p => p.Index == player)?.Name ?? $"Player {player + 1}";
-            static string Round(int round) => round == GameResultsFile.FinalRound ? "the final" : $"round {round}";
-
-            var parts = new List<string> { $"Lead changes: {stats.LeadChanges}" };
-            if (stats.BiggestGain is { } gain && gain.Question != null)
-                parts.Add($"biggest gain: {Name(gain.Player)} on {gain.Question.Topic} {gain.Question.Price}");
-            if (stats.Comeback is { } comeback)
-                parts.Add($"comeback: {Name(comeback.Player)} was {comeback.Deficit} behind in {Round(comeback.Round)}");
-            return string.Join(" · ", parts);
         }
 
         #endregion

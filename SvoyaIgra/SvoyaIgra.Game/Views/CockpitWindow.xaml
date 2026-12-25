@@ -198,8 +198,8 @@
                              Command="{Binding ChangeGamePhaseCommand}"
                              CommandParameter="{x:Static rules:GamePhaseEnum.Results}"
                              IsChecked="{Binding CheckedPhase, Mode=OneWay, Converter={StaticResource boolParameterConverter}, ConverterParameter={x:Static rules:GamePhaseEnum.Results}}"/>
-                <Button Content="{Binding HistoryButtonText}"
-                        Command="{Binding ToggleHistoryCommand}"
+                <Button Content="{Binding History.ButtonText}"
+                        Command="{Binding History.ToggleCommand}"
                         Margin="20 2 0 0" HorizontalAlignment="Left" Padding="10 0"
                         Visibility="{Binding GamePhase, Converter={StaticResource visibilityParameterConverter}, ConverterParameter={x:Static rules:GamePhaseEnum.Results}}"/>
                 <!-- Away game: take the results home (offline mode only; the command is off at home). -->

@@ -25,7 +25,7 @@
 
             <Grid x:Name="Table" Grid.Row="2" Margin="40 10 40 0"/>
 
-            <TextBlock Grid.Row="3" Text="{Binding HistorySummary}" Style="{StaticResource TopicTextBlockStyle}"
+            <TextBlock Grid.Row="3" Text="{Binding History.Summary}" Style="{StaticResource TopicTextBlockStyle}"
                        FontSize="32" FontFamily="{DynamicResource PlayQuestionFont}" FontWeight="{DynamicResource PlayQuestionWeight}" Margin="40 0 40 0" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center"/>
         </Grid>
     </Viewbox>

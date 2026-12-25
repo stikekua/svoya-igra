@@ -809,8 +809,8 @@ public static partial class Program
         vm.ResetFinal();
         vm.SetFinalTopics(finals);
         Go(GamePhaseEnum.Results); await Shot("results");
-        vm.ToggleHistoryCommand.Execute(null); await Shot("history");
-        vm.ToggleHistoryCommand.Execute(null);
+        vm.History.ToggleCommand.Execute(null); await Shot("history");
+        vm.History.ToggleCommand.Execute(null);
         Go(GamePhaseEnum.FirstRound);
         vm.StartButtonTestCommand.Execute(null); await Shot("buttontest");
         vm.EndButtonTestCommand.Execute(null);
