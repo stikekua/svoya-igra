@@ -1,0 +1,32 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            // The Game reads appsettings.json from the current folder, so it must start in its own output folder.
+            "name": "Game",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build game",
+            "program": "${workspaceFolder}/SvoyaIgra/SvoyaIgra.Game/bin/Debug/net10.0-windows/SvoyaIgra.Game.dll",
+            "cwd": "${workspaceFolder}/SvoyaIgra/SvoyaIgra.Game/bin/Debug/net10.0-windows",
+            "console": "internalConsole"
+        },
+        {
+            // Stands in for the buzzer buttons on ws://localhost:81
+            "name": "Fake buttons",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build fake buttons",
+            "program": "${workspaceFolder}/SvoyaIgra/SvoyaIgra.Btn.WSTestServer/bin/Debug/net10.0/SvoyaIgra.Btn.WSTestServer.dll",
+            "cwd": "${workspaceFolder}/SvoyaIgra/SvoyaIgra.Btn.WSTestServer/bin/Debug/net10.0",
+            "console": "integratedTerminal"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Game + fake buttons",
+            "configurations": ["Fake buttons", "Game"],
+            "stopAll": true
+        }
+    ]
+}

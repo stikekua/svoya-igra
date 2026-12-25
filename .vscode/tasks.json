@@ -1,0 +1,23 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build game",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/SvoyaIgra/SvoyaIgra.Game/SvoyaIgra.Game.csproj", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+            "group": { "kind": "build", "isDefault": true },
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build fake buttons",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/SvoyaIgra/SvoyaIgra.Btn.WSTestServer/SvoyaIgra.Btn.WSTestServer.csproj", "/property:GenerateFullPaths=true", "/consoleloggerparameters:NoSummary"],
+            "group": "build",
+            "presentation": { "reveal": "silent" },
+            "problemMatcher": "$msCompile"
+        }
+    ]
+}
