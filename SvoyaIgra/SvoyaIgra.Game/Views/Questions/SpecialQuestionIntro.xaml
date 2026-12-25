@@ -21,7 +21,21 @@
             </ia:Interaction.Triggers>
         </MediaElement>
 
-        <!-- A Daily Double has no video: its name flies in, with the topic the player bets on -->
+        <!-- A theme with drawn intros: the turning name in place of the video -->
+        <play:StudioIntro Visibility="{DynamicResource PlayDrawnIntroVisibility}">
+            <play:StudioIntro.Style>
+                <Style TargetType="play:StudioIntro">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Cat}"><Setter Property="Kind" Value="Cat"/></DataTrigger>
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.Auction}"><Setter Property="Kind" Value="Auction"/></DataTrigger>
+                        <DataTrigger Binding="{Binding CurrentQuestion.SpecialityType}" Value="{x:Static enums:SpecialityTypesEnum.DailyDouble}"><Setter Property="Kind" Value="DailyDouble"/></DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </play:StudioIntro.Style>
+        </play:StudioIntro>
+
+        <!-- A Daily Double has no video: its name flies in; the host says the topic. In a theme with drawn intros the
+             name is the scene above -->
         <ContentControl>
             <ContentControl.Style>
                 <Style TargetType="ContentControl" BasedOn="{StaticResource QuestionPanel}">
@@ -33,7 +47,7 @@
                     </Style.Triggers>
                 </Style>
             </ContentControl.Style>
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{DynamicResource PlayFlatIntroVisibility}">
                 <play:FittedTextBlock x:Name="DailyDoubleTitle" SourceText="DAILY DOUBLE" LargestSize="260" BoxWidth="1720" BoxHeight="420" RenderTransformOrigin="0.5 0.5"
                                       FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}" Foreground="{DynamicResource PlayIntroPrice}">
                     <play:FittedTextBlock.RenderTransform><ScaleTransform/></play:FittedTextBlock.RenderTransform>
@@ -54,8 +68,6 @@
                         </Style>
                     </play:FittedTextBlock.Style>
                 </play:FittedTextBlock>
-                <play:FittedTextBlock SourceText="{Binding CurrentQuestion.TopicName}" LargestSize="110" BoxWidth="1700" BoxHeight="260" Margin="0 30 0 0"
-                                      FontFamily="{DynamicResource PlayBoardFont}" FontWeight="{DynamicResource PlayBoardWeight}" Foreground="{DynamicResource PlayIntroTopic}"/>
             </StackPanel>
         </ContentControl>
 

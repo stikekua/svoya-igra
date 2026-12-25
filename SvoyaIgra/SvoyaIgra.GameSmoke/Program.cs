@@ -1176,7 +1176,7 @@ public static partial class Program
             if (q.SpecialityType == SpecialityTypesEnum.DailyDouble)
             {
                 var intro = Texts("SpecialQuestionIntro");
-                Check(intro.Contains("DAILY DOUBLE") && intro.Contains(q.TopicName) && vm.SpecialtyVideoMediaElement.Source == null, $"{name}: its name and topic before the question (got {string.Join(" | ", intro)})");
+                Check((intro.Contains("DAILY DOUBLE") || Descendants<SvoyaIgra.Game.Views.PlayScreen.StudioIntro>(PlayScreen()).Any(i => i.IsVisible && i.Kind == SvoyaIgra.Game.Views.PlayScreen.StudioIntroKind.DailyDouble)) && !intro.Contains(q.TopicName) && vm.SpecialtyVideoMediaElement.Source == null, $"{name}: its name before the question, the topic is for the host to say (got {string.Join(" | ", intro)})");
             }
             else CheckMedia(vm.SpecialtyVideoMediaElement, q.SpecialityType == SpecialityTypesEnum.Cat ? "Cat.wmv" : "Auction.wmv", $"{name}: special intro video");
             vm.CloseSpecialIntroCommand.Execute(null);

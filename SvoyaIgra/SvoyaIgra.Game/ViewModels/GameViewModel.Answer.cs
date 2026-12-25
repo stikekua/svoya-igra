@@ -109,7 +109,7 @@ namespace SvoyaIgra.Game.ViewModels
 
         private void GiveUpMedia(MediaElement element, Uri source, string reason)
         {
-            Log($"{Path.GetFileName(source.LocalPath)} cannot be played: {reason}");
+            Log($"{Path.GetFileName(source.OriginalString)} cannot be played: {reason}");
             if (element == AnswerMediaElement) ForgetAnswerMedia();
             else element.Source = null;
         }

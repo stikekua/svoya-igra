@@ -61,6 +61,9 @@ public sealed record PlayScreenTheme
     /// <summary>A studio around the board: beam, columns of light, steps. The board and the players are smaller to make room.</summary>
     public bool StudioFrame { get; init; }
 
+    /// <summary>The intros of the game, the rounds, a cat and an auction are drawn and move; their videos play only for the sound.</summary>
+    public bool DrawnIntros { get; init; }
+
     /// <summary>My theme: the ready theme it was made from; Reset goes back to it.</summary>
     public string? BasedOn { get; init; }
 

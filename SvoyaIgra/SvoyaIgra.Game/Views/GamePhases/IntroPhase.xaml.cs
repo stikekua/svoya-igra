@@ -1,28 +1,20 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
 
 namespace SvoyaIgra.Game.Views.GamePhases
 {
-    /// <summary>
-    /// Interaction logic for IntroPhase.xaml
-    /// </summary>
     public partial class IntroPhase : UserControl
     {
-        public IntroPhase()
+        public IntroPhase() => InitializeComponent();
+
+        /// <summary>The videos of the game and of the final start with a sponsor: a drawn intro has none, so neither has its sound.</summary>
+        private void IntroVideo_MediaOpened(object sender, RoutedEventArgs e)
         {
-            InitializeComponent();
+            if (!Drawn.IsVisible) return;
+            var sponsor = Path.GetFileNameWithoutExtension(IntroVideo.Source?.OriginalString) switch { "Intro" => 5.12, "FinalRound" => 4.6, _ => 0 };
+            if (sponsor > 0) IntroVideo.Position = TimeSpan.FromSeconds(sponsor);
         }
     }
 }

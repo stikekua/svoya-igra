@@ -26,6 +26,7 @@ public static class PlayScreenThemes
             GridLine = "#8F8568",
             Topic = "#F8E49C", Price = "#F8E49C", Question = "#F8E49C", Text = "#F8E49C",
             BoardFont = ThemeFont.FiraSansCondensed, QuestionFont = ThemeFont.FiraSansCondensed,
+            DrawnIntros = true,
         },
         new()
         {

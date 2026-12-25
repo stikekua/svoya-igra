@@ -68,6 +68,7 @@ public static partial class Program
         {
             themes.Select(theme.Name);
             await ThemeScreens(vm, text, theme.Name);
+            await Intros(vm, theme.Name);
         }
         if (_part == "2") return;
         CheckFonts();
@@ -303,6 +304,60 @@ public static partial class Program
         await Step(2500); // the watchdog looks for message boxes every 2 s
     }
 
+    /// <summary>
+    /// The intros of the game, the rounds, a Cat and an Auction: the videos, or in a theme with drawn intros the scenes,
+    /// which move, while the video plays unseen for its sound (without the sponsor of the first two).
+    /// </summary>
+    private static async Task Intros(GameViewModel vm, string theme)
+    {
+        var drawn = App.ServiceProvider.GetRequiredService<PlayScreenThemeService>().Current.DrawnIntros;
+        StudioIntro? Scene() => Descendants<StudioIntro>(PlayScreen()).FirstOrDefault(i => i.IsVisible);
+        byte[] Pixels()
+        {
+            var screen = PlayScreen();
+            var bitmap = new RenderTargetBitmap((int)screen.ActualWidth, (int)screen.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(screen);
+            var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+            bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+            return pixels;
+        }
+        async Task Look(StudioIntroKind kind, MediaElement video, double sponsor)
+        {
+            await Step(700);
+            Check((video.Source != null || kind == StudioIntroKind.DailyDouble) && (Scene()?.Kind == kind) == drawn && (Scene() == null) == !drawn, $"{theme}: {kind}: {(drawn ? "the drawn intro" : "the video")} (got {Scene()?.Kind})");
+            if (!drawn) return;
+            Check(video.Position.TotalSeconds >= sponsor, $"{theme}: {kind}: its sound plays{(sponsor > 0 ? ", without the sponsor" : "")} (at {video.Position})");
+            var before = Pixels();
+            for (var i = 1; i <= 4; i++)
+            {
+                SaveScreenshot("PlayScreenWindow", Path.Combine(ThemeShots, $"{theme}-intro-{kind}-{i}.png"));
+                await Step(650);
+            }
+            Check(!Pixels().SequenceEqual(before), $"{theme}: {kind}: it moves");
+        }
+        foreach (var (phase, kind, sponsor) in new[]
+                 {
+                     (GamePhaseEnum.GameIntro, StudioIntroKind.Game, 5.0), (GamePhaseEnum.FirstRoundIntro, StudioIntroKind.Round1, 0), (GamePhaseEnum.SecondRoundIntro, StudioIntroKind.Round2, 0),
+                     (GamePhaseEnum.ThirdRoundIntro, StudioIntroKind.Round3, 0), (GamePhaseEnum.FinalRoundIntro, StudioIntroKind.Final, 4.5),
+                 })
+        {
+            vm.ChangeGamePhaseCommand.Execute(phase);
+            await Look(kind, vm.VideoMediaElement, sponsor);
+        }
+        vm.ChangeGamePhaseCommand.Execute(GamePhaseEnum.FirstRound);
+        foreach (var (special, kind) in new[] { (SpecialityTypesEnum.Cat, StudioIntroKind.Cat), (SpecialityTypesEnum.Auction, StudioIntroKind.Auction), (SpecialityTypesEnum.DailyDouble, StudioIntroKind.DailyDouble) })
+        {
+            var q = vm.CurrentRoundQuestions[4].Questions[0];
+            q.SpecialityType = special;
+            vm.OpenQuestionCommand.Execute(q);
+            await Look(kind, vm.SpecialtyVideoMediaElement, 0);
+            vm.CloseQuestionCommand.Execute(null);
+            (q.SpecialityType, q.NotYetAsked) = (SpecialityTypesEnum.NotSpecial, true);
+        }
+        await Step(200);
+        Check(Scene() == null, $"{theme}: no scene is left behind");
+    }
+
     /// <summary>A picture question: the colour behind it is there only with the picture, not under the topic and price or the board.</summary>
     private static async Task PictureScreen(GameViewModel vm, Func<string, Task> shot, string theme)
     {
@@ -411,7 +466,8 @@ public static partial class Program
         daily.SpecialityType = SpecialityTypesEnum.DailyDouble;
         vm.OpenQuestionCommand.Execute(daily); await Step(900); await Shot("daily-double");
         var words = Texts("SpecialQuestionIntro").Where(t => t != "").ToList();
-        Check(words.SequenceEqual(["DAILY DOUBLE", daily.TopicName]), $"{theme}: a daily double shows its name and topic only (got {string.Join(", ", words)})");
+        Check(words.SequenceEqual(theme == "TV studio" ? [] : ["DAILY DOUBLE"]), // there the name is drawn
+            $"{theme}: a daily double shows its name only (got {string.Join(", ", words)})");
         vm.CloseQuestionCommand.Execute(null);
         daily.SpecialityType = SpecialityTypesEnum.NotSpecial;
         daily.NotYetAsked = true;
