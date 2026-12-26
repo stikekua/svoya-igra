@@ -40,21 +40,14 @@ public static class DatabaseConfiguration
     public const string BotConnectionStringName = "SibotDbContext";
 
     /// <summary>
-    /// The questions of the Telegram bot. It lives on PostgreSQL, whatever the bank is on: a connection string of its own, or the one
-    /// of the bank when that is on PostgreSQL. Without either <see cref="ISubmissionService.IsConfigured"/> is false.
+    /// The questions of the Telegram bot, over a connection of its own: always PostgreSQL, whatever the bank is on, with a role that
+    /// may write only the decisions. Without it <see cref="ISubmissionService.IsConfigured"/> is false.
     /// </summary>
     public static IServiceCollection AddSubmissions(this IServiceCollection services, IConfiguration config)
     {
         var connectionString = config.GetConnectionString(BotConnectionStringName);
-        if (string.IsNullOrWhiteSpace(connectionString) && GetDatabaseProvider(config) == DatabaseProvider.PostgreSql)
-            connectionString = config.GetConnectionString(ConnectionStringName);
-        if (!string.IsNullOrWhiteSpace(connectionString))
-        {
-            services.AddDbContextFactory<SibotDbContext>(options => options.UseNpgsql(connectionString));
-            services.AddSingleton<IBotSource, SibotSource>();
-        }
-        return services.AddSingleton<ISubmissionService>(p =>
-            new SubmissionService(p.GetRequiredService<IDbContextFactory<SvoyaIgraDbContext>>(), p.GetService<IBotSource>()));
+        if (!string.IsNullOrWhiteSpace(connectionString)) services.AddDbContextFactory<SibotDbContext>(options => options.UseNpgsql(connectionString));
+        return services.AddSingleton<ISubmissionService>(p => new SibotSource(p.GetService<IDbContextFactory<SibotDbContext>>()));
     }
 
     public static DatabaseProvider GetDatabaseProvider(IConfiguration config)

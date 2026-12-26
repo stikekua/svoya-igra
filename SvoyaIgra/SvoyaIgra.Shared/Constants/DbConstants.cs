@@ -9,7 +9,6 @@
         public const int ShortStringLength = 20;
 
         public const int GuidLength = 36;
-        public const int HashLength = 64; // SHA-256 in hexadecimal
         public const int ColorLength = 9; // "#RRGGBB" or "#AARRGGBB"
         public const int LangCodeLength = 2;
 

@@ -25,6 +25,9 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
         CREATE TABLE "Sibot"."Questions" ("Id" uuid PRIMARY KEY, "TopicId" uuid NOT NULL REFERENCES "Sibot"."Topics", "Type" varchar(16) NOT NULL, "Text" text,
             "Difficulty" smallint NOT NULL, "Answer" text NOT NULL, "MediaPath" varchar(512), "AnswerMediaPath" varchar(512), "AnswerMediaType" varchar(16),
             "MediaFileId" varchar(256), "AnswerMediaFileId" varchar(256), "CreatedAt" timestamp NOT NULL DEFAULT now());
+        CREATE TABLE "Sibot"."Reviews" ("QuestionId" uuid PRIMARY KEY REFERENCES "Sibot"."Questions" ON DELETE CASCADE, "Status" varchar(16) NOT NULL
+            CONSTRAINT "CK_Reviews_Status" CHECK ("Status" IN ('waiting', 'returned', 'approved', 'rejected')),
+            "Note" text, "ReviewedAt" timestamp NOT NULL, "NotifiedAt" timestamp);
         """);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
@@ -49,8 +52,8 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
 
     private static string Sql(string? value) => value == null ? "NULL" : $"'{value}'";
 
-    private static IBotSource Source(IConfiguration config) =>
-        new ServiceCollection().AddSubmissions(config).BuildServiceProvider().GetRequiredService<IBotSource>();
+    private static ISubmissionService Source(IConfiguration config) =>
+        new ServiceCollection().AddSubmissions(config).BuildServiceProvider().GetRequiredService<ISubmissionService>();
 
     private Task<IReadOnlyList<BotTopic>> ReadAsync() => Source(Config(("ConnectionStrings:SibotDbContext", db.ConnectionString))).ReadAsync();
 
@@ -71,8 +74,8 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
         Assert.Equal([(QuestionType.Text, 1, "T"), (QuestionType.Picture, 2, null), (QuestionType.Video, 5, "V")], topic.Questions.Select(q => (q.Type, q.Level, q.Text)));
         Assert.Null(topic.Questions[0].File);
         // Rows from before the bot had S3 hold a path of the machine that wrote them.
-        Assert.Equal(new BotFile("0c0c0c0c-0000-0000-0000-000000000002", MultimediaForEnum.Question, "question.jpg"), topic.Questions[1].File);
-        Assert.Equal(new BotFile("0c0c0c0c-0000-0000-0000-000000000002", MultimediaForEnum.Answer, "answer.mp4"), topic.Questions[1].AnswerFile);
+        Assert.Equal(new BotFile("0c0c0c0c-0000-0000-0000-000000000002", MultimediaForEnum.Question, "question.jpg", null), topic.Questions[1].File);
+        Assert.Equal(new BotFile("0c0c0c0c-0000-0000-0000-000000000002", MultimediaForEnum.Answer, "answer.mp4", null), topic.Questions[1].AnswerFile);
         Assert.Equal("0c0c0c0c-0000-0000-0000-000000000001", topic.Questions[2].File!.MultimediaId);
     }
 
@@ -88,11 +91,82 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
     }
 
     [Fact]
-    public async Task The_bot_is_in_the_database_of_the_bank_unless_it_has_its_own()
+    public void Without_a_connection_of_its_own_there_is_no_bot()
+    {
+        Assert.False(Source(Config(("Database:Provider", "PostgreSql"), ("ConnectionStrings:SvoyaIgraDbContext", db.ConnectionString))).IsConfigured);
+    }
+
+    private ISubmissionService Bot => Source(Config(("ConnectionStrings:SibotDbContext", db.ConnectionString)));
+
+    private async Task<BotQuestion> OneAsync() => Assert.Single(Assert.Single(await ReadAsync()).Questions);
+
+    [Fact]
+    public async Task A_decision_is_kept_by_the_bot_and_can_change()
     {
         await UserAsync("anna", null);
+        await QuestionAsync("text", 1, "T");
+        var question = await OneAsync();
+        Assert.Equal((SubmissionStatus.New, null, null), (question.Status, question.Note, question.ReviewedAt));
 
-        var bank = Config(("Database:Provider", "PostgreSql"), ("ConnectionStrings:SvoyaIgraDbContext", db.ConnectionString));
-        Assert.Single(await Source(bank).ReadAsync());
+        await Bot.DecideAsync(question, SubmissionStatus.Returned, "Уточни год");
+        var returned = await OneAsync();
+        Assert.Equal((SubmissionStatus.Returned, "Уточни год"), (returned.Status, returned.Note));
+        Assert.InRange(returned.ReviewedAt!.Value, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1));
+
+        await RunAsync("UPDATE \"Sibot\".\"Reviews\" SET \"Status\" = 'waiting', \"NotifiedAt\" = now()"); // what the bot does when its author edits
+        var corrected = await OneAsync();
+        Assert.Equal((SubmissionStatus.Fixed, "Уточни год"), (corrected.Status, corrected.Note));
+
+        await Bot.DecideAsync(corrected, SubmissionStatus.Approved);
+        Assert.Equal((SubmissionStatus.Approved, null), ((await OneAsync()).Status, (await OneAsync()).Note));
+        await RunAsync("DO $$ BEGIN IF NOT EXISTS (SELECT FROM \"Sibot\".\"Reviews\" WHERE \"NotifiedAt\" IS NULL) THEN RAISE 'the author is not told again'; END IF; END $$");
+
+        await Bot.DecideAsync(await OneAsync(), SubmissionStatus.New);
+        Assert.Equal(SubmissionStatus.New, (await OneAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData("\"Text\" = 'Better'")]
+    [InlineData("\"MediaFileId\" = 'another'")] // a replaced file keeps its key
+    public async Task A_question_changed_since_it_was_read_is_not_decided_about(string change)
+    {
+        await UserAsync("anna", null);
+        await QuestionAsync("picture", 1, "T", "0c0c0c0c-0000-0000-0000-000000000002/Question/question.jpg");
+        var question = await OneAsync();
+        await RunAsync($"UPDATE \"Sibot\".\"Questions\" SET {change}");
+        var isStored = false;
+
+        await Assert.ThrowsAsync<BankRuleException>(() => Bot.DecideAsync(question, SubmissionStatus.Approved, null, () => { isStored = true; return Task.CompletedTask; }));
+
+        Assert.False(isStored);
+        Assert.Equal(SubmissionStatus.New, (await OneAsync()).Status);
+    }
+
+    [Fact]
+    public async Task What_goes_with_a_decision_and_fails_takes_it_back()
+    {
+        await UserAsync("anna", null);
+        await QuestionAsync("text", 1, "T");
+
+        await Assert.ThrowsAsync<IOException>(async () => await Bot.DecideAsync(await OneAsync(), SubmissionStatus.Approved, null, () => throw new IOException("the bank")));
+
+        Assert.Equal(SubmissionStatus.New, (await OneAsync()).Status);
+    }
+
+    [Fact]
+    public async Task The_rights_the_design_asks_for_are_enough()
+    {
+        await UserAsync("anna", null);
+        await QuestionAsync("text", 1, "T");
+        await RunAsync("""
+            DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'reviewer') THEN CREATE ROLE reviewer; END IF; END $$;
+            GRANT USAGE ON SCHEMA "Sibot" TO reviewer; GRANT SELECT ON ALL TABLES IN SCHEMA "Sibot" TO reviewer; GRANT INSERT, UPDATE ON "Sibot"."Reviews" TO reviewer;
+            """);
+        var own = new Npgsql.NpgsqlConnectionStringBuilder(db.ConnectionString) { Options = "-c role=reviewer" };
+        var bot = Source(Config(("ConnectionStrings:SibotDbContext", own.ConnectionString)));
+
+        await bot.DecideAsync(Assert.Single(Assert.Single(await bot.ReadAsync()).Questions), SubmissionStatus.Rejected, "Нет");
+
+        Assert.Equal(SubmissionStatus.Rejected, (await OneAsync()).Status);
     }
 }

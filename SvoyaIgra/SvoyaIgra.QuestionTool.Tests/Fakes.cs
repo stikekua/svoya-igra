@@ -18,6 +18,9 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
     /// <summary>Thrown by the next call, once.</summary>
     public Exception? Fails { get; set; }
 
+    /// <summary>Which imports fail.</summary>
+    public Func<BankImport, Exception?> ImportFails { get; set; } = _ => null;
+
     /// <summary>An import waits for it.</summary>
     public Task ImportWaits { get; set; } = Task.CompletedTask;
 
@@ -66,6 +69,7 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
 
     public async Task<BankImportResult> ImportAsync(BankImport import)
     {
+        if (ImportFails(import) is { } e) throw e;
         Imports.Add(import);
         await ImportWaits;
         Check();

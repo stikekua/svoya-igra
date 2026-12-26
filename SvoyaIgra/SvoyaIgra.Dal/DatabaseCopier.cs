@@ -25,7 +25,7 @@ public static class DatabaseCopier
         SvoyaIgraDbContext source, SvoyaIgraDbContext target, bool sourceTimesAreLocal)
     {
         if (await target.Set<Author>().AnyAsync() || await target.Set<Topic>().AnyAsync() ||
-            await target.Set<Question>().AnyAsync() || await target.Set<Person>().AnyAsync() || await target.Set<SibotReview>().AnyAsync() ||
+            await target.Set<Question>().AnyAsync() || await target.Set<Person>().AnyAsync() ||
             await target.Set<GameSession>().AnyAsync())
             throw new InvalidOperationException("The target database is not empty; copy into a freshly migrated database.");
 
@@ -33,7 +33,6 @@ public static class DatabaseCopier
         var topics = await source.Set<Topic>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var questions = await source.Set<Question>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var people = await source.Set<Person>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
-        var reviews = await source.Set<SibotReview>().AsNoTracking().ToListAsync();
         var games = await source.Set<GameSession>().AsNoTracking().OrderBy(x => x.Id).ToListAsync();
         var players = await source.Set<GameSessionPlayer>().AsNoTracking().ToListAsync();
         var scoreEvents = await source.Set<GameScoreEvent>().AsNoTracking().ToListAsync();
@@ -53,8 +52,6 @@ public static class DatabaseCopier
         // Score events, played cells and notes were always written in UTC, whatever the source stores.
         foreach (var e in scoreEvents) e.At = ToUtc(e.At, unspecifiedIsLocal: false);
         foreach (var c in cells) c.PlayedAt = ToUtc(c.PlayedAt, unspecifiedIsLocal: false);
-        foreach (var r in reviews)
-            (r.ReviewedAt, r.FilesSeenAt, r.FilesTakenAt) = (ToUtc(r.ReviewedAt, unspecifiedIsLocal: false), ToUtc(r.FilesSeenAt, unspecifiedIsLocal: false), ToUtc(r.FilesTakenAt, unspecifiedIsLocal: false));
         foreach (var n in notes) n.At = ToUtc(n.At, unspecifiedIsLocal: false);
 
         var isSqlServer = target.Database.IsSqlServer();
@@ -63,7 +60,6 @@ public static class DatabaseCopier
         await InsertKeepingIds(target, topics, IdentityTable.Topic, isSqlServer);
         await InsertKeepingIds(target, questions, IdentityTable.Question, isSqlServer);
         await InsertKeepingIds(target, people, IdentityTable.Person, isSqlServer);
-        target.AddRange(reviews);
         target.AddRange(games);
         target.AddRange(players);
         target.AddRange(scoreEvents);
@@ -96,14 +92,12 @@ public static class DatabaseCopier
             reports.Add(new TableReport(name, s.Count, t.Count, Hash(s.Select(row)), Hash(t.Select(row))));
         }
 
-        await Table<Author>("QBank.Author", x => $"{x.Id}|{x.Name}|{x.ExternalId}");
+        await Table<Author>("QBank.Author", x => $"{x.Id}|{x.Name}");
         await Table<Topic>("QBank.Topic", x => $"{x.Id}|{x.Name}|{x.Lang}|{(int)x.Difficulty}|{(int)x.Rounds}");
         await Table<Question>("QBank.Question", x =>
             $"{x.Id}|{x.TopicId}|{x.AuthorId}|{(int)x.Type}|{(int)x.Difficulty}|{x.MultimediaId}|{x.Text}|{x.Answer}");
         // PostgreSQL keeps microseconds, SQL Server datetime2 keeps 100 ns: compare at microsecond precision.
         await Table<Person>("QBank.Person", x => $"{x.Id}|{x.Name}|{x.AuthorId}");
-        await Table<SibotReview>("QBank.SibotReview", x =>
-            $"{x.SibotQuestionId}|{x.SibotTopicId}|{x.ContentHash}|{x.Status}|{x.QuestionId}|{Time(ToUtc(x.ReviewedAt, false))}|{Time(ToUtc(x.FilesSeenAt, false))}|{Time(ToUtc(x.FilesTakenAt, false))}|{x.Note}");
         await Table<GameSession>("Game.GameSessions", x =>
             $"{x.Id}|{TruncateToMicroseconds(ToUtc(x.CreatedAt, sourceTimesAreLocal)):O}|{x.ParametersConfig}|{x.TopicsConfig}" +
             $"|{x.Name}|{x.HostPersonId}|{Time(ToUtc(x.StartedAt, sourceTimesAreLocal))}|{Time(ToUtc(x.FinishedAt, sourceTimesAreLocal))}" +

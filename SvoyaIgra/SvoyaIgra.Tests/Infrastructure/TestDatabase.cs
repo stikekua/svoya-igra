@@ -55,7 +55,6 @@ public abstract class TestDatabase : IAsyncLifetime
         await ctx.Set<GameSessionTeamMember>().ExecuteDeleteAsync();
         await ctx.Set<GameSessionTeam>().ExecuteDeleteAsync();
         await ctx.Set<GameSession>().ExecuteDeleteAsync();
-        await ctx.Set<SibotReview>().ExecuteDeleteAsync();
         await ctx.Set<Question>().ExecuteDeleteAsync();
         await ctx.Set<Topic>().ExecuteDeleteAsync();
         await ctx.Set<Person>().ExecuteDeleteAsync();

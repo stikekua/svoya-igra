@@ -9,8 +9,7 @@ static class AuthorExtensions
         return new AuthorDto
         {
             Id = author.Id,
-            Name = author.Name,
-            ExternalId = author.ExternalId
+            Name = author.Name
         };
     }
 }

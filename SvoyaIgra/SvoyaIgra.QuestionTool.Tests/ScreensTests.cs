@@ -71,13 +71,13 @@ public sealed class ScreensTests
         var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors), new SetExporter(store), new FakeDialogs(), _errors);
         var import = new ImportViewModel(state, _bank, new SetImporter(_bank, store), navigator, new FakeDialogs(), _errors);
         var (topics, authors) = (new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors));
-        // Something for every block of the screen: a changed question with a file, one with a problem and one like another.
-        var bot = new FakeSubmissions(_bank);
-        var changed = FakeSubmissions.Question("Вопрос о кино 1", 1, QuestionType.Picture, first.Answer, store.Folder("Question/question.bmp", "Answer/answer.mp3"));
-        bot.Topic("Кино", changed, FakeSubmissions.Question(null, 2), FakeSubmissions.Question("Ещё вопрос", 3));
+        // Something for every block of the screen: a question that was corrected, with files, one with a problem and one like another.
+        var bot = new FakeSubmissions();
+        var files = store.Folder("Question/question.bmp", "Answer/answer.mp3");
+        bot.Topic("Кино", FakeSubmissions.Question("Вопрос о кино 1", 1, QuestionType.Picture, first.Answer, files, files, SubmissionStatus.Fixed, "Картинка слишком тёмная"),
+            FakeSubmissions.Question(null, 2), FakeSubmissions.Question("Ещё вопрос", 3));
         bot.Topic("Море", FakeSubmissions.Question("Самое солёное море?", 1));
-        bot.Set(changed.Id, q => q with { Status = SubmissionStatus.Changed, BankQuestionId = first.Id, ReviewedAt = DateTime.UtcNow.AddDays(-1) });
-        var submissions = new SubmissionsViewModel(bot, new BotMedia(store), new QuestionMedia(store), state, navigator, _errors);
+        var submissions = new SubmissionsViewModel(bot, new BotMedia(store), new QuestionMedia(store), state, _bank, _errors);
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
             topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions);
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
