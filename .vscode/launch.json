@@ -12,6 +12,16 @@
             "console": "internalConsole"
         },
         {
+            // The question bank. It reads appsettings.json from the current folder too.
+            "name": "Question Tool",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build question tool",
+            "program": "${workspaceFolder}/SvoyaIgra/SvoyaIgra.QuestionTool/bin/Debug/net10.0-windows/SvoyaIgra.QuestionTool.dll",
+            "cwd": "${workspaceFolder}/SvoyaIgra/SvoyaIgra.QuestionTool/bin/Debug/net10.0-windows",
+            "console": "internalConsole"
+        },
+        {
             // Stands in for the buzzer buttons on ws://localhost:81
             "name": "Fake buttons",
             "type": "coreclr",

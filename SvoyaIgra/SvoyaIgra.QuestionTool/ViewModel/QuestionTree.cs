@@ -18,7 +18,9 @@ public partial class TopicNode(BankTopicDto topic, IReadOnlyList<QuestionNode> q
 
     public int Id { get; } = topic.Id;
     public string Name { get; } = topic.Name;
-    public string Counter { get; } = topic.Difficulty == TopicDifficulty.Final
+    /// <summary>Not in the bank yet.</summary>
+    public bool IsNew { get; } = topic.Id < 0;
+    public string Counter { get; } = topic.Id < 0 ? "новая" : topic.Difficulty == TopicDifficulty.Final
         ? BankCounts.KindName(topic.Difficulty) : $"{BankCounts.LevelsWithQuestions(topic)} / {BoardRules.LevelsCount}";
     public bool IsIncomplete { get; } = BankCounts.IsIncomplete(topic);
 

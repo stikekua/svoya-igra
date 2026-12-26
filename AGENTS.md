@@ -19,7 +19,7 @@ dotnet test SvoyaIgra/SvoyaIgra.Tests                # needs LocalDB and Docker
 
 ## The question bank over MCP
 
-While the Question tool is open, an agent on the same PC can search the bank, check questions and CSV sets, and leave drafts. It cannot write to the bank: the user saves the drafts.
+While the Question tool is open, an agent on the same PC can search the bank, check questions and CSV sets, and leave drafts, with pictures, sounds and videos and in topics the bank does not have yet. It cannot write to the bank: the user saves the drafts.
 
 1. Start `SvoyaIgra.QuestionTool` and turn the access on at the screen «Агенты».
 2. Press «Скопировать команду для Claude Code» and run the command in a terminal. Another MCP client needs the same two things from it: the address (Streamable HTTP) and the header `Authorization: Bearer <key>`.

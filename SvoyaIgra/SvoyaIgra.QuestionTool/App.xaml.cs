@@ -44,6 +44,7 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<Navigator>();
                 services.AddSingleton<INavigator>(p => p.GetRequiredService<Navigator>());
                 services.AddSingleton<BankState>();
+                services.AddSingleton(p => new DraftMedia(p.GetRequiredService<IMultimediaStore>()));
                 services.AddSingleton<SetImporter>();
                 services.AddSingleton<SetExporter>();
                 services.AddSingleton(new GameThemes(config["Theme:Path"] ?? @"C:\SvoyaIgra\playscreen-theme.json"));
@@ -93,6 +94,7 @@ namespace SvoyaIgra.QuestionTool
             base.OnStartup(e);
             _host = CreateHost();
             ServiceProvider = _host.Services;
+            _ = Task.Run(ServiceProvider.GetRequiredService<DraftMedia>().Sweep);
             await _host.StartAsync();
 
             var main = ServiceProvider.GetRequiredService<MainViewModel>();
@@ -109,6 +111,7 @@ namespace SvoyaIgra.QuestionTool
 
         protected override async void OnExit(ExitEventArgs e)
         {
+            _host?.Services.GetRequiredService<DraftMedia>().Dispose();
             if (_host != null) await _host.StopAsync();
             base.OnExit(e);
         }

@@ -66,9 +66,10 @@ public sealed class ScreensTests
         _bank.Remark(_bank.Game("Пятница", isFinished: false, (first, true)), first, "Спорный ответ");
         _bank.Patch(first, "Вопрос о кино, исправленный на игре", null);
         _bank.Topic("Ещё кино", questions: _bank.Question("Совсем другой вопрос", answer: first.Answer));
+        using var drafts = new DraftMedia(store, Path.Combine(store.Root, "drafts"));
         var state = new BankState(_bank, _bank, store, _errors);
         var navigator = new Navigator();
-        var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors), new SetExporter(store), new FakeDialogs(), _errors);
+        var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors, drafts: drafts), new SetExporter(store), new FakeDialogs(), _errors);
         var import = new ImportViewModel(state, _bank, new SetImporter(_bank, store), navigator, new FakeDialogs(), _errors);
         var (topics, authors) = (new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors));
         // Something for every block of the screen: a question that was corrected, with files, one with a problem and one like another.
@@ -79,7 +80,7 @@ public sealed class ScreensTests
         bot.Topic("Море", TopicState.Submitted, FakeSubmissions.Question("Самое солёное море?", 1));
         var submissions = new SubmissionsViewModel(bot, new BotMedia(store), new QuestionMedia(store), state, _bank, _errors);
         var dialogs = new FakeDialogs();
-        var agents = _bank.Agents(state, store, _errors, questions.Card.Edit, new UiThread(Dispatcher.CurrentDispatcher), dialogs);
+        var agents = _bank.Agents(state, store, _errors, questions.Card.Edit, new UiThread(Dispatcher.CurrentDispatcher), dialogs, drafts);
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
             topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions, agents);
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
@@ -159,6 +160,22 @@ public sealed class ScreensTests
         questions.Selected = questions.Topics.Single().Questions.Single();
         Picture(window, "Card-from-agent");
         Assert.Contains(All<FontAwesome.Sharp.IconImage>(window), i => i.IsVisible && i.ToolTip as string == "Черновик агента, не сохранён" && i.Icon == FontAwesome.Sharp.IconChar.Robot);
+        // A topic the bank does not have, its question with a picture and a sound.
+        var edit = questions.Card.Edit;
+        var proposed = edit.ProposeNewAsync(edit.ProposeTopic("Гиннесс", "ru", TopicDifficulty.Round, TopicRounds.Any), QuestionType.Picture, QuestionDifficulty.Level1, "Какой рекорд?", "Самый длинный",
+            [new SourceFile(MultimediaForEnum.Question, store.Source("record.bmp")), new SourceFile(MultimediaForEnum.Answer, store.Source("record.mp3"))]);
+        Wait(proposed);
+        questions.Selected = questions.Topics[0].Questions.Single();
+        Wait(questions.Card.Loading);
+        Picture(window, "Card-new-topic");
+        AssertNoObjectAsText(window);
+        Assert.Equal([MediaType.Image, MediaType.Audio], All<MediaPreview>(window).Where(p => p.IsVisible).Select(p => p.File!.Kind));
+        var name = All<TextBox>(window).Single(t => t.IsVisible && t.Text == "Гиннесс");
+        name.Text = "Рекорды"; // as it is typed
+        Settle();
+        Assert.Equal(("Рекорды", "Рекорды — новая", false), (questions.Topics[0].Name, edit.Topic!.Name, edit.IsFromAgent(proposed.Result.Id) && edit.Problems.Length > 0));
+        edit.CancelCommand.Execute(null);
+        Assert.DoesNotContain(questions.Topics, t => t.IsNew);
         questions.OnlyFromAgent = false;
 
         questions.Selected = questions.Topics[0].Questions[0];

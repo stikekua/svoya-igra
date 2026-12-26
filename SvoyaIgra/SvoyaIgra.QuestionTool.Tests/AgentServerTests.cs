@@ -145,8 +145,8 @@ public sealed class AgentServerTests : IAsyncLifetime
         public Task<AgentPage> FindAsync(AgentSearch search) => throw new NotSupportedException();
         public Task<AgentCheck> CheckAsync(AgentQuestion question, int? questionId) => throw new NotSupportedException();
         public Task<AgentSetCheck> CheckSetAsync(string csv, string lang) => throw new NotSupportedException();
-        public Task<AgentDraft> DraftNewAsync(AgentQuestion question) => throw new NotSupportedException();
-        public Task<AgentDraft> DraftChangeAsync(int id, string? version, AgentChange change) => throw new NotSupportedException();
+        public Task<AgentDraft> DraftNewAsync(AgentQuestion question, AgentNewTopic? newTopic, IReadOnlyList<AgentFile> files) => throw new NotSupportedException();
+        public Task<AgentDraft> DraftChangeAsync(int id, string? version, AgentChange change, IReadOnlyList<AgentFile> files) => throw new NotSupportedException();
         public Task<IReadOnlyList<AgentDraft>> GetDraftsAsync() => throw new NotSupportedException();
     }
 }

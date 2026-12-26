@@ -11,7 +11,7 @@ namespace SvoyaIgra.QuestionTool.ViewModel;
 public sealed record ShownFile(string Name, string Path, MediaType Kind);
 
 /// <summary>The files of the question or those of its answer on the card.</summary>
-public partial class MediaPlaceViewModel(MultimediaForEnum place, QuestionCardViewModel card, QuestionMedia media, IToolDialogs dialogs) : ObservableObject
+public partial class MediaPlaceViewModel(MultimediaForEnum place, QuestionCardViewModel card, IToolDialogs dialogs) : ObservableObject
 {
     private QuestionType _type;
     private string _invitation = "";
@@ -73,7 +73,7 @@ public partial class MediaPlaceViewModel(MultimediaForEnum place, QuestionCardVi
     }
 
     /// <param name="paths">Empty when something else than files was dropped, a link for example.</param>
-    public Task DropAsync(IReadOnlyList<string> paths) => card.ChangeAsync(id => media.WithFilesAsync(_type, id, Place, paths));
+    public Task DropAsync(IReadOnlyList<string> paths) => card.ChangeAsync((media, id) => media.WithFilesAsync(_type, id, Place, paths));
 
     [RelayCommand]
     private async Task ReplaceAsync()
@@ -84,10 +84,10 @@ public partial class MediaPlaceViewModel(MultimediaForEnum place, QuestionCardVi
     private bool CanMoveAhead(ShownFile? file) => IsSeries && file != null && Shown.Count > 0 && Shown[0] != file;
 
     [RelayCommand(CanExecute = nameof(CanMoveAhead))]
-    private Task MoveAheadAsync(ShownFile file) => card.ChangeAsync(id => media.WithFileAheadAsync(_type, id, Place, file.Name));
+    private Task MoveAheadAsync(ShownFile file) => card.ChangeAsync((media, id) => media.WithFileAheadAsync(_type, id, Place, file.Name));
 
     [RelayCommand]
-    private Task RemoveAsync(ShownFile file) => card.ChangeAsync(id => media.WithoutFileAsync(_type, id, Place, file.Name));
+    private Task RemoveAsync(ShownFile file) => card.ChangeAsync((media, id) => media.WithoutFileAsync(_type, id, Place, file.Name));
 
     private string Filter()
     {

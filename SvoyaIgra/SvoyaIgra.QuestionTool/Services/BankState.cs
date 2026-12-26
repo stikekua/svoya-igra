@@ -75,6 +75,9 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
         MediaCheck = CheckMediaAsync(++_check, Questions.Where(q => QuestionFiles.NeedsQuestionFile(q.Type)).ToList());
     }
 
+    /// <summary>Asked for now: whether a question of the bank has these media.</summary>
+    public async Task<bool> IsUsedAsync(string multimediaId) => (await bank.GetUsedMultimediaIdsAsync()).Contains(multimediaId.ToLowerInvariant());
+
     public BankQuestionDto? Find(int questionId) => Questions.FirstOrDefault(q => q.Id == questionId);
 
     /// <summary>The boards as they are now: another program may have prepared a game since the bank was read.</summary>

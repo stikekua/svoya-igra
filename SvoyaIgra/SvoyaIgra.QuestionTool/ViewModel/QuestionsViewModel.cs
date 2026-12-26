@@ -187,6 +187,7 @@ public partial class QuestionsViewModel : ScreenViewModel
             return;
         }
         _pinned = now?.Id;
+        if (oldId < 0 && now != null) _expanded.Add(now.TopicId); // the row of a new topic was another one
         Refresh(now?.Id);
         _ = Card.ShowAsync(now);
     }
@@ -283,7 +284,7 @@ public partial class QuestionsViewModel : ScreenViewModel
         bool Found(string text) => text.Contains(search, StringComparison.CurrentCultureIgnoreCase);
 
         var nodes = new List<TopicNode>();
-        foreach (var topic in _bank.Topics)
+        foreach (var topic in Card.Edit.NewTopics.Concat(_bank.Topics))
         {
             var keeps = kept != null && (topic.Questions.Any(q => q.Id == kept) || created[topic.Id].Any(q => q.Id == kept));
             if (!keeps && ((Kind?.Value is { } kind && topic.Difficulty != kind) || (Lang?.Value is { } lang && topic.Lang != lang)
@@ -313,7 +314,7 @@ public partial class QuestionsViewModel : ScreenViewModel
         }
 
         // Another program deleted the topic: what was written for it must not go with it.
-        foreach (var lost in created.Where(g => _bank.Topics.All(t => t.Id != g.Key)))
+        foreach (var lost in created.Where(g => Card.Edit.FindTopic(g.Key) == null))
             nodes.Add(new TopicNode(new BankTopicDto(lost.Key, "Темы больше нет", "", TopicDifficulty.Round, []), lost.Select(q => new QuestionNode(q, "") { HasDraft = true }).ToList())
                 { IsExpanded = true });
 

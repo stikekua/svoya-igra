@@ -21,6 +21,7 @@ public sealed class AgentToolsTests : IAsyncLifetime
     private readonly FakeStore _store = new();
     private readonly ErrorStripViewModel _errors = new();
     private readonly BankState _state;
+    private readonly DraftMedia _drafts;
     private readonly QuestionCardViewModel _card;
     private readonly AgentServer _server;
     private McpClient _agent = null!;
@@ -28,8 +29,9 @@ public sealed class AgentToolsTests : IAsyncLifetime
     public AgentToolsTests()
     {
         _state = new BankState(_bank, _bank, _store, _errors);
-        _card = _bank.Card(_state, _store, _errors);
-        _server = new AgentServer(new AgentBank(_state, _card.Edit, new SetImporter(_bank, _store), new SameThread()), _ => { });
+        _drafts = new DraftMedia(_store);
+        _card = _bank.Card(_state, _store, _errors, drafts: _drafts);
+        _server = new AgentServer(new AgentBank(_state, _card.Edit, new SetImporter(_bank, _store), _drafts, new SameThread()), _ => { });
     }
 
     public async ValueTask InitializeAsync()
@@ -187,7 +189,7 @@ public sealed class AgentToolsTests : IAsyncLifetime
         }) { IsBackground = true };
         window.Start();
         ready.Wait();
-        var agents = new AgentBank(_state, _card.Edit, new SetImporter(_bank, _store), new UiThread(dispatcher!));
+        var agents = new AgentBank(_state, _card.Edit, new SetImporter(_bank, _store), _drafts, new UiThread(dispatcher!));
 
         var asked = Enumerable.Range(0, 5).Select(_ => Task.Run(() => agents.GetTopicsAsync(null, false))).ToArray();
         await Task.Delay(300);

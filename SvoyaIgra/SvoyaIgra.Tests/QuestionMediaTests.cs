@@ -56,6 +56,39 @@ public abstract class QuestionMediaTests : IAsyncLifetime
             .Order(StringComparer.Ordinal).ToArray();
 
     [Fact]
+    public async Task Files_that_replace_a_series_come_in_the_order_given()
+    {
+        var old = await FolderAsync("Question/question-1.png", "Question/question-2.png", "Answer/answer.png");
+
+        var id = await Media.WithFilesAsync(QuestionType.PictureSeries, old, MultimediaForEnum.Question, [Source("b.png"), Source("a.png")], replaces: true);
+
+        Assert.Equal(["Answer/answer.png=answer.png", "Question/question-1.png=b.png", "Question/question-2.png=a.png"], await ContentAsync(id));
+    }
+
+    [Fact]
+    public async Task A_change_that_fails_half_way_leaves_no_folder()
+    {
+        var before = (await Store.ListFoldersAsync()).Count;
+        var (first, locked) = (Source("1.png"), Source("2.png"));
+        await using var held = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        await Assert.ThrowsAsync<IOException>(() => Media.WithFilesAsync(QuestionType.PictureSeries, null, MultimediaForEnum.Question, [first, locked]));
+
+        Assert.Equal(before, (await Store.ListFoldersAsync()).Count);
+    }
+
+    [Fact]
+    public async Task A_series_is_copied_from_another_store_whole()
+    {
+        var other = await FolderAsync("Question/question-1.png", "Question/question-2.png", "Question/question-3.png", "Answer/answer.png");
+
+        var id = await Media.CopyFromAsync(Store, QuestionType.PictureSeries, (await Store.ListAsync(other)).Select(f => (other, f.For, f.Name)).ToList());
+
+        Assert.NotEqual(other, id);
+        Assert.Equal(await ContentAsync(other), await ContentAsync(id));
+    }
+
+    [Fact]
     public async Task A_new_file_replaces_the_old_one_in_a_new_folder()
     {
         var old = await FolderAsync("Question/a.jpg", "Question/b.mp3", "Answer/x.png");

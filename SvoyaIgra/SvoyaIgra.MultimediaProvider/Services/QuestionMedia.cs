@@ -29,8 +29,9 @@ public sealed partial class QuestionMedia(IMultimediaStore store)
             : (await store.ListAsync(multimediaId!, cancellationToken)).Select(f => new MediaFile(f.For, f.Name, KindOf(f.Name))).ToList();
 
     /// <summary>The files take the place of the one that is there; in a series of pictures they come after it.</summary>
+    /// <param name="replaces">Also in a series what is there goes, and the files come in the order they are given in.</param>
     public async Task<string> WithFilesAsync(QuestionType type, string? multimediaId, MultimediaForEnum place,
-        IReadOnlyList<string> sourcePaths, CancellationToken cancellationToken = default)
+        IReadOnlyList<string> sourcePaths, CancellationToken cancellationToken = default, bool replaces = false)
     {
         var most = QuestionFiles.MaxFiles(type, place);
         if (most == 0) throw new MediaRefusedException("У текстового вопроса нет файла вопроса: игра его не покажет");
@@ -42,11 +43,11 @@ public sealed partial class QuestionMedia(IMultimediaStore store)
             throw new MediaRefusedException($"{Path.GetFileName(wrong)}: сюда нужен файл другого вида ({Expected(type, place)})");
 
         var files = await ListAsync(multimediaId, cancellationToken);
-        var kept = most > 1 ? Shown(type, place, files) : [];
+        var kept = most > 1 && !replaces ? Shown(type, place, files) : [];
         if (kept.Count + sourcePaths.Count > most) throw new MediaRefusedException($"В серии может быть не больше {most} картинок");
 
         var parts = kept.Select(name => (Name: name, Open: Stored(multimediaId!, place, name)))
-            .Concat(InOrder(sourcePaths).Select(path => (Name: path, Open: (Func<Stream>)(() => File.OpenRead(path))))).ToList();
+            .Concat((replaces ? sourcePaths : InOrder(sourcePaths)).Select(path => (Name: path, Open: (Func<Stream>)(() => File.OpenRead(path))))).ToList();
         return await BuildAsync([.. OtherPlace(multimediaId, place, files), .. Named(type, place, parts)], cancellationToken);
     }
 
@@ -92,11 +93,16 @@ public sealed partial class QuestionMedia(IMultimediaStore store)
         CancellationToken cancellationToken = default)
     {
         var parts = new List<Part>();
-        foreach (var (id, place, name) in files.Where(f => QuestionFiles.MaxFiles(type, f.For) > 0))
+        foreach (var place in files.Where(f => QuestionFiles.MaxFiles(type, f.For) > 0).GroupBy(f => f.For))
         {
-            if (!QuestionFiles.Accepts(type, place, KindOf(name))) throw new MediaRefusedException($"{name}: сюда нужен файл другого вида ({Expected(type, place)})");
-            var path = await Task.Run(() => source.FetchAsync(id, place, name, cancellationToken), cancellationToken) ?? throw new IOException($"Файла {name} нет в хранилище бота");
-            parts.AddRange(Named(type, place, [(name, () => File.OpenRead(path))]));
+            var fetched = new List<(string Name, Func<Stream> Open)>();
+            foreach (var (id, _, name) in place)
+            {
+                if (!QuestionFiles.Accepts(type, place.Key, KindOf(name))) throw new MediaRefusedException($"{name}: сюда нужен файл другого вида ({Expected(type, place.Key)})");
+                var path = await Task.Run(() => source.FetchAsync(id, place.Key, name, cancellationToken), cancellationToken) ?? throw new IOException($"Файла {name} нет в хранилище, откуда он берётся");
+                fetched.Add((name, () => File.OpenRead(path)));
+            }
+            parts.AddRange(Named(type, place.Key, fetched));
         }
         return await BuildAsync(parts, cancellationToken);
     }
@@ -124,13 +130,23 @@ public sealed partial class QuestionMedia(IMultimediaStore store)
         return await Task.Run(async () =>
         {
             var id = store.CreateMultimedia();
-            foreach (var part in parts)
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                await using var stream = part.Open();
-                await store.SaveMultimedia(id, part.For, part.Name, stream);
+                foreach (var part in parts)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await using var stream = part.Open();
+                    await store.SaveMultimedia(id, part.For, part.Name, stream);
+                }
+                return id;
             }
-            return id;
+            catch
+            {
+                // Nobody has heard of this Id yet.
+                try { await store.DeleteAsync(id, CancellationToken.None); }
+                catch (Exception) { /* the first failure says more */ }
+                throw;
+            }
         }, cancellationToken);
     }
 

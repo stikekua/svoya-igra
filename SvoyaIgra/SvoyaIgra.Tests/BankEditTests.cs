@@ -67,6 +67,61 @@ public abstract class BankEditTests<TDb>(TDb db) : DalTestBase<TDb>(db) where TD
     }
 
     [Fact]
+    public async Task A_new_topic_comes_with_its_first_question_and_only_once()
+    {
+        var author = await Seed.AuthorAsync("Me");
+        CreateQuestionRequestDto New(string text, string topic) => new()
+        {
+            NewTopic = new NewTopicDto(topic, "ru", TopicDifficulty.Round, TopicRounds.SecondOrThird), AuthorId = author, Type = QuestionType.Text,
+            Difficulty = QuestionDifficulty.Level1, Text = text, Answer = "A", MultimediaId = "abcdef01-0000-0000-0000-000000000001",
+        };
+
+        var first = await Dal.Questions.CreateQuestionAsync(New("1", " Гиннесс "));
+        var second = await Dal.Questions.CreateQuestionAsync(New("2", "гиннесс")); // the case does not make it another one
+
+        var topic = Assert.Single(await Dal.Bank.GetBankAsync());
+        Assert.Equal(("Гиннесс", "ru", TopicDifficulty.Round, TopicRounds.SecondOrThird), (topic.Name, topic.Lang, topic.Difficulty, topic.Rounds));
+        Assert.Equal((topic.Id, topic.Id), (first!.TopicId, second!.TopicId));
+        Assert.Equal(["abcdef01-0000-0000-0000-000000000001", "abcdef01-0000-0000-0000-000000000001"], topic.Questions.Select(q => q.MultimediaId));
+
+        // Another language or kind is another topic.
+        var other = New("3", "Гиннесс");
+        other.NewTopic = other.NewTopic! with { Lang = "en" };
+        Assert.NotEqual(topic.Id, (await Dal.Questions.CreateQuestionAsync(other))!.TopicId);
+    }
+
+    [Fact]
+    public async Task Without_its_question_there_is_no_new_topic()
+    {
+        var author = await Seed.AuthorAsync("Me");
+        CreateQuestionRequestDto New(NewTopicDto topic, int by) => new()
+        {
+            NewTopic = topic, AuthorId = by, Type = QuestionType.Text, Difficulty = QuestionDifficulty.Level1, Text = "1", Answer = "A", MultimediaId = MultimediaIds.Empty,
+        };
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => Dal.Questions.CreateQuestionAsync(New(new NewTopicDto("T", "ru", TopicDifficulty.Round), int.MaxValue)));
+        await Assert.ThrowsAsync<BankRuleException>(() => Dal.Questions.CreateQuestionAsync(New(new NewTopicDto(" ", "ru", TopicDifficulty.Round), author)));
+        await Assert.ThrowsAsync<BankRuleException>(() => Dal.Questions.CreateQuestionAsync(New(new NewTopicDto(new string('x', 51), "ru", TopicDifficulty.Round), author)));
+        await Assert.ThrowsAsync<BankRuleException>(() => Dal.Questions.CreateQuestionAsync(New(new NewTopicDto("T", "ru", TopicDifficulty.Final, TopicRounds.First), author)));
+
+        Assert.Empty(await Dal.Bank.GetBankAsync());
+    }
+
+    [Fact]
+    public async Task A_question_goes_into_a_new_topic_with_other_files()
+    {
+        await Seed.RoundTopicAsync("A", levels: [1]);
+        var q = (await Dal.Bank.GetBankAsync())[0].Questions[0];
+        var change = Edit(q);
+        (change.NewTopic, change.MultimediaId) = (new NewTopicDto("B", "ru", TopicDifficulty.Round), "abcdef01-0000-0000-0000-000000000002");
+
+        var stored = await Dal.Questions.UpdateQuestionAsync(change);
+
+        Assert.Equal(q with { TopicId = stored!.TopicId, MultimediaId = "abcdef01-0000-0000-0000-000000000002" }, await QuestionAsync(q.Id));
+        Assert.Equal(["A", "B"], (await Dal.Bank.GetBankAsync()).Select(t => t.Name));
+    }
+
+    [Fact]
     public async Task A_question_is_deleted()
     {
         await Seed.RoundTopicAsync("A", levels: [1, 2]);

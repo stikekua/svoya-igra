@@ -373,7 +373,7 @@ public sealed class QuestionEditTests : IDisposable
         Assert.True(Edit.IsNew);
         Assert.Equal((QuestionDifficulty.Level3, "Кино", "", ""), (Edit.Level!.Value, Edit.Topic!.Name, Edit.Text, Edit.Answer));
         Assert.True(_questions.Selected!.IsNew);
-        Assert.False(_questions.Card.HasStoredQuestion); // no files before it is stored
+        Assert.True(_questions.Card.HasDraftFiles); // its files wait with it
         (Edit.Text, Edit.Answer) = ("Q5", "A5");
         Edit.Author = Edit.Authors.Single(a => a.Name == "Second");
         await Edit.SaveCommand.ExecuteAsync(null);
@@ -381,7 +381,7 @@ public sealed class QuestionEditTests : IDisposable
 
         Assert.Equal((QuestionDifficulty.Level3, "Second"), (InBank("A5").Difficulty, InBank("A5").AuthorName));
         Assert.Equal(InBank("A5").Id, _questions.Selected!.Question.Id);
-        Assert.True(_questions.Card.HasStoredQuestion);
+        Assert.True(_questions.Card.HasBankFiles);
         Assert.Single(_questions.Topics.SelectMany(t => t.Questions), q => q.Question.Answer == "A5");
         _questions.NewQuestionCommand.Execute(_questions.Topics.Single(t => t.Name == "Финал"));
         Assert.Equal((QuestionDifficulty.LevelFinal, "Second"), (Edit.Level!.Value, Edit.Author!.Name)); // the author used last

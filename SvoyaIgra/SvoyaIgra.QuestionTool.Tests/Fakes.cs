@@ -144,18 +144,38 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         Check();
         if (Topics.SelectMany(t => t.Questions).FirstOrDefault(q => q.Id == r.Id) is not { } old) return null;
         Remove(r.Id);
-        Put(old with { TopicId = r.TopicId, AuthorId = r.AuthorId, AuthorName = Authors.Single(a => a.Id == r.AuthorId).Name, Type = r.Type, Difficulty = r.Difficulty, Text = r.Text.Trim(), Answer = r.Answer.Trim() });
-        return new QuestionDto { Id = r.Id };
+        var topicId = r.NewTopic is { } topic ? NewTopicId(topic) : r.TopicId;
+        Put(old with { MultimediaId = r.MultimediaId == null ? old.MultimediaId : MultimediaIds.IsEmpty(r.MultimediaId) ? null : r.MultimediaId, TopicId = topicId, AuthorId = r.AuthorId, AuthorName = Authors.Single(a => a.Id == r.AuthorId).Name, Type = r.Type, Difficulty = r.Difficulty, Text = r.Text.Trim(), Answer = r.Answer.Trim() });
+        return new QuestionDto { Id = r.Id, TopicId = topicId };
     }
 
     public Task CreateWaits { get; set; } = Task.CompletedTask;
+
+    /// <summary>The question is stored, and nobody hears of it.</summary>
+    public Exception? FailsAfterWriting { get; set; }
 
     public async Task<QuestionDto?> CreateQuestionAsync(CreateQuestionRequestDto r)
     {
         await CreateWaits;
         Check();
-        Put(new BankQuestionDto(++_id, r.TopicId, r.Type, r.Difficulty, r.Text.Trim(), r.Answer.Trim(), r.AuthorId, Authors.Single(a => a.Id == r.AuthorId).Name, null));
-        return new QuestionDto { Id = _id, Text = r.Text.Trim(), Answer = r.Answer.Trim() };
+        var topicId = r.NewTopic is { } topic ? NewTopicId(topic) : r.TopicId;
+        var id = ++_id;
+        Put(new BankQuestionDto(id, topicId, r.Type, r.Difficulty, r.Text.Trim(), r.Answer.Trim(), r.AuthorId, Authors.Single(a => a.Id == r.AuthorId).Name,
+            MultimediaIds.IsEmpty(r.MultimediaId) ? null : r.MultimediaId));
+        if (FailsAfterWriting is { } broken) throw broken;
+        return new QuestionDto { Id = id, TopicId = topicId, Text = r.Text.Trim(), Answer = r.Answer.Trim() };
+    }
+
+    /// <summary>The new topics that were asked for; one that is there already was not looked for before.</summary>
+    public List<NewTopicDto> NewTopics { get; } = [];
+
+    private int NewTopicId(NewTopicDto topic)
+    {
+        NewTopics.Add(topic);
+        if (Topics.Find(t => t.Name.Equals(topic.Name, StringComparison.OrdinalIgnoreCase) && t.Lang == topic.Lang && t.Difficulty == topic.Difficulty) is { } known) return known.Id;
+        Topic(topic.Name, topic.Lang, topic.Difficulty);
+        Topics[^1] = Topics[^1] with { Rounds = topic.Rounds };
+        return Topics[^1].Id;
     }
 
     public Task<QuestionDto?> DeleteQuestionAsync(int id)
@@ -250,15 +270,19 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
     public void Remark(BankGameDto game, BankQuestionDto question, string text) => Remarks.Add(new QuestionRemarkDto(game.Id, question.Id, DateTime.Now, text));
 
     /// <summary>A card on this bank, for the tests that are not about it.</summary>
-    public QuestionCardViewModel Card(BankState state, IMultimediaStore store, ErrorStripViewModel errors, FakeDialogs? dialogs = null) =>
-        new(state, this, this, store, new QuestionMedia(store), dialogs ?? new FakeDialogs(), new StoreKind(IsS3: false),
-            new QuestionEditViewModel(state, this, errors), new GameThemes(Path.Combine(Path.GetTempPath(), "no-theme-here.json")), errors);
+    public QuestionCardViewModel Card(BankState state, IMultimediaStore store, ErrorStripViewModel errors, FakeDialogs? dialogs = null, bool isS3 = false, DraftMedia? drafts = null)
+    {
+        drafts ??= new DraftMedia(store, Path.Combine(Path.GetTempPath(), "svoyaigra-drafts-tests"));
+        return new(state, this, this, store, new QuestionMedia(store), dialogs ?? new FakeDialogs(), new StoreKind(isS3),
+            new QuestionEditViewModel(state, this, drafts, errors), drafts, new GameThemes(Path.Combine(Path.GetTempPath(), "no-theme-here.json")), errors);
+    }
 
     /// <summary>The screen of the agents on a free port, with settings nobody has saved.</summary>
-    public AgentsViewModel Agents(BankState state, IMultimediaStore store, ErrorStripViewModel errors, QuestionEditViewModel? edit = null, IUiThread? ui = null, FakeDialogs? dialogs = null)
+    public AgentsViewModel Agents(BankState state, IMultimediaStore store, ErrorStripViewModel errors, QuestionEditViewModel? edit = null, IUiThread? ui = null, FakeDialogs? dialogs = null, DraftMedia? drafts = null)
     {
         ui ??= new SameThread();
-        return new AgentsViewModel(new AgentBank(state, edit ?? new QuestionEditViewModel(state, this, errors), new SetImporter(this, store), ui),
+        drafts ??= new DraftMedia(store, Path.Combine(Path.GetTempPath(), "svoyaigra-drafts-tests"));
+        return new AgentsViewModel(new AgentBank(state, edit ?? new QuestionEditViewModel(state, this, drafts, errors), new SetImporter(this, store), drafts, ui),
             new AgentSettingsStore(Path.Combine(Path.GetTempPath(), $"agents-{Guid.NewGuid()}.json")), new AgentPort(0), dialogs ?? new FakeDialogs(), ui, errors);
     }
 

@@ -86,6 +86,11 @@
                     <ComboBox Width="150" Margin="0,0,8,8" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" DisplayMemberPath="Name" ToolTip="Тип"/>
                     <ComboBox Width="160" Margin="0,0,8,8" ItemsSource="{Binding Authors}" SelectedItem="{Binding Author}" DisplayMemberPath="Name" ToolTip="Автор"/>
                 </WrapPanel>
+                <StackPanel DataContext="{Binding Edit}" Visibility="{Binding IsTopicNew, Converter={StaticResource ToVisibility}}" Margin="0,0,0,8">
+                    <TextBlock Text="Имя новой темы" Style="{StaticResource fieldLabel}"/>
+                    <TextBox Text="{Binding NewTopicName, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBlock Text="{Binding NewTopicRemark}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource dimTextColor}" Margin="0,4,0,0"/>
+                </StackPanel>
                 <TextBlock Text="Вопрос" Style="{StaticResource fieldLabel}"/>
                 <TextBox Text="{Binding Edit.Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="58" MaxHeight="200"
                          VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" SpellCheck.IsEnabled="False" Margin="0,0,0,10"/>
@@ -132,8 +137,8 @@
                     </TextBlock>
                 </DockPanel>
                 <view:ConfirmationBar DataContext="{Binding Edit.Confirmation}"/>
-                <TextBlock Text="Файлы можно добавить, когда вопрос сохранён" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,10,0,0"
-                           Visibility="{Binding Edit.IsNew, Converter={StaticResource ToVisibility}}"/>
+                <TextBlock Text="Файлы попадут в хранилище, когда вы сохраните вопрос" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,10,0,0"
+                           Visibility="{Binding HasDraftFiles, Converter={StaticResource ToVisibility}}"/>
 
                 <ProgressBar IsIndeterminate="True" Height="3" BorderThickness="0" Background="Transparent" Foreground="{StaticResource color4}" Margin="0,8,0,0">
                         <ProgressBar.Style>
@@ -147,7 +152,7 @@
                             </Style>
                         </ProgressBar.Style>
                     </ProgressBar>
-                <Grid Margin="0,4,-16,0" Visibility="{Binding HasStoredQuestion, Converter={StaticResource ToVisibility}}">
+                <Grid Margin="0,4,-16,0">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -165,7 +170,7 @@
                     </UniformGrid>
                 </Grid>
 
-                <WrapPanel Margin="0,18,0,0" Visibility="{Binding HasStoredQuestion, Converter={StaticResource ToVisibility}}">
+                <WrapPanel Margin="0,18,0,0" Visibility="{Binding HasBankFiles, Converter={StaticResource ToVisibility}}">
                     <WrapPanel.Resources>
                         <Style TargetType="Button" BasedOn="{StaticResource secondaryButton}">
                             <Setter Property="Margin" Value="0,0,8,8"/>

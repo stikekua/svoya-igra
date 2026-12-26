@@ -37,14 +37,16 @@ public partial class QuestionCardViewModel : ObservableObject
     private readonly IToolDialogs _dialogs;
     private readonly ErrorStripViewModel _errors;
     private readonly GameThemes _themes;
+    private readonly DraftMedia _drafts;
     private readonly Stack<string?> _former = []; // the Ids before the changes made on this card
     private readonly HashSet<int> _changing = []; // questions whose files are being changed
     private readonly HashSet<string> _opened = []; // S3: folders opened here and not uploaded since; they are ahead of the server
     private int _loading;                         // counts the loadings
+    private (int Id, QuestionType Type)? _placesOf; // what the places are laid out for
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasQuestion), nameof(HasStoredQuestion), nameof(IsCardVisible), nameof(Title), nameof(Subtitle))]
-    [NotifyCanExecuteChangedFor(nameof(CopyIdCommand), nameof(UploadFolderCommand), nameof(OpenFolderCommand))]
+    [NotifyPropertyChangedFor(nameof(HasQuestion), nameof(HasDraftFiles), nameof(HasBankFiles), nameof(IsCardVisible), nameof(Title), nameof(Subtitle))]
+    [NotifyCanExecuteChangedFor(nameof(CopyIdCommand), nameof(UploadFolderCommand), nameof(OpenFolderCommand), nameof(ShowFreeFoldersCommand))]
     private BankQuestionDto? _question;
 
     [ObservableProperty]
@@ -84,25 +86,39 @@ public partial class QuestionCardViewModel : ObservableObject
 
     public bool IsS3 { get; }
     public bool HasQuestion => Question != null;
-    /// <summary>Only a question of the bank can have files.</summary>
-    public bool HasStoredQuestion => Question?.Id > 0;
+    /// <summary>The files belong to a draft: they go to the bank with it.</summary>
+    public bool HasDraftFiles => Question is { } q && Edit.HasDraftFiles(q.Id);
+    /// <summary>The files are those of the bank, and a change of them is stored at once.</summary>
+    public bool HasBankFiles => Question != null && !HasDraftFiles;
     public bool IsCardVisible => HasQuestion && !AreFreeFoldersOpen;
-    public string Title => Question is { } q ? $"{_bank.Topics.FirstOrDefault(t => t.Id == q.TopicId)?.Name} · {BankCounts.PriceOf(q.Difficulty)}" : "";
+    public string Title => Question is { } q ? $"{Edit.FindTopic(q.TopicId)?.Name} · {BankCounts.PriceOf(q.Difficulty)}" : "";
     public string Subtitle => Question is { } q ? $"{BankCounts.TypeName(q.Type)} · {q.AuthorName}" : "";
 
     /// <summary>The loading that was started last.</summary>
     public Task Loading { get; private set; } = Task.CompletedTask;
 
     public QuestionCardViewModel(BankState bank, IQuestionBankService bankService, IQuestionService questions, IMultimediaStore store,
-        QuestionMedia media, IToolDialogs dialogs, StoreKind storeKind, QuestionEditViewModel edit, GameThemes themes, ErrorStripViewModel errors)
+        QuestionMedia media, IToolDialogs dialogs, StoreKind storeKind, QuestionEditViewModel edit, DraftMedia drafts, GameThemes themes, ErrorStripViewModel errors)
     {
-        _themes = themes;
+        (_themes, _drafts) = (themes, drafts);
         Edit = edit;
+        edit.AreBankFilesChanging = _changing.Contains;
+        drafts.IsOpened = IsOpened;
+        edit.FilesChanged += id =>
+        {
+            if (Question?.Id == id) ShowFiles();
+        };
+        edit.DraftChanged += id =>
+        {
+            // The places of a draft follow its type; those of the bank the type that is stored.
+            if (Question is { } question && question.Id == id && HasDraftFiles && _placesOf?.Type != Edit.TypeOf(question)) ShowFiles();
+        };
+        edit.DraftProposed += () => OnPropertyChanged(nameof(Title)); // a new topic may have another name
         bank.SimilarFound += ShowFacts;
         (_bank, _bankService, _questions, _store, _media, _dialogs, _errors) = (bank, bankService, questions, store, media, dialogs, errors);
         IsS3 = storeKind.IsS3;
-        QuestionPlace = new MediaPlaceViewModel(MultimediaForEnum.Question, this, media, dialogs);
-        AnswerPlace = new MediaPlaceViewModel(MultimediaForEnum.Answer, this, media, dialogs);
+        QuestionPlace = new MediaPlaceViewModel(MultimediaForEnum.Question, this, dialogs);
+        AnswerPlace = new MediaPlaceViewModel(MultimediaForEnum.Answer, this, dialogs);
     }
 
     /// <summary>Null: no question is selected. The same question again is read again and keeps its former files.</summary>
@@ -113,17 +129,35 @@ public partial class QuestionCardViewModel : ObservableObject
             _former.Clear();
             AreFreeFoldersOpen = false;
         }
-        if ((question?.Id, question?.Type) != (Question?.Id, Question?.Type))
-        {
-            QuestionPlace.Clear(question?.Type ?? QuestionType.Text);
-            AnswerPlace.Clear(question?.Type ?? QuestionType.Text);
-        }
+        else if (question != null && question.MultimediaId != Question!.MultimediaId) _former.Push(Question.MultimediaId); // a draft brought others
+        LayPlaces(question);
         Question = question;
         OnPropertyChanged(nameof(Title)); // its topic may have another name now
         Edit.Show(question);
         ShowFacts();
         UpdateIsChanging();
         return LoadAsync();
+    }
+
+    /// <summary>The files of another question, or of one that has another type now, go away at once.</summary>
+    private void LayPlaces(BankQuestionDto? question)
+    {
+        var places = question == null ? ((int, QuestionType)?)null : (question.Id, Edit.TypeOf(question));
+        if (places == _placesOf && places != null) return;
+        _placesOf = places;
+        QuestionPlace.Clear(places?.Item2 ?? QuestionType.Text);
+        AnswerPlace.Clear(places?.Item2 ?? QuestionType.Text);
+    }
+
+    /// <summary>The draft on the card got files, lost them, or needs others.</summary>
+    private void ShowFiles()
+    {
+        LayPlaces(Question);
+        if (HasDraftFiles) AreFreeFoldersOpen = false; // they are for the files of the bank
+        foreach (var name in new[] { nameof(HasDraftFiles), nameof(HasBankFiles) }) OnPropertyChanged(name);
+        UpdateIsChanging();
+        foreach (var command in new IRelayCommand[] { OpenFolderCommand, UploadFolderCommand, ShowFreeFoldersCommand, CopyIdCommand }) command.NotifyCanExecuteChanged();
+        _ = LoadAsync();
     }
 
     /// <summary>What the games and the rest of the bank say about the question.</summary>
@@ -176,7 +210,7 @@ public partial class QuestionCardViewModel : ObservableObject
     private void Preview()
     {
         if (Edit.Current is not { } question) return;
-        _dialogs.ShowPreview(new PreviewViewModel(question, Edit.Topic!.Name, QuestionPlace.Shown.FirstOrDefault(), AnswerPlace.Shown.FirstOrDefault(), _themes.Load()));
+        _dialogs.ShowPreview(new PreviewViewModel(question, Edit.FindTopic(question.TopicId)?.Name ?? "", QuestionPlace.Shown.FirstOrDefault(), AnswerPlace.Shown.FirstOrDefault(), _themes.Load()));
     }
 
     [RelayCommand]
@@ -198,14 +232,17 @@ public partial class QuestionCardViewModel : ObservableObject
     private Task LoadAsync()
     {
         var loading = ++_loading;
-        return Loading = Question is { Id: > 0 } question ? LoadFilesAsync(question, loading) : Task.CompletedTask;
+        return Loading = Question is { } question ? LoadFilesAsync(question, loading) : Task.CompletedTask;
     }
 
     private async Task LoadFilesAsync(BankQuestionDto question, int loading)
     {
         try
         {
-            var places = await ReadPlacesAsync(question, await ListAsync(question.MultimediaId));
+            var type = Edit.TypeOf(question);
+            var places = !Edit.HasDraftFiles(question.Id) ? await ReadPlacesAsync(_store, type, question.MultimediaId, await ListAsync(question.MultimediaId))
+                : Edit.DraftFilesOf(question.Id) is { } id ? await ReadPlacesAsync(_drafts.Store, type, id, await _drafts.Files.ListAsync(id))
+                : await ReadPlacesAsync(_store, type, null, []);
             if (loading == _loading) ShowPlaces(places);
         }
         catch (Exception e)
@@ -238,26 +275,26 @@ public partial class QuestionCardViewModel : ObservableObject
     }
 
     /// <summary>Off the thread of the window: with S3 the files are fetched here.</summary>
-    private Task<Dictionary<MultimediaForEnum, PlaceFiles>> ReadPlacesAsync(BankQuestionDto question, IReadOnlyList<MediaFile> files)
+    private Task<Dictionary<MultimediaForEnum, PlaceFiles>> ReadPlacesAsync(IMultimediaStore store, QuestionType type, string? multimediaId, IReadOnlyList<MediaFile> files)
     {
-        var isOpened = IsOpened(question.MultimediaId);
+        var isOpened = store == _store && IsOpened(multimediaId);
         return Task.Run(() => Enum.GetValues<MultimediaForEnum>().ToDictionary(place => place, place =>
         {
             var here = files.Where(f => f.For == place).ToList();
-            var names = QuestionFiles.Shown(question.Type, place, here.Select(f => (f.Name, f.Kind)));
-            return new PlaceFiles(names.Select(n => Located(question.MultimediaId!, here.First(f => f.Name == n), isOpened)).ToList(),
+            var names = QuestionFiles.Shown(type, place, here.Select(f => (f.Name, f.Kind)));
+            return new PlaceFiles(names.Select(n => Located(store, multimediaId!, here.First(f => f.Name == n), isOpened)).ToList(),
                 here.Select(f => f.Name).Except(names).ToList());
         }));
     }
 
-    private ShownFile Located(string id, MediaFile file, bool isOpened) => new(file.Name,
-        isOpened ? Path.Combine(_store.GetFolderPath(id)!, file.For.ToString(), file.Name)
-            : _store.GetMultimediaPath(id, file.For, file.Name) ?? throw new IOException($"Файл {file.Name} не читается из хранилища"), file.Kind);
+    private static ShownFile Located(IMultimediaStore store, string id, MediaFile file, bool isOpened) => new(file.Name,
+        isOpened ? Path.Combine(store.GetFolderPath(id)!, file.For.ToString(), file.Name)
+            : store.GetMultimediaPath(id, file.For, file.Name) ?? throw new IOException($"Файл {file.Name} не читается из хранилища"), file.Kind);
 
     /// <param name="build">Gets the Id of the question, null if it has none, and returns the new one.</param>
     /// <returns>False if nothing was changed.</returns>
-    public async Task<bool> ChangeAsync(Func<string?, Task<string>> build) =>
-        Question is { Id: > 0 } question && await AloneAsync(question, () => SwitchAsync(question, build));
+    public async Task<bool> ChangeAsync(Func<QuestionMedia, string?, Task<string>> build) =>
+        Question is { } question && await AloneAsync(question, () => HasDraftFiles ? Edit.ChangeFilesAsync(question.Id, build) : SwitchAsync(question, id => build(_media, id)));
 
     /// <summary>One change of a question at a time; an exception goes to the strip.</summary>
     private async Task<bool> AloneAsync(BankQuestionDto question, Func<Task> action)
@@ -310,9 +347,9 @@ public partial class QuestionCardViewModel : ObservableObject
         return count;
     }
 
-    private bool CanChange() => !IsChanging && HasStoredQuestion;
+    private bool CanChange() => !IsChanging && HasBankFiles;
 
-    private bool CanUndo() => _former.Count > 0 && !IsChanging;
+    private bool CanUndo() => _former.Count > 0 && CanChange();
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
     private Task UndoAsync()
@@ -327,7 +364,7 @@ public partial class QuestionCardViewModel : ObservableObject
         });
     }
 
-    private bool HasMedia() => Question?.MultimediaId != null;
+    private bool HasMedia() => HasBankFiles && Question?.MultimediaId != null;
 
     [RelayCommand(CanExecute = nameof(HasMedia))]
     private void CopyId() => _dialogs.CopyText(Question!.MultimediaId!);
@@ -376,7 +413,7 @@ public partial class QuestionCardViewModel : ObservableObject
     }
 
     /// <summary>Folders of the store no question uses: files prepared by hand, and those a question had before.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasBankFiles))]
     private async Task ShowFreeFoldersAsync()
     {
         var question = Question?.Id;
@@ -422,7 +459,7 @@ public partial class QuestionCardViewModel : ObservableObject
         try
         {
             var files = await _media.ListAsync(folder.Id);
-            var located = await Task.Run(() => files.Select(f => Located(folder.Id, f, isOpened: false)).ToList());
+            var located = await Task.Run(() => files.Select(f => Located(_store, folder.Id, f, isOpened: false)).ToList());
             if (SelectedFolder == folder) FolderFiles = located;
         }
         catch (Exception e)
@@ -431,12 +468,12 @@ public partial class QuestionCardViewModel : ObservableObject
         }
     }
 
-    private bool CanTake() => SelectedFolder != null && !IsChanging;
+    private bool CanTake() => SelectedFolder != null && CanChange();
 
     [RelayCommand(CanExecute = nameof(CanTake))]
     private async Task TakeFolderAsync()
     {
         var folder = SelectedFolder!;
-        if (await ChangeAsync(_ => Task.FromResult(folder.Id))) AreFreeFoldersOpen = false;
+        if (await ChangeAsync((_, _) => Task.FromResult(folder.Id))) AreFreeFoldersOpen = false;
     }
 }
