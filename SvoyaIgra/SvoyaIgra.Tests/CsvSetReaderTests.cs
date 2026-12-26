@@ -61,7 +61,6 @@ public sealed class CsvSetReaderTests
 
         Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], set.Problems.Select(p => p.Line!.Value));
         Assert.All(set.Problems, p => Assert.True(p.IsError));
-        Assert.Contains(ChoiceQuestion.ProblemOf(QuestionType.Choice, "Q\nA) one\nB) two", "one")!, set.Problems[^1].Message);
         Assert.Equal("fine", Assert.Single(set.Rows).Text);
     }
 
@@ -142,4 +141,35 @@ public sealed class CsvSetReaderTests
             File.Delete(path);
         }
     }
+
+    private const string Wide = "Round;TopicNo;Topic;QuestionDifficulty;QuestionType;Question;Answer;MultimediaId;Rounds;Key\r\n";
+
+    [Fact]
+    public void The_rounds_of_a_topic_are_enough_in_one_row()
+    {
+        var set = ReadRaw(Wide + "1;1;A;1;Text;Q1;A;;;\r\n1;1;A;2;Text;Q2;A;; 23 ;\r\n1;1;B;1;Text;Q;A;;0;\r\n");
+
+        Assert.Empty(set.Problems);
+        Assert.Equal([null, TopicRounds.SecondOrThird, TopicRounds.Any], set.Rows.Select(r => r.Rounds));
+    }
+
+    [Fact]
+    public void Wrong_rounds_and_keys_are_errors()
+    {
+        var set = ReadRaw(Wide + "1;1;A;1;Text;Q;A;;13;\r\n2;1;F;6;Text;Q;A;;2;\r\n1;1;B;1;Text;Q;A;;1;\r\n1;1;B;2;Text;Q;A;;2;\r\n1;1;C;1;Text;Q;A;;;abc\r\n");
+
+        Assert.Equal([2, 3, 5, 6], set.Problems.Select(p => p.Line!.Value));
+        Assert.All(set.Problems, p => Assert.True(p.IsError));
+    }
+
+    [Fact]
+    public void The_key_is_an_Id_and_a_fingerprint()
+    {
+        Assert.Equal(new CsvSetKey(123, "0a1b2c3d"), ReadRaw(Wide + "1;1;A;1;Text;Q;A;;;123-0A1B2C3D\r\n").Rows.Single().Key);
+        Assert.Equal("123-0a1b2c3d", new CsvSetKey(123, "0a1b2c3d").ToString());
+    }
+
+    [Fact]
+    public void The_options_of_a_question_are_explained_in_Russian() =>
+        Assert.Contains("вариантов 2", Read("1;1;A;1;Choice;\"Q\r\nA) one\r\nB) two\";one;").Problems.Single().Message);
 }

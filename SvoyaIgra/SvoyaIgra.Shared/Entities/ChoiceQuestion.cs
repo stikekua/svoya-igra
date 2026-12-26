@@ -2,6 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace SvoyaIgra.Shared.Entities;
 
+/// <summary>Why the options of a question cannot be played.</summary>
+public enum ChoiceFault { NoText, OptionCount, SameOptions, AnswerFitsTwo, AnswerFitsNone }
+
 /// <summary>
 /// The options of a Choice question. They are written in its text, as the last lines, so that everything that carries a
 /// text (the bank, CSV, a text patch, an away package) carries them too:
@@ -24,7 +27,10 @@ public sealed partial record ChoiceQuestion(string Text, IReadOnlyList<string> O
     private static partial Regex OptionLine();
 
     /// <summary>The question and its options, or null with the reason why they cannot be played.</summary>
-    public static ChoiceQuestion? Parse(string? text, string? answer, out string? problem)
+    public static ChoiceQuestion? Parse(string? text, string? answer, out string? problem) => Parse(text, answer, out problem, out _, out _);
+
+    /// <summary>The same with the kind of the reason, for a message in another language.</summary>
+    public static ChoiceQuestion? Parse(string? text, string? answer, out string? problem, out ChoiceFault? fault, out int optionCount)
     {
         var lines = (text ?? "").ReplaceLineEndings("\n").Split('\n').Select(l => l.TrimEnd()).ToList();
         while (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
@@ -36,14 +42,20 @@ public sealed partial record ChoiceQuestion(string Text, IReadOnlyList<string> O
         }
         var question = string.Join("\n", lines).Trim();
 
+        optionCount = options.Count;
+        fault = question.Length == 0 && options.Count > 0 ? ChoiceFault.NoText
+            : options.Count is < MinOptions or > MaxOptions ? ChoiceFault.OptionCount
+            : options.Select(o => o.Text).Distinct(StringComparer.CurrentCultureIgnoreCase).Count() < options.Count ? ChoiceFault.SameOptions
+            : null;
         problem = question.Length == 0 && options.Count > 0 ? "no question text above the options"
             : options.Count is < MinOptions or > MaxOptions
                 ? $"{MinOptions} or {MaxOptions} options are needed as the last lines of the text (\"A) …\"), it has {options.Count}"
-            : options.Select(o => o.Text).Distinct(StringComparer.CurrentCultureIgnoreCase).Count() < options.Count ? "two options are the same"
+            : fault == ChoiceFault.SameOptions ? "two options are the same"
             : null;
         if (problem != null) return null;
 
         var right = RightOption(options, (answer ?? "").Trim(), out problem);
+        if (problem != null) fault = right >= 0 ? ChoiceFault.AnswerFitsTwo : ChoiceFault.AnswerFitsNone;
         return problem != null ? null : new ChoiceQuestion(question, options.Select(o => o.Text).ToList(), right);
     }
 

@@ -9,6 +9,9 @@ public interface IAuthorService
     public Task<AuthorDto?> GetAuthorAsync(int id);
     public Task<AuthorDto?> GetAuthorAsync(string name);
     public Task<AuthorDto?> CreateAuthorAsync(string name);
-    public Task<AuthorDto?> UpdateAuthorAsync(int id, string name);
-    public Task<AuthorDto?> DeleteAuthorAsync(int id);
+    /// <exception cref="BankRuleException">The name is empty, too long or taken.</exception>
+    public Task UpdateAuthorAsync(int id, string name);
+    /// <summary>A person who is this author stays, without the link.</summary>
+    /// <exception cref="BankRuleException">There are questions by the author.</exception>
+    public Task DeleteAuthorAsync(int id);
 }

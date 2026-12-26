@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Dal.Dto;
+using SvoyaIgra.Shared.Constants;
 
 namespace SvoyaIgra.Dal.Services;
 
@@ -56,14 +57,28 @@ public class AuthorService : IAuthorService
         return author.ToDto();
     }
 
-    public Task<AuthorDto?> UpdateAuthorAsync(int id, string name)
+    public async Task UpdateAuthorAsync(int id, string name)
     {
-        throw new NotImplementedException();
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var author = await AuthorAsync(db, id);
+        name = name.Trim();
+        if (name.Length is 0 or > DbConstants.StringLength) throw new BankRuleException($"Имя автора: от 1 до {DbConstants.StringLength} символов");
+        if (await db.Set<Author>().AnyAsync(a => a.Id != id && a.Name.ToLower() == name.ToLower())) throw new BankRuleException($"Автор «{name}» уже есть");
+        author.Name = name;
+        await db.SaveChangesAsync();
     }
 
-    public Task<AuthorDto?> DeleteAuthorAsync(int id)
+    public async Task DeleteAuthorAsync(int id)
     {
-        throw new NotImplementedException();
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var author = await AuthorAsync(db, id);
+        if (await db.Set<Question>().AnyAsync(q => q.AuthorId == id)) throw new BankRuleException($"У автора «{author.Name}» есть вопросы");
+        foreach (var person in await db.Set<Person>().Where(p => p.AuthorId == id).ToListAsync()) person.AuthorId = null;
+        db.Remove(author);
+        await db.SaveChangesAsync();
     }
+
+    private static async Task<Author> AuthorAsync(SvoyaIgraDbContext db, int id) =>
+        await db.Set<Author>().FirstOrDefaultAsync(a => a.Id == id) ?? throw new BankRuleException("Этого автора больше нет в базе");
 
 }

@@ -7,7 +7,10 @@ public interface IQuestionService
 {
     public Task<QuestionDto?> GetQuestionAsync(int id);
     public Task<QuestionDto?> CreateQuestionAsync(CreateQuestionRequestDto request);
+    /// <summary>Everything but the media. Null: the question is gone.</summary>
+    /// <exception cref="BankRuleException">The question could not be played so.</exception>
     public Task<QuestionDto?> UpdateQuestionAsync(UpdateQuestionRequestDto request);
+    /// <summary>For good; the boards of games that have it lose it. Its files stay in the store. Null: it was gone already.</summary>
     public Task<QuestionDto?> DeleteQuestionAsync(int id);
     
     public Task<IEnumerable<QuestionDto>?> GetQuestionsByAuthorAsync(int authorId);

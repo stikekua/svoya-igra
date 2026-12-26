@@ -19,7 +19,7 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         return topics.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.Id)
             .Select(t => new BankTopicDto(t.Id, t.Name, t.Lang, t.Difficulty, questions[t.Id].OrderBy(q => q.Difficulty).ThenBy(q => q.Id)
                 .Select(q => new BankQuestionDto(q.Id, q.TopicId, q.Type, q.Difficulty, q.Text, q.Answer, q.AuthorId, authors[q.AuthorId],
-                    HasMedia(q.MultimediaId) ? q.MultimediaId : null)).ToList())).ToList();
+                    HasMedia(q.MultimediaId) ? q.MultimediaId : null)).ToList(), t.Rounds)).ToList();
     }
 
     public async Task<BankImportResult> ImportAsync(BankImport import)
@@ -30,13 +30,13 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
             ?? db.Add(new Author { Name = authorName }).Entity;
 
         var knownOf = new Dictionary<Topic, Dictionary<string, Question>>(); // two topics of a file may go to one of the bank
-        int added = 0, skipped = 0, mediaAdded = 0, topicsCreated = 0;
+        int added = 0, skipped = 0, mediaAdded = 0, topicsCreated = 0, updated = 0;
         foreach (var imported in import.Topics)
         {
             var topic = await FindTopicAsync(db, imported, import.Lang);
             if (topic == null)
             {
-                topic = db.Add(new Topic { Name = imported.Name.Trim(), Lang = import.Lang, Difficulty = imported.Difficulty }).Entity;
+                topic = db.Add(new Topic { Name = imported.Name.Trim(), Lang = import.Lang, Difficulty = imported.Difficulty, Rounds = imported.Rounds }).Entity;
                 topicsCreated++;
                 knownOf[topic] = [];
             }
@@ -50,6 +50,15 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
             foreach (var q in imported.Questions)
             {
                 var key = QuestionKey.Of(q.Text, q.Answer);
+                if (q.UpdateId is { } id && await db.Set<Question>().FirstOrDefaultAsync(x => x.Id == id) is { } old)
+                {
+                    known.Remove(QuestionKey.Of(old.Text, old.Answer));
+                    (old.Type, old.Difficulty, old.Text, old.Answer) = (q.Type, q.Difficulty, q.Text, q.Answer);
+                    if (!HasMedia(old.MultimediaId)) old.MultimediaId = Stored(q.MultimediaId);
+                    known[key] = old;
+                    updated++;
+                    continue;
+                }
                 if (known.TryGetValue(key, out var same))
                 {
                     if (!HasMedia(same.MultimediaId) && HasMedia(q.MultimediaId))
@@ -70,7 +79,30 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         }
 
         await db.SaveChangesAsync(); // the only write: everything or nothing
-        return new BankImportResult(added, skipped, mediaAdded, topicsCreated);
+        return new BankImportResult(added, skipped, mediaAdded, topicsCreated, updated);
+    }
+
+    public async Task<BankGamesDto> GetGamesAsync()
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var cells = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.QuestionId != null).ToListAsync();
+        var ids = cells.Select(c => c.SessionId).ToHashSet();
+        var sessions = (await db.Set<GameSession>().AsNoTracking().ToListAsync()).Where(s => ids.Contains(s.Id)).ToList();
+        var people = await db.Set<Person>().AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name);
+        var members = (await db.Set<GameSessionTeamMember>().AsNoTracking().ToListAsync()).ToLookup(m => m.SessionId, m => m.PersonId);
+        var notes = await db.Set<GameSessionNote>().AsNoTracking().Where(n => n.QuestionId != null && n.Kind == (int)NoteKind.Host).ToListAsync();
+
+        return new BankGamesDto(
+            sessions.Select(s =>
+            {
+                var date = (s.StartedAt ?? s.CreatedAt).ToLocalTime();
+                return new BankGameDto(s.Id, string.IsNullOrWhiteSpace(s.Name) ? $"Игра {date:dd.MM.yyyy}" : s.Name, date, s.FinishedAt != null,
+                    members[s.Id].Concat(s.HostPersonId is { } host ? [host] : Array.Empty<int>()).Distinct().Where(people.ContainsKey)
+                        .Select(id => new GamePersonDto(id, people[id])).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
+            }).OrderByDescending(g => g.Date).ToList(),
+            cells.Select(c => new QuestionUseDto(c.SessionId, c.QuestionId!.Value, c.PlayedAt, c.TextOverride, c.AnswerOverride)).ToList(),
+            notes.Where(n => ids.Contains(n.SessionId)).OrderBy(n => n.At).ThenBy(n => n.Seq)
+                .Select(n => new QuestionRemarkDto(n.SessionId, n.QuestionId!.Value, n.At, n.Text)).ToList());
     }
 
     public async Task<IReadOnlySet<string>> GetUsedMultimediaIdsAsync()

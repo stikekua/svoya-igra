@@ -5,6 +5,7 @@ using CsvHelper.Configuration;
 using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.Shared.Constants;
 using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.ImportCSV.Sets;
 
@@ -13,20 +14,31 @@ namespace SvoyaIgra.ImportCSV.Sets;
 /// <param name="Topic">The topic of the record, if it has one.</param>
 public sealed record ImportProblem(int? Line, bool IsError, string Message, string? Topic = null);
 
+/// <summary>A question of the bank as it was exported: its Id and what <see cref="QuestionKey.Fingerprint"/> it had.</summary>
+public sealed record CsvSetKey(int QuestionId, string Fingerprint)
+{
+    public override string ToString() => $"{QuestionId}-{Fingerprint}";
+
+    public static CsvSetKey? Parse(string text) =>
+        text.Split('-') is [var id, { Length: 8 } print] && int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+        && print.All(Uri.IsHexDigit) ? new CsvSetKey(number, print.ToLowerInvariant()) : null;
+}
+
+/// <param name="Rounds">The rounds its topic is for; null: not written in this row.</param>
 public sealed record CsvSetRow(int Line, string Topic, TopicDifficulty Kind, QuestionDifficulty Level, QuestionType Type, string Text, string Answer,
-    string? MultimediaId);
+    string? MultimediaId, TopicRounds? Rounds = null, CsvSetKey? Key = null);
 
 /// <param name="Rows">Only the rows without an error.</param>
 public sealed record CsvSet(IReadOnlyList<CsvSetRow> Rows, IReadOnlyList<ImportProblem> Problems);
 
 /// <summary>
-/// Reads a set of questions, UTF-8 with ";": Round;TopicNo;Topic;QuestionDifficulty;QuestionType;Question;Answer;MultimediaId.
+/// Reads a set of questions, UTF-8 with ";": Round;TopicNo;Topic;QuestionDifficulty;QuestionType;Question;Answer;MultimediaId[;Rounds][;Key].
 /// Unlike <see cref="Services.ImportService"/> it goes on after an error and names the line of each. Messages are for the user, in Russian.
 /// </summary>
 public static class CsvSetReader
 {
     private const string Round = "Round", Topic = "Topic", Level = "QuestionDifficulty", Type = "QuestionType", Question = "Question",
-        Answer = "Answer", Media = "MultimediaId";
+        Answer = "Answer", Media = "MultimediaId", Rounds = "Rounds", Key = "Key";
     private static readonly string[] Required = [Round, Topic, Level, Type, Question, Answer];
 
     /// <summary>Reads the file also while another program, usually Excel, has it open.</summary>
@@ -80,6 +92,9 @@ public static class CsvSetReader
         foreach (var topic in rows.GroupBy(r => r.Topic, StringComparer.OrdinalIgnoreCase))
             foreach (var other in topic.Where(r => r.Kind != topic.First().Kind).DistinctBy(r => r.Kind))
                 problems.Add(new ImportProblem(other.Line, true, $"тема «{topic.Key}» указана и в раунде, и в финале", topic.Key));
+        foreach (var topic in rows.Where(r => r.Rounds != null).GroupBy(r => r.Topic, StringComparer.OrdinalIgnoreCase))
+            foreach (var other in topic.Where(r => r.Rounds != topic.First().Rounds).DistinctBy(r => r.Rounds))
+                problems.Add(new ImportProblem(other.Line, true, $"у темы «{topic.Key}» в разных строках разные {Rounds}", topic.Key));
         if (rows.Count == 0 && problems.Count == 0) return OnlyError("В файле нет вопросов");
         return new CsvSet(rows, problems.OrderBy(p => p.Line).ToList());
     }
@@ -106,8 +121,8 @@ public static class CsvSetReader
         if (topic.Length > DbConstants.StringLength) errors.Add($"имя темы длиннее {DbConstants.StringLength} символов: «{topic}»");
         if (text.Length == 0) errors.Add("нет вопроса");
         if (answer.Length == 0) errors.Add("нет ответа");
-        if (isType && text.Length > 0 && answer.Length > 0 && ChoiceQuestion.ProblemOf(type, text, answer) is { } problem)
-            errors.Add($"варианты ответа: {problem}");
+        if (isType && text.Length > 0 && answer.Length > 0 && QuestionCheck.ChoiceProblem(type, text, answer) is { } problem)
+            errors.Add(problem);
 
         string? media = null;
         if (!MultimediaIds.IsEmpty(field(Media)))
@@ -116,6 +131,19 @@ public static class CsvSetReader
             else errors.Add($"{Media} «{field(Media)}»: это не GUID");
         }
 
-        return errors.Count > 0 ? null : new CsvSetRow(line, topic, kind!.Value, (QuestionDifficulty)level, type, text, answer, media);
+        TopicRounds? rounds = null;
+        if (field(Rounds) is { Length: > 0 } written)
+        {
+            if (!int.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out var digits) || !Enum.IsDefined((TopicRounds)digits))
+                errors.Add($"{Rounds} «{written}»: нужно 1, 2, 3, 12, 23 или пусто");
+            else if (kind == TopicDifficulty.Final && digits != 0) errors.Add($"{Rounds}: у темы финала нет раундов");
+            else rounds = (TopicRounds)digits;
+        }
+
+        CsvSetKey? key = null;
+        if (field(Key) is { Length: > 0 } exported && (key = CsvSetKey.Parse(exported)) == null)
+            errors.Add($"{Key} «{exported}»: его пишет экспорт, оставьте как было или очистите");
+
+        return errors.Count > 0 ? null : new CsvSetRow(line, topic, kind!.Value, (QuestionDifficulty)level, type, text, answer, media, rounds, key);
     }
 }

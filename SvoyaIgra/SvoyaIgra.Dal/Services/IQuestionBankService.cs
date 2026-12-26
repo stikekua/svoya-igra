@@ -14,6 +14,9 @@ public interface IQuestionBankService
     /// </summary>
     Task<BankImportResult> ImportAsync(BankImport import);
 
+    /// <summary>All games with a board, their questions, and the notes of the hosts about them.</summary>
+    Task<BankGamesDto> GetGamesAsync();
+
     /// <summary>The Ids of media of all questions, in lower case.</summary>
     Task<IReadOnlySet<string>> GetUsedMultimediaIdsAsync();
 

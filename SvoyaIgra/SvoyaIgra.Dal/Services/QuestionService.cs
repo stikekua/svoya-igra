@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Dal.Dto;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Dal.Services;
 
@@ -52,14 +53,30 @@ public class QuestionService : IQuestionService
         return question.ToDto();
     }
 
-    public Task<QuestionDto?> UpdateQuestionAsync(UpdateQuestionRequestDto request)
+    public async Task<QuestionDto?> UpdateQuestionAsync(UpdateQuestionRequestDto request)
     {
-        throw new NotImplementedException();
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var question = await db.Set<Question>().FirstOrDefaultAsync(q => q.Id == request.Id);
+        if (question == null) return null;
+        var topic = await db.Set<Topic>().AsNoTracking().FirstOrDefaultAsync(t => t.Id == request.TopicId)
+            ?? throw new BankRuleException("Этой темы больше нет в базе");
+        if (QuestionCheck.ProblemsOf(topic.Difficulty, request.Type, request.Difficulty, request.Text, request.Answer) is { Count: > 0 } problems)
+            throw new BankRuleException($"Вопрос не сохранён: {string.Join("; ", problems)}");
+
+        (question.TopicId, question.AuthorId, question.Type, question.Difficulty) = (request.TopicId, request.AuthorId, request.Type, request.Difficulty);
+        (question.Text, question.Answer) = (request.Text.Trim(), request.Answer.Trim());
+        await db.SaveChangesAsync();
+        return question.ToDto();
     }
 
-    public Task<QuestionDto?> DeleteQuestionAsync(int id)
+    public async Task<QuestionDto?> DeleteQuestionAsync(int id)
     {
-        throw new NotImplementedException();
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var question = await db.Set<Question>().FirstOrDefaultAsync(q => q.Id == id);
+        if (question == null) return null;
+        db.Remove(question);
+        await db.SaveChangesAsync();
+        return question.ToDto();
     }
 
     public async Task<IEnumerable<QuestionDto>?> GetQuestionsByAuthorAsync(int authorId)

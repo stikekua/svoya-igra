@@ -184,4 +184,68 @@ public sealed class ImportPlanTests
         var topic = Assert.Single(import.Topics);
         Assert.Equal((null, "New", TopicDifficulty.Round, 5), (topic.TopicId, topic.Name, topic.Difficulty, topic.Questions.Count));
     }
+
+    private static CsvSetKey KeyOf(BankQuestionDto q) => new(q.Id, SvoyaIgra.Shared.Rules.QuestionKey.Fingerprint(q.Type, q.Difficulty, q.Text, q.Answer));
+
+    [Fact]
+    public void A_row_with_the_key_of_an_untouched_question_updates_it()
+    {
+        var bank = Topic(1, "A", questions: [("1", null), ("2", null), ("3", null), ("4", null), ("5", null)]);
+        var q = bank.Questions;
+
+        var plan = Plan([Row("A", "better") with { Key = KeyOf(q[0]) }, Row("A", "2", 2) with { Key = KeyOf(q[1]) }], [bank]);
+
+        Assert.Equal((0, 1, 1), (plan.Topics[0].New, plan.Topics[0].Existing, plan.Topics[0].Updated));
+        Assert.Empty(plan.Problems);
+        Assert.True(plan.CanImport);
+        var update = plan.ToImport("Me").Topics.Single().Questions.Single();
+        Assert.Equal((q[0].Id, "better"), (update.UpdateId, update.Text));
+    }
+
+    [Fact]
+    public void A_key_of_another_database_or_of_a_changed_question_is_read_as_a_plain_row()
+    {
+        var bank = Topic(1, "A", questions: [("1", null), ("2", null), ("3", null), ("4", null), ("5", null)]);
+        var foreign = new CsvSetKey(bank.Questions[0].Id, "00000000");
+
+        var here = Plan([Row("A", "better") with { Key = foreign }], [bank]);
+        Assert.Equal((1, 0), (here.Topics[0].New, here.Topics[0].Updated));
+        Assert.False(Assert.Single(here.Problems).IsError); // the same topic: it was changed since the export
+
+        Assert.Empty(Plan([.. FiveLevels("B").Select(r => r with { Key = foreign })], [bank]).Problems);
+    }
+
+    [Fact]
+    public void An_updated_question_stays_in_its_topic_and_makes_no_new_one()
+    {
+        var bank = Topic(1, "A", questions: [("1", null)]);
+
+        var plan = Plan([Row("Renamed", "better") with { Key = KeyOf(bank.Questions[0]) }], [bank]);
+
+        var topic = Assert.Single(plan.ToImport("Me").Topics);
+        Assert.Equal((1, 1), (topic.TopicId, topic.Questions.Count));
+        Assert.Contains("«A»", Assert.Single(plan.Problems).Message);
+    }
+
+    [Fact]
+    public void Rounds_go_to_a_new_topic_and_those_of_the_bank_stay()
+    {
+        var rows = FiveLevels("New").Concat(FiveLevels("Old")).ToArray();
+        rows[1] = rows[1] with { Rounds = TopicRounds.Third };
+        rows[6] = rows[6] with { Rounds = TopicRounds.Third };
+
+        var plan = Plan(rows, [Topic(1, "Old")]);
+
+        Assert.Equal(TopicRounds.Third, plan.ToImport("Me").Topics.Single(t => t.TopicId == null).Rounds);
+        Assert.Contains("Old", Assert.Single(plan.Problems).Message);
+    }
+
+    [Fact]
+    public void The_same_question_in_another_topic_is_a_warning()
+    {
+        var plan = Plan([.. FiveLevels("New"), Row("New", "known")], [Topic(1, "Other", questions: [("Known ", null)]), Topic(2, "English", "en", questions: [("New 1", null)])]);
+
+        Assert.Equal((7, false), (Assert.Single(plan.Problems).Line, plan.Problems[0].IsError));
+        Assert.Contains("«Other»", plan.Problems[0].Message);
+    }
 }

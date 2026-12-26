@@ -144,6 +144,48 @@ public sealed class SetImporterTests : IDisposable
             files.Select(f => $"{f.For}/{f.Name}").Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public async Task An_exported_set_reads_back_as_the_same_questions()
+    {
+        await InStore(Question, "question-1.jpg");
+        await InStore(Answer, "answer.mp3");
+        BankQuestionDto Bank(int id, int level, string text, QuestionType type = QuestionType.Text, string? media = null) =>
+            new(id, 1, type, (QuestionDifficulty)level, text, "A \"quoted\"; with a semicolon", 1, "Me", media);
+        var options = Bank(3, 2, "Река?\r\nA) Нил\r\nB) Дон\r\nC) Обь", QuestionType.Choice) with { Answer = "Нил" };
+        BankTopicDto[] bank =
+        [
+            new(1, "Кино", "ru", TopicDifficulty.Round, [Bank(1, 1, "Q", QuestionType.PictureSeries, Id.ToUpperInvariant()), Bank(2, 1, "Q2", QuestionType.Picture, Id), options], TopicRounds.FirstOrSecond),
+            new(2, "Финал", "ru", TopicDifficulty.Final, [Bank(4, 6, "Последний")]),
+        ];
+        var path = Path.Combine(_root, "out", "export.csv");
+
+        var result = await new SetExporter(_store).WriteAsync(path, bank);
+        var set = CsvSetReader.ReadFile(path);
+        var plan = ImportPlan.Build(set, bank, "ru", await _importer.ListFilesAsync(set, SetImporter.MediaFolderOf(path)), new Dictionary<string, int?>());
+
+        Assert.Equal(new ExportResult(4, 2, []), result);
+        Assert.Empty(set.Problems);
+        Assert.Equal((0, 0, 4), (plan.NewQuestions, plan.Topics.Sum(t => t.Updated), plan.Topics.Sum(t => t.Existing)));
+        Assert.Equal(TopicRounds.FirstOrSecond, set.Rows[0].Rounds);
+        Assert.Equal("store", File.ReadAllText(Path.Combine(_root, "out", "media", Id, "Question", "question-1.jpg")));
+        Assert.Equal(4, ImportPlan.Build(set, [], "ru", new SetFiles(new Dictionary<string, IReadOnlyList<SvoyaIgra.MultimediaProvider.Services.MediaFile>>()), new Dictionary<string, int?>()).NewQuestions);
+    }
+
+    [Fact]
+    public async Task A_failed_export_keeps_the_file_that_was_there()
+    {
+        var path = Path.Combine(_root, "export.csv");
+        File.WriteAllText(path, "old");
+        await InStore(Question, "q.jpg");
+        using var held = new FileStream(_store.GetMultimediaPath(Id, Question, "q.jpg")!, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        await Assert.ThrowsAnyAsync<IOException>(() => new SetExporter(_store).WriteAsync(path,
+            [new(1, "A", "ru", TopicDifficulty.Round, [new(1, 1, QuestionType.Picture, QuestionDifficulty.Level1, "Q", "A", 1, "Me", Id)])]));
+
+        Assert.Equal("old", File.ReadAllText(path));
+        Assert.Empty(Directory.GetFiles(_root, "*.part"));
+    }
+
     private sealed class FakeBank(Func<int> filesInStore) : IQuestionBankService
     {
         public List<BankImport> Imports { get; } = [];
@@ -161,5 +203,6 @@ public sealed class SetImporterTests : IDisposable
 
         public Task<IReadOnlySet<string>> GetUsedMultimediaIdsAsync() => Task.FromResult<IReadOnlySet<string>>(Used);
         public Task<bool> IsMultimediaSharedAsync(int questionId) => throw new NotSupportedException();
+        public Task<BankGamesDto> GetGamesAsync() => throw new NotSupportedException();
     }
 }

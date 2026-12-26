@@ -18,10 +18,11 @@ public sealed record SetFiles(IReadOnlyDictionary<string, IReadOnlyList<MediaFil
 /// <param name="TopicId">The topic of the bank; null: a new one.</param>
 public sealed record ImportTarget(int? TopicId, string Label);
 
+/// <param name="Updated">Questions exported from this bank and changed in the file.</param>
 /// <param name="Existing">Questions the topic has already, and repeats in the file.</param>
 /// <param name="MediaAdded">Questions the topic has without media, and the file has files for them.</param>
 public sealed record ImportPlanTopic(string Name, TopicDifficulty Kind, ImportTarget Target, IReadOnlyList<ImportTarget> Choices,
-    int New, int Existing, int MediaAdded, IReadOnlyList<ImportProblem> Problems);
+    int New, int Existing, int MediaAdded, IReadOnlyList<ImportProblem> Problems, int Updated = 0);
 
 /// <summary>What an import of a set would do: shown before anything is written, and then done exactly so.</summary>
 public sealed class ImportPlan
@@ -37,6 +38,8 @@ public sealed class ImportPlan
     public IReadOnlyList<ImportProblem> Problems { get; private set; } = [];
 
     public int NewQuestions => Topics.Sum(t => t.New);
+
+    public int Updated => Topics.Sum(t => t.Updated);
 
     public int MediaAdded => Topics.Sum(t => t.MediaAdded);
 
@@ -56,6 +59,8 @@ public sealed class ImportPlan
         var chosen = targets.GroupBy(t => t.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last().Value, StringComparer.OrdinalIgnoreCase);
         var plan = new ImportPlan(lang);
         var topics = new List<ImportPlanTopic>();
+        var questions = bank.SelectMany(t => t.Questions.Select(q => (Topic: t, Question: q))).ToDictionary(q => q.Question.Id);
+        var elsewhere = bank.Where(t => t.Lang == lang).SelectMany(t => t.Questions.Select(q => (Topic: t, Key: QuestionKey.Of(q.Text, q.Answer)))).ToLookup(q => q.Key, q => q.Topic);
         var content = new Dictionary<int, TopicContent>(); // two topics of the file may go to one of the bank
         foreach (var rows in set.Rows.GroupBy(r => r.Topic, StringComparer.OrdinalIgnoreCase))
         {
@@ -75,11 +80,41 @@ public sealed class ImportPlan
             var known = target.TopicId is { } topicId
                 ? content.TryGetValue(topicId, out var seen) ? seen : content[topicId] = new TopicContent(bank.First(t => t.Id == topicId).Questions)
                 : new TopicContent([]);
-            var (added, existing, media) = (new List<BankImportQuestion>(), 0, new List<BankImportQuestion>());
+            var rounds = rows.Select(r => r.Rounds).FirstOrDefault(r => r != null);
+            if (target.TopicId is { } bankTopicId && rounds != null && bank.First(t => t.Id == bankTopicId).Rounds != rounds)
+                problems.Add(new ImportProblem(null, false, $"у темы «{target.Label}» в базе другие раунды, они не меняются", name));
+
+            var (added, existing, media, updated) = (new List<BankImportQuestion>(), 0, new List<BankImportQuestion>(), 0);
             foreach (var row in rows)
             {
                 var question = new BankImportQuestion(row.Type, row.Level, row.Text, row.Answer, row.MultimediaId);
                 var key = QuestionKey.Of(row.Text, row.Answer);
+                if (row.Key != null && questions.TryGetValue(row.Key.QuestionId, out var exported))
+                {
+                    var (home, q) = exported;
+                    if (row.Key.Fingerprint == QuestionKey.Fingerprint(q.Type, q.Difficulty, q.Text, q.Answer))
+                    {
+                        // Its media are those of the bank: files are changed on the card of the question.
+                        known.Levels.Add(row.Level);
+                        if (row.Key.Fingerprint == QuestionKey.Fingerprint(row.Type, row.Level, row.Text, row.Answer))
+                        {
+                            existing++;
+                            continue;
+                        }
+                        if (home.Difficulty != row.Kind)
+                        {
+                            problems.Add(new ImportProblem(row.Line, true, $"вопрос из темы «{home.Name}»: раунд и финал не меняются", name));
+                            continue;
+                        }
+                        if (home.Id != target.TopicId) problems.Add(new ImportProblem(row.Line, false, $"вопрос обновится, но останется в теме «{home.Name}»", name));
+                        plan._import.Add(new BankImportTopic(home.Id, home.Name, home.Difficulty, [question with { MultimediaId = null, UpdateId = q.Id }]));
+                        updated++;
+                        continue;
+                    }
+                    // In another database the Id is somebody else's; under the name of its topic it is this question, changed since.
+                    if (string.Equals(home.Name.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                        problems.Add(new ImportProblem(row.Line, false, "вопрос изменился в базе после экспорта: строка читается как обычная", name));
+                }
                 if (known.MediaOf.TryGetValue(key, out var own))
                 {
                     // An Id without its files, from an import before the files were there, is no media either.
@@ -95,6 +130,8 @@ public sealed class ImportPlan
                 // Questions with files often share their text ("Name the toy"): that says nothing.
                 if (!known.Texts.Add(QuestionKey.OfText(row.Text)) && !QuestionFiles.NeedsQuestionFile(row.Type))
                     problems.Add(new ImportProblem(row.Line, false, "такой вопрос уже есть с другим ответом", name));
+                if (elsewhere[key].FirstOrDefault(t => t.Id != target.TopicId) is { } twin)
+                    problems.Add(new ImportProblem(row.Line, false, $"такой же вопрос есть в теме «{twin.Name}»", name));
                 known.MediaOf[key] = Added; // a repeat in the file adds nothing to it
                 known.Levels.Add(row.Level);
                 problems.AddRange(FileProblems(row, files.Of(row.MultimediaId)).Select(m => new ImportProblem(row.Line, false, m, name)));
@@ -106,8 +143,9 @@ public sealed class ImportPlan
                 problems.Add(new ImportProblem(null, false, $"тема «{name}» неполная: нет вопросов за {string.Join(", ", missing.Select(l => l * 100))}", name));
 
             topics.Add(new ImportPlanTopic(name, kind, target, choices, added.Count, existing, media.Count,
-                [.. set.Problems.Where(p => string.Equals(p.Topic, name, StringComparison.OrdinalIgnoreCase)), .. problems]));
-            if (added.Count + media.Count > 0) plan._import.Add(new BankImportTopic(target.TopicId, name, kind, [.. added, .. media]));
+                [.. set.Problems.Where(p => string.Equals(p.Topic, name, StringComparison.OrdinalIgnoreCase)), .. problems], updated));
+            if (added.Count + media.Count > 0) plan._import.Add(new BankImportTopic(target.TopicId, name, kind, [.. added, .. media],
+                target.TopicId == null ? rounds ?? TopicRounds.Any : TopicRounds.Any));
         }
 
         plan.Topics = topics;
