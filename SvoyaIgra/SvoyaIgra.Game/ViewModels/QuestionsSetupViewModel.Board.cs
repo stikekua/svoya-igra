@@ -58,7 +58,38 @@ namespace SvoyaIgra.Game.ViewModels
         public OptionsDto<TopicOptionDto> TopicOptions
         {
             get => _topicOptions;
-            private set { _topicOptions = value; OnPropertyChanged(nameof(TopicOptions)); }
+            private set
+            {
+                _topicOptions = value;
+                TopicRows = value?.Options.Select(o => new TopicOptionRow(o,
+                    SelectedTopic is { Round: BoardRules.FinalRound } ? null : new TopicRoundsChoice(o.TopicId, o.Rounds, StoreRounds))).ToList();
+                OnPropertyChanged(nameof(TopicOptions));
+                OnPropertyChanged(nameof(TopicRows));
+            }
+        }
+
+        /// <summary>The topics of <see cref="TopicOptions"/>, each with its rounds to choose.</summary>
+        public IReadOnlyList<TopicOptionRow> TopicRows { get; private set; }
+
+        private TopicRoundsChoice _selectedRounds;
+        /// <summary>The rounds of the selected topic; null for a final one and where there is no bank.</summary>
+        public TopicRoundsChoice SelectedRounds
+        {
+            get => _selectedRounds;
+            private set { _selectedRounds = value; OnPropertyChanged(nameof(SelectedRounds)); }
+        }
+
+        /// <summary>Into the bank, not only into this game; the check then knows of it. The list keeps its order under the mouse.</summary>
+        private async void StoreRounds(TopicRoundsChoice choice, TopicRounds rounds)
+        {
+            var before = choice.Value;
+            choice.Stored(rounds);
+            await SafeAsync(async () =>
+            {
+                try { await _topicService.SetRoundsAsync(choice.TopicId, rounds); }
+                catch { choice.Stored(before); throw; }
+                await RefreshChecksAsync();
+            });
         }
 
         private OptionsDto<TopicOptionDto> _catTopicOptions;
@@ -156,6 +187,7 @@ namespace SvoyaIgra.Game.ViewModels
             QuestionOptions = null;
             TopicOptions = null;
             CatTopicOptions = null;
+            SelectedRounds = null;
             TopicLevels = "";
             IsEditingText = false;
             SelectedQuestionNotes.Clear();
@@ -195,6 +227,7 @@ namespace SvoyaIgra.Game.ViewModels
             QuestionOptions = null;
             TopicOptions = null;
             CatTopicOptions = null;
+            SelectedRounds = null;
             SelectedQuestionNotes.Clear();
             TopicLevels = "";
             var id = SelectedSession.Id;
@@ -211,6 +244,8 @@ namespace SvoyaIgra.Game.ViewModels
                     break;
                 case SetupTopicNode t when !IsFrozen:
                     TopicOptions = await _setup.GetTopicOptionsAsync(id, t.Round, t.TopicOrder);
+                    if (t.Round != BoardRules.FinalRound && await _topicService.GetTopicAsync(t.TopicId) is { } topic)
+                        SelectedRounds = new TopicRoundsChoice(t.TopicId, topic.Rounds, StoreRounds);
                     var levels = await _setup.GetTopicLevelCountsAsync(t.TopicId);
                     TopicLevels = "Questions in the bank: " + string.Join(" · ", levels.OrderBy(l => l.Key).Select(l =>
                         $"{(l.Key == BoardRules.FinalLevel ? "final" : BoardRules.Price(1, l.Key).ToString())} ×{l.Value}"));

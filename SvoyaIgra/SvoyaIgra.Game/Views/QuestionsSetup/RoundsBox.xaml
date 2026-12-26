@@ -1,0 +1,8 @@
+<UserControl x:Class="SvoyaIgra.Game.Views.QuestionsSetup.RoundsBox"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:SvoyaIgra.Game.ViewModels">
+    <!-- The rounds a topic is for, chosen from a list. DataContext: TopicRoundsChoice. -->
+    <ComboBox Width="62" VerticalAlignment="Center" ItemsSource="{x:Static vm:TopicRoundsChoice.All}" SelectedValuePath="Key" DisplayMemberPath="Value"
+              SelectedValue="{Binding Value}" PreviewMouseWheel="Box_PreviewMouseWheel" ToolTip="The rounds this topic is for (in the bank, for every game)"/>
+</UserControl>

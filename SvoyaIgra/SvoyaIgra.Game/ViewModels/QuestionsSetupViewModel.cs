@@ -22,6 +22,7 @@ namespace SvoyaIgra.Game.ViewModels
     public partial class QuestionsSetupViewModel:ViewModelBase
     {
         private readonly IQuestionService _questionService;
+        private readonly ITopicService _topicService;
         private readonly IMultimediaService _multimediaService;
         private readonly IAwayService _away;
         private readonly OfflineGames _offlineGames;
@@ -135,13 +136,15 @@ namespace SvoyaIgra.Game.ViewModels
         /// </summary>
         public QuestionsSetupViewModel(IMultimediaService multimediaService, ISessionSetupService sessionSetup,
             GameResultsRecorder results, IOptions<MultimediaStoreOptions> mediaOptions, IHostMessages messages,
-            IQuestionService questionService = null, IAuthorService authorService = null, IAwayService away = null, OfflineGames offlineGames = null, AwayExporter exporter = null)
+            IQuestionService questionService = null, IAuthorService authorService = null, IAwayService away = null, OfflineGames offlineGames = null, AwayExporter exporter = null,
+            ITopicService topicService = null)
         {
             _away = away;
             _offlineGames = offlineGames;
             ViewModelLocator = new ViewModelLocator();
 
             _questionService = questionService;
+            _topicService = topicService;
             _multimediaService = multimediaService;
             Confirm = question => messages.Confirm(question, "Question setup");
 

@@ -1,7 +1,8 @@
 <UserControl x:Class="SvoyaIgra.Game.Views.QuestionsSetup.TopicPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers">
+             xmlns:helpers="clr-namespace:SvoyaIgra.Game.ViewModels.Helpers"
+             xmlns:setup="clr-namespace:SvoyaIgra.Game.Views.QuestionsSetup">
     <!-- The selected topic: its questions in the bank, move to another round, replace the whole topic. DataContext: QuestionsSetupViewModel. -->
     <UserControl.Resources>
         <helpers:NullToCollapsedConverter x:Key="NullToCollapsed"/>
@@ -19,6 +20,12 @@
     <StackPanel Visibility="{Binding SelectedTopic, Converter={StaticResource NullToCollapsed}}">
         <TextBlock Text="{Binding TopicLevels}" TextWrapping="Wrap" Foreground="#555"/>
 
+        <StackPanel Visibility="{Binding SelectedRounds, Converter={StaticResource NullToCollapsed}}" Orientation="Horizontal" Margin="0 10 0 0">
+            <TextBlock Text="For round:" VerticalAlignment="Center" Margin="0 0 8 0"/>
+            <setup:RoundsBox DataContext="{Binding SelectedRounds}"/>
+            <TextBlock Text="in the bank, for every game" VerticalAlignment="Center" Foreground="#888" Margin="8 0 0 0"/>
+        </StackPanel>
+
         <StackPanel Style="{StaticResource RoundsOnly}" Orientation="Horizontal" Margin="0 10 0 0">
             <TextBlock Text="Move to:" VerticalAlignment="Center" Margin="0 0 8 4"/>
             <Button Content="Round 1" Command="{Binding MoveToRoundCommand}" CommandParameter="1"/>
@@ -28,15 +35,18 @@
         <TextBlock Text="Moving swaps it with the last topic of that round. Its Cats and Auctions go with it." Foreground="#888" TextWrapping="Wrap"/>
 
         <TextBlock Text="Replace the whole topic with" FontWeight="Bold" Margin="0 12 0 4"/>
-        <ListBox ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding TopicOptions.Options}" MaxHeight="300" HorizontalContentAlignment="Stretch">
+        <ListBox ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding TopicRows}" MaxHeight="300" HorizontalContentAlignment="Stretch">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Use" Margin="6 0 0 0"
-                                Command="{Binding DataContext.ReplaceTopicCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding}"/>
-                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                Command="{Binding DataContext.ReplaceTopicCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" CommandParameter="{Binding Option}"/>
+                        <Border DockPanel.Dock="Right" Margin="6 0 0 0" Visibility="{Binding Rounds, Converter={StaticResource NullToCollapsed}}">
+                            <setup:RoundsBox DataContext="{Binding Rounds}"/>
+                        </Border>
+                        <TextBlock Text="{Binding Option.Name}" VerticalAlignment="Center"/>
                         <TextBlock Text="  🕘" Foreground="#B45309" VerticalAlignment="Center"
-                                   Visibility="{Binding PlayedBefore.Count, Converter={StaticResource NullToCollapsed}}"/>
+                                   Visibility="{Binding Option.PlayedBefore.Count, Converter={StaticResource NullToCollapsed}}"/>
                     </DockPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>

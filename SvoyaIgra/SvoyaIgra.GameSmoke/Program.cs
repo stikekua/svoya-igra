@@ -647,6 +647,18 @@ public static partial class Program
         await setup.MoveTopicAsync(setup.Tree[0].Topics[0], 2, 0);
         Check(setup.Tree[1].Topics[0].TopicId == moved, "the topic moved to round 2");
 
+        // Its rounds, stored in the bank at once; put back at the end, for the database may be the real one.
+        var bank = App.ServiceProvider.GetRequiredService<ITopicService>();
+        await setup.SelectNodeAsync(setup.Tree[1].Topics[0]);
+        var roundsBefore = setup.SelectedRounds.Value;
+        setup.SelectedRounds.Value = TopicRounds.First;
+        await WaitFor(() => setup.Problems.Any(p => p.Text.EndsWith("is for round 1, not 2.")), "a topic of round 1 in round 2 is a warning");
+        Check((await bank.GetTopicAsync(moved))!.Rounds == TopicRounds.First && setup.Problems.All(p => !p.IsError), "the rounds are in the bank, and the board can still be played");
+        await SetupWindowOfATopic(setup);
+        setup.SelectedRounds.Value = roundsBefore;
+        await WaitFor(() => !setup.Problems.Any(p => p.Text.EndsWith("is for round 1, not 2.")), "put back, the warning is gone");
+        Check((await bank.GetTopicAsync(moved))!.Rounds == roundsBefore, "the bank is as it was");
+
         // A typo fixed in a cell: marked in the tree, the bank keeps its text.
         await setup.SelectNodeAsync(setup.Tree[0].Topics[2].Cells[0]);
         setup.PatchText = "Smoke patched text";
@@ -676,6 +688,22 @@ public static partial class Program
         window.Close();
         Check((await dal.CheckAsync(id)).All(p => !p.IsError), "the board is still without errors");
         await CheckStep(setup, dal, id);
+    }
+
+    /// <summary>The Board step with a topic selected: its rounds, and those of the topics that can replace it.</summary>
+    private static async Task SetupWindowOfATopic(QuestionsSetupViewModel setup)
+    {
+        var window = new SvoyaIgra.Game.Views.Questions.QuestionsSetupWindow { Width = 1280, Height = 860 };
+        window.Show();
+        await Step(1500);
+        var boxes = Descendants<SvoyaIgra.Game.Views.QuestionsSetup.RoundsBox>(window).Where(b => b.IsVisible)
+            .Select(b => Descendants<System.Windows.Controls.ComboBox>(b).Single()).ToList();
+        Check(boxes.Count > 0 && boxes[0].Items.Count == 6 && boxes[0].Text == "1", $"the box says for which round the topic is (got {boxes.Count} boxes, '{boxes.FirstOrDefault()?.Text}')");
+        Check(boxes.Count > 1 || setup.TopicRows.Count == 0, "every topic of the list has its box");
+        var clipped = ClippedIn(window);
+        Check(clipped.Count == 0, $"Question setup, a topic: every button and text fits (cut: {string.Join(", ", clipped)})");
+        SaveScreenshot("QuestionsSetupWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-question-setup-topic.png"));
+        window.Close();
     }
 
     /// <summary>The Check step: an emptied cell is an error that keeps the board out of the game, until it is filled again.</summary>
