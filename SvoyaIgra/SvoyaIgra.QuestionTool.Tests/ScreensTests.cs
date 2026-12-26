@@ -78,10 +78,25 @@ public sealed class ScreensTests
             FakeSubmissions.Question(null, 2), FakeSubmissions.Question("Ещё вопрос", 3));
         bot.Topic("Море", TopicState.Submitted, FakeSubmissions.Question("Самое солёное море?", 1));
         var submissions = new SubmissionsViewModel(bot, new BotMedia(store), new QuestionMedia(store), state, _bank, _errors);
+        var dialogs = new FakeDialogs();
+        var agents = _bank.Agents(state, store, _errors, questions.Card.Edit, new UiThread(Dispatcher.CurrentDispatcher), dialogs);
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
-            topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions);
+            topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions, agents);
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
+        // An agent works while the window is open: its calls come from other threads.
+        Wait(((AsyncRelayCommand)agents.ToggleCommand).ExecuteAsync(null));
+        agents.CopyCommandCommand.Execute(null);
+        _errors.Close();
+        var command = dialogs.Copied!;
+        Wait(Task.Run(async () =>
+        {
+            await using var agent = await AgentServerTests.ConnectAsync(command);
+            foreach (var arguments in new Dictionary<string, object?>[]
+                     { new() { ["topicId"] = _bank.Topics[2].Id, ["type"] = "Text", ["level"] = 2, ["text"] = "Вопрос агента", ["answer"] = "Ответ агента" }, new() { ["topicId"] = 5, ["type"] = "Text", ["level"] = 2, ["text"] = "Q", ["answer"] = "A" } })
+                await agent.CallToolAsync("draft_question", arguments);
+        }));
+        Assert.Equal([true, false], agents.Calls.Select(c => c.IsError));
         foreach (var item in main.Menu)
         {
             Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(item));
@@ -126,6 +141,12 @@ public sealed class ScreensTests
         Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Questions)));
         Click<Button>(window, b => b.ToolTip as string == "Играть", node: questions.Topics[0].Questions.First(q => q.Question.Type == QuestionType.Musical));
         Assert.Contains(All<MediaPreview>(window), p => p.IsOpen);
+
+        questions.OnlyFromAgent = true;
+        questions.Selected = questions.Topics.Single().Questions.Single();
+        Picture(window, "Card-from-agent");
+        Assert.Contains(All<FontAwesome.Sharp.IconImage>(window), i => i.IsVisible && i.ToolTip as string == "Черновик агента, не сохранён" && i.Icon == FontAwesome.Sharp.IconChar.Robot);
+        questions.OnlyFromAgent = false;
 
         questions.Selected = questions.Topics[0].Questions[0];
         Wait(questions.Card.Loading);

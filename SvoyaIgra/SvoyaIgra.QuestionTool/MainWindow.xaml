@@ -78,6 +78,18 @@
                                     <StackPanel Orientation="Horizontal">
                                         <fa:IconImage Icon="{Binding Icon}" Style="{StaticResource menuButtonIcon}"/>
                                         <TextBlock Text="{Binding Title}" Style="{StaticResource menuButtonText}"/>
+                                        <Ellipse Width="8" Height="8" Margin="10,2,0,0" Fill="{StaticResource color4}" ToolTip="Включено" VerticalAlignment="Center">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding View.IsActive}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
                                     </StackPanel>
                                 </RadioButton>
                             </DataTemplate>

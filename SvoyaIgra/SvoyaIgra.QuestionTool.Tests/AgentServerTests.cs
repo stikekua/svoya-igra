@@ -116,9 +116,19 @@ public sealed class AgentServerTests : IAsyncLifetime
         Assert.NotEmpty(await agent.ListToolsAsync());
     }
 
-    internal static Task<McpClient> ConnectAsync(AgentServer server, string key) => McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
+    /// <summary>With what the user copies for Claude Code.</summary>
+    internal static Task<McpClient> ConnectAsync(string command)
     {
-        Endpoint = server.Address!,
+        var parts = System.Text.RegularExpressions.Regex.Match(command, "^claude mcp add --transport http --scope user svoyaigra (http://127.0.0.1:[0-9]+/mcp) --header \"Authorization: Bearer ([0-9a-f]{64})\"$");
+        Assert.True(parts.Success, command);
+        return ConnectAsync(new Uri(parts.Groups[1].Value), parts.Groups[2].Value);
+    }
+
+    internal static Task<McpClient> ConnectAsync(AgentServer server, string key) => ConnectAsync(server.Address!, key);
+
+    private static Task<McpClient> ConnectAsync(Uri address, string key) => McpClient.CreateAsync(new HttpClientTransport(new HttpClientTransportOptions
+    {
+        Endpoint = address,
         TransportMode = HttpTransportMode.StreamableHttp,
         AdditionalHeaders = new Dictionary<string, string> { ["Authorization"] = $"Bearer {key}" },
     }));

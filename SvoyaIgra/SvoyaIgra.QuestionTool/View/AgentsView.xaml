@@ -1,0 +1,38 @@
+<UserControl x:Class="SvoyaIgra.QuestionTool.View.AgentsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:view="clr-namespace:SvoyaIgra.QuestionTool.View">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" FontSize="14" Foreground="{StaticResource textColor}" TextWrapping="Wrap" Margin="0,0,0,6"
+                   Text="Агент на этом компьютере (например, Claude Code) может искать вопросы, проверять их и оставлять черновики. В базу он не пишет: черновики ждут на экране «Вопросы» под фильтром «От агента», сохраняете их вы."/>
+        <TextBlock DockPanel.Dock="Top" FontSize="14" Foreground="{StaticResource warningColor}" TextWrapping="Wrap" Margin="0,0,0,12"
+                   Text="Тексты и ответы вопросов, которые агент прочитает, уходят в модель, с которой он работает. Имён людей и заметок ведущих он не получает."/>
+        <DockPanel DockPanel.Dock="Top">
+            <Button Content="{Binding ToggleLabel}" Style="{StaticResource primaryButton}" Margin="0,0,8,0" Command="{Binding ToggleCommand}"/>
+            <Button Content="Скопировать команду для Claude Code" Style="{StaticResource secondaryButton}" Command="{Binding CopyCommandCommand}"/>
+            <Button Content="Новый ключ" Style="{StaticResource secondaryButton}" Command="{Binding NewKeyCommand}"/>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource fieldLabel}" Margin="8,0" VerticalAlignment="Center"/>
+        </DockPanel>
+        <view:ConfirmationBar DockPanel.Dock="Top" DataContext="{Binding Confirmation}"/>
+        <DataGrid ItemsSource="{Binding Calls}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True" SelectionMode="Single" SelectionUnit="FullRow" Margin="0,16,0,0">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Время" Width="90" Binding="{Binding At, StringFormat=HH:mm:ss}"/>
+                <DataGridTextColumn Header="Команда" Width="150" Binding="{Binding Tool}"/>
+                <DataGridTextColumn Header="Что спросил" Width="*" Binding="{Binding Summary}">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="ToolTip" Value="{Binding Summary}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsError}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource warningColor}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
+</UserControl>

@@ -19,7 +19,7 @@ public sealed class MenuTests
         var main = new MainViewModel(navigator, errors, new SummaryViewModel(state, bank, navigator, errors), questions,
             new TopicsViewModel(state, bank, navigator, errors), authors, new ImportViewModel(state, bank, new SetImporter(bank, store), navigator, new FakeDialogs(), errors),
             new MediaViewModel(bank, store, new FakeDialogs(), new StoreKind(false), errors),
-            new SubmissionsViewModel(new FakeSubmissions(), new BotMedia(store), new QuestionMedia(store), state, bank, errors));
+            new SubmissionsViewModel(new FakeSubmissions(), new BotMedia(store), new QuestionMedia(store), state, bank, errors), bank.Agents(state, store, errors));
         Assert.Equal([Screen.Summary], Selected());
 
         await navigator.OpenAsync(Screen.Authors);

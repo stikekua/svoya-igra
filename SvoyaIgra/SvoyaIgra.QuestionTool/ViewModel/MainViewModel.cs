@@ -29,7 +29,7 @@ public partial class MainViewModel : ObservableObject
     public ErrorStripViewModel Errors { get; }
 
     public MainViewModel(Navigator navigator, ErrorStripViewModel errors, SummaryViewModel summary, QuestionsViewModel questions,
-        TopicsViewModel topics, AuthorsViewModel authors, ImportViewModel import, MediaViewModel media, SubmissionsViewModel submissions)
+        TopicsViewModel topics, AuthorsViewModel authors, ImportViewModel import, MediaViewModel media, SubmissionsViewModel submissions, AgentsViewModel agents)
     {
         Errors = errors;
         (_questions, _submissions) = (questions, submissions);
@@ -42,6 +42,7 @@ public partial class MainViewModel : ObservableObject
             new(Screen.Submissions, "На проверку", IconChar.PaperPlane, submissions),
             new(Screen.Import, "Импорт", IconChar.FileImport, import),
             new(Screen.Media, "Медиа", IconChar.PhotoFilm, media),
+            new(Screen.Agents, "Агенты", IconChar.Robot, agents),
         ];
         _current = Menu[0];
         _current.IsSelected = true;
