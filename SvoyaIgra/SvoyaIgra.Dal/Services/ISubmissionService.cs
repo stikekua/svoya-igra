@@ -14,7 +14,7 @@ public interface ISubmissionService
     /// <summary>Without the drafts.</summary>
     Task<IReadOnlyList<BotTopic>> ReadAsync();
 
-    /// <summary>Refused if the topic is not any more where it was when it was read.</summary>
+    /// <summary>Refused if the topic is not any more where it was when it was read, or its marks are not those of <paramref name="topic"/>.</summary>
     /// <param name="note">For its author; only for a topic that is returned or accepted.</param>
     /// <param name="together">Done before the move is final; if it fails, the topic stays.</param>
     Task MoveAsync(BotTopic topic, TopicState to, string? note = null, Func<Task>? together = null);

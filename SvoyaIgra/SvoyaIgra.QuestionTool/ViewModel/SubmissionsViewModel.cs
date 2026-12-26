@@ -259,6 +259,8 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
             warnings.Add($"{topic.Author.Name} играет в {string.Join(", ", games.Select(g => $"«{g.Name}»"))}, а тема стоит там на доске: с вопросом игрока её придётся заменить.");
         if (topic.Wanted.Where(r => r.Files.AnswerProblem.Length > 0).Select(r => r.Price).ToList() is { Count: > 0 } lacking)
             warnings.Add($"Ответы будут без файла ({string.Join(", ", lacking)}): {topic.Wanted.First(r => r.Files.AnswerProblem.Length > 0).Files.AnswerProblem}.");
+        if (topic.Rows.Where(r => NoteOf(r) != null).Select(r => r.Price).ToList() is { Count: > 0 } unsaid)
+            warnings.Add($"Комментарий без отметки ({string.Join(", ", unsaid)}): автор его не увидит.");
         if (warnings.Count == 0) return StoreAsync(topic);
         Confirmation.Ask(string.Join(" ", warnings), "Всё равно принять", () => StoreAsync(topic));
         return Task.CompletedTask;
@@ -279,6 +281,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
                 [new BankImportTopic(topic.Target.Value, topic.IsNewTopic ? topic.NewName : topic.Target.Name, TopicDifficulty.Round, questions, topic.Topic.Rounds)])));
         });
         if (Selected != null && Files.Count == 0) Loading = ShowFilesAsync(Selected);
+        if (!isMoved && stored != null) Errors.ShowError($"{Errors.Text} Вопросы уже в банке: примите тему ещё раз, вторых копий не будет");
         if (!isMoved || stored == null) return;
         var known = topic.Wanted.Count() - stored.Added;
         Result = $"Принято вопросов: {topic.Wanted.Count()}{(known > 0 ? $", уже были в банке: {known}" : "")}";
@@ -297,12 +300,14 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     /// <summary>The topic moves and everything is read again, also when it was not any more where it was.</summary>
     private async Task<bool> MoveAsync(TopicState to, string? note, string result, Func<Task>? together = null)
     {
-        var topic = Current!.Topic;
+        var topic = Current!.WithMarks;
         Result = "";
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         return await RunAsync(async () =>
         {
             await ReloadingAsync(() => Task.Run(() => submissions.MoveAsync(topic, to, note, together)));
+            // It is not among those any more: the screen follows it.
+            if (to == TopicState.InReview && Show.Value == SubmissionFilter.Returned) SetProperty(ref _show, Filters[0], nameof(Show));
             await LoadAsync();
             Result = result;
         });
@@ -331,13 +336,15 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
 
     /// <summary>With what was corrected in the fields. Its author cannot change it any more.</summary>
     [RelayCommand(CanExecute = nameof(CanMarkGood))]
-    private Task GoodAsync() => MarkAsync(QuestionMark.Good, null, Selected!.Correction);
+    private Task GoodAsync() => MarkAsync(QuestionMark.Good, NoteOf(Selected!), Selected!.Correction);
 
     [RelayCommand(CanExecute = nameof(CanMarkFix))]
     private Task FixAsync() => MarkAsync(QuestionMark.Fix, Selected!.Note.Trim(), null);
 
     [RelayCommand(CanExecute = nameof(CanMark))]
-    private Task RejectAsync() => MarkAsync(QuestionMark.Rejected, string.IsNullOrWhiteSpace(Selected!.Note) ? null : Selected.Note.Trim(), null);
+    private Task RejectAsync() => MarkAsync(QuestionMark.Rejected, NoteOf(Selected!), null);
+
+    private static string? NoteOf(SubmissionRow row) => string.IsNullOrWhiteSpace(row.Note) ? null : row.Note.Trim();
 
     private async Task MarkAsync(QuestionMark mark, string? note, Correction? correction)
     {
@@ -356,10 +363,10 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     /// <summary>False the first time while corrections would be lost: the user is told and can close again, soon after.</summary>
     public bool MayClose()
     {
-        var count = _all.SelectMany(t => t.Rows).Count(r => r.HasEdits);
+        var count = _all.SelectMany(t => t.Rows).Count(r => r.HasEdits) + _all.Count(t => t.IsInReview && t.Note.Trim().Length > 0);
         if (count == 0 || DateTime.UtcNow - _closeAsked < TimeSpan.FromSeconds(30)) return true;
         _closeAsked = DateTime.UtcNow;
-        Errors.Show($"На проверке вопросов с правкой без отметки: {count}. Закройте ещё раз, чтобы выйти без этих правок");
+        Errors.Show($"На проверке не сохранено правок и комментариев: {count}. Закройте ещё раз, чтобы выйти без них");
         return false;
     }
 }

@@ -55,8 +55,10 @@ public partial class SubmissionRow : ObservableObject
     public void Marked(QuestionMark mark, string? note, Correction? correction)
     {
         Note = "";
-        _before = mark == QuestionMark.Good ? Now : _before with { Item3 = "" };
         Question = Question with { Mark = mark, Note = note, Correction = correction };
+        // Only a good one keeps what was corrected.
+        var sent = AsSent(Question);
+        _before = mark == QuestionMark.Good ? Now : (sent.Text, sent.Answer, "", sent.Type, sent.Level);
     }
 
     private (string, string, string, QuestionType, QuestionDifficulty) Now => (Text, Answer, Note, Type.Value, Level.Value);
@@ -128,7 +130,7 @@ public partial class SubmissionRow : ObservableObject
     public void TakeFrom(SubmissionRow old)
     {
         var (was, now) = (old.Question, Question);
-        if (!old.HasEdits || (was.Type, was.Level, was.Text, was.Answer, was.Correction) != (now.Type, now.Level, now.Text, now.Answer, now.Correction)) return;
+        if (!Topic.IsInReview || !old.HasEdits || (was.Type, was.Level, was.Text, was.Answer, was.Correction) != (now.Type, now.Level, now.Text, now.Answer, now.Correction)) return;
         (Text, Answer, Note, Type, Level) = (old.Text, old.Answer, old.Note, old.Type, old.Level);
     }
 }
@@ -210,6 +212,9 @@ public partial class SubmissionTopic : ObservableObject
         _ => "принято",
     };
 
+    /// <summary>As the bot should have it, with the marks made on the screen.</summary>
+    public BotTopic WithMarks => Topic with { Questions = Rows.Select(r => r.Question).ToList() };
+
     /// <summary>It is ours: marks and corrections can be made.</summary>
     public bool IsInReview => Topic.State == TopicState.InReview;
     public bool IsWaiting => Topic.State is TopicState.Submitted or TopicState.InReview;
@@ -259,7 +264,8 @@ public partial class SubmissionTopic : ObservableObject
     public void TakeFrom(SubmissionTopic old)
     {
         IsExpanded = old.IsExpanded;
-        if (IsWaiting) Note = old.Note; // otherwise it was sent
+        if (IsInReview && old.Topic.State == TopicState.Returned) Note = old.Topic.StateNote ?? ""; // taken back: it is to be sent again
+        else if (IsWaiting) Note = old.Note; // otherwise it was sent
         if (old.Target.Value != old._defaultTarget) Target = Targets.FirstOrDefault(t => t.Value == old.Target.Value)!;
         if (old.Author.Value != old._defaultAuthor) Author = Authors.FirstOrDefault(a => a.Value == old.Author.Value)!;
         if (old.Topic.Name == Topic.Name) NewName = old.NewName;

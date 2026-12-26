@@ -18,6 +18,7 @@ public sealed class FakeSubmissions : ISubmissionService
     public List<(Guid Id, QuestionMark Mark, string? Note, Correction? Correction)> Marks { get; } = [];
     /// <summary>The bot does not take the change, after what goes with it was done.</summary>
     public Exception? Fails { get; set; }
+    public BotTopic? LastMoved { get; private set; }
 
     public BotTopic Topic(string name, params BotQuestion[] questions) => Topic(name, TopicState.InReview, questions);
 
@@ -49,6 +50,7 @@ public sealed class FakeSubmissions : ISubmissionService
     public async Task MoveAsync(BotTopic topic, TopicState to, string? note = null, Func<Task>? together = null)
     {
         Check(topic);
+        LastMoved = topic;
         if (together != null) await together();
         if (Fails is { } e) throw e;
         Moves.Add((to, note));
@@ -260,6 +262,67 @@ public sealed class SubmissionsTests : IDisposable
         screen.Selected = screen.Topics[0].Rows[0];
         await screen.TakeCommand.ExecuteAsync(null);
         Assert.Equal(TopicState.InReview, _bot.Moves[^1].To);
+        Assert.Equal(SubmissionFilter.Waiting, screen.Show.Value); // it is there now
+        Assert.Equal("Почти", screen.Current!.Note); // what was written goes with it again
+        await screen.ReturnCommand.ExecuteAsync(null);
+        Assert.Equal((TopicState.Returned, "Почти"), _bot.Moves[^1]);
+        Assert.True(screen.MayClose());
+    }
+
+    [Fact]
+    public async Task What_was_typed_does_not_vanish_without_a_word()
+    {
+        _bot.Topic("Кино", FakeSubmissions.Question("Q1", 1), FakeSubmissions.Question("Q2", 2));
+        var screen = await OpenedAsync();
+        screen.Current!.Note = "О теме";
+        Assert.False(screen.MayClose());
+        screen.Current.Note = "";
+
+        screen.Selected!.Note = "Отличный";
+        await screen.GoodCommand.ExecuteAsync(null);
+        Assert.Equal((QuestionMark.Good, "Отличный"), (_bot.Marks[0].Mark, _bot.Marks[0].Note)); // its author reads it too
+
+        screen.Selected!.Note = "А это?";
+        await screen.AcceptCommand.ExecuteAsync(null);
+        Assert.Contains("200", screen.Confirmation.Text);
+        Assert.Empty(_bot.Moves);
+    }
+
+    [Fact]
+    public async Task A_correction_dropped_by_another_mark_is_said()
+    {
+        _bot.Topic("Кино", FakeSubmissions.Question("Q1", 1), FakeSubmissions.Question("Q2", 2));
+        var screen = await OpenedAsync();
+        var row = screen.Selected!;
+        row.Text = "Corrected";
+        await screen.GoodCommand.ExecuteAsync(null);
+        Assert.False(row.HasEdits);
+        screen.Selected = row;
+        row.Note = "Год";
+        await screen.FixCommand.ExecuteAsync(null);
+        Assert.True(row.HasEdits);
+    }
+
+    [Fact]
+    public async Task What_went_to_the_bank_is_no_unsaved_correction()
+    {
+        _bot.Topic("Кино", FakeSubmissions.Question("Q1"));
+        var screen = await OpenedAsync();
+        screen.Selected!.Text = "Corrected";
+        await screen.AcceptCommand.ExecuteAsync(null);
+        Assert.Equal(["Corrected"], Stored.Select(q => q.Text));
+        Assert.True(screen.MayClose());
+    }
+
+    [Fact]
+    public async Task The_bot_gets_the_marks_that_are_on_the_screen_to_compare()
+    {
+        var question = FakeSubmissions.Question("Q1");
+        _bot.Topic("Кино", question);
+        var screen = await OpenedAsync();
+        await screen.GoodCommand.ExecuteAsync(null);
+        await screen.AcceptCommand.ExecuteAsync(null);
+        Assert.Equal(QuestionMark.Good, Assert.Single(_bot.LastMoved!.Questions).Mark);
     }
 
     [Fact]
@@ -345,6 +408,7 @@ public sealed class SubmissionsTests : IDisposable
 
         await screen.AcceptCommand.ExecuteAsync(null);
         Assert.Contains("обрыв", _errors.Text);
+        Assert.Contains("уже в банке", _errors.Text);
         _bot.Fails = null;
         await screen.OpenAsync();
         await screen.AcceptCommand.ExecuteAsync(null);

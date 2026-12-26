@@ -109,7 +109,7 @@
                                 Visibility="{Binding Current.IsInReview, Converter={StaticResource ToVisibility}}"/>
                         <Button Content="На доработку" Command="{Binding ReturnCommand}" Style="{StaticResource secondaryButton}" Margin="0,0,8,8" ToolTip="Автор получит все замечания одним сообщением"
                                 Visibility="{Binding Current.IsInReview, Converter={StaticResource ToVisibility}}"/>
-                        <Button Content="Отложить" Command="{Binding PostponeCommand}" Style="{StaticResource secondaryButton}" Margin="0,0,8,8" ToolTip="Тема снова ждёт, отметки остаются"
+                        <Button Content="Отложить" Command="{Binding PostponeCommand}" Style="{StaticResource secondaryButton}" Margin="0,0,8,8" ToolTip="Тема снова ждёт в списке «К ревизии», отметки остаются"
                                 Visibility="{Binding Current.IsInReview, Converter={StaticResource ToVisibility}}"/>
                     </WrapPanel>
                     <TextBlock Text="{Binding Current.WhyNotAccepted, StringFormat=Принять пока нельзя: {0}}" FontSize="13" Foreground="{StaticResource warningColor}" TextWrapping="Wrap">

@@ -11,7 +11,10 @@ public partial class SubmissionsView : UserControl
 
     private void OnSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (e.NewValue is SubmissionRow row) ((SubmissionsViewModel)DataContext).Selected = row;
+        var screen = (SubmissionsViewModel)DataContext;
+        if (e.NewValue is SubmissionRow row) screen.Selected = row;
+        // The buttons are about the topic: they must not act on another one than the one that is highlighted.
+        else if (e.NewValue is SubmissionTopic topic && screen.Current != topic) screen.Selected = topic.Rows.FirstOrDefault();
     }
 
     private void OnTopicClick(object sender, MouseButtonEventArgs e)

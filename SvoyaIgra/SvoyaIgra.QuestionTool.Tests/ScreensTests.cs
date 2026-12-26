@@ -123,6 +123,19 @@ public sealed class ScreensTests
             Assert.Equal((target, author, type, level), (row.Topic.Target, row.Topic.Author, row.Type, row.Level));
             Assert.Equal(new object[] { submissions.Show, target, author, level, type }, All<ComboBox>(window).Where(c => c.IsVisible).Select(c => c.SelectedItem));
         }
+        // The buttons act on the topic that is highlighted, also when its name was clicked.
+        submissions.Selected = submissions.Topics[0].Rows[1];
+        Settle();
+        var sea = All<TreeViewItem>(window).Single(i => i.DataContext == submissions.Topics[1]);
+        sea.IsSelected = true;
+        Settle();
+        Assert.Same(submissions.Topics[1], submissions.Current);
+        sea.IsExpanded = false;
+        submissions.Selected = submissions.Topics[0].Rows[1];
+        Settle();
+        sea.IsSelected = true;
+        Settle();
+        Assert.Same(submissions.Topics[1], submissions.Current);
         Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Questions)));
         Click<Button>(window, b => b.ToolTip as string == "Играть", node: questions.Topics[0].Questions.First(q => q.Question.Type == QuestionType.Musical));
         Assert.Contains(All<MediaPreview>(window), p => p.IsOpen);

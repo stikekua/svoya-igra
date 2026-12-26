@@ -32,6 +32,12 @@ public sealed class SibotSource(IDbContextFactory<SibotDbContext>? dbContextFact
 
     public Task MoveAsync(BotTopic topic, TopicState to, string? note = null, Func<Task>? together = null) => WithTopicAsync(topic, to, async (db, now) =>
     {
+        // Another window may have marked something: what it said must not be passed over.
+        if (topic.State == TopicState.InReview)
+        {
+            var stored = await db.Set<SibotQuestion>().AsNoTracking().Include(q => q.Review).Where(q => q.TopicId == topic.Id).ToListAsync();
+            if (!stored.Select(QuestionOf).ToHashSet().SetEquals(topic.Questions)) throw new BankRuleException("Отметки этой темы изменились в другом окне: посмотрите её ещё раз");
+        }
         // A note of the last round stays for the reviewer until there is another one.
         if (to is TopicState.Returned or TopicState.Accepted)
         {

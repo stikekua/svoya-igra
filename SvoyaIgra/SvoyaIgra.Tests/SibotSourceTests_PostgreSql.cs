@@ -181,6 +181,21 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
         Assert.Equal((last, QuestionMark.None), ((await TopicAsync()).State, (await TopicAsync()).Questions[0].Mark));
     }
 
+    [Theory]
+    [InlineData(TopicState.Accepted)]
+    [InlineData(TopicState.Returned)]
+    public async Task A_window_that_does_not_know_the_marks_cannot_give_the_topic_away(TopicState to)
+    {
+        var old = await TakenAsync();
+        await Bot.MarkAsync(old, old.Questions[0].Id, QuestionMark.Rejected);
+
+        await Assert.ThrowsAsync<BankRuleException>(() => Bot.MoveAsync(old, to));
+        Assert.Equal(TopicState.InReview, (await TopicAsync()).State);
+
+        await Bot.MoveAsync(await TopicAsync(), to);
+        Assert.Equal(to, (await TopicAsync()).State);
+    }
+
     [Fact]
     public async Task Taking_a_topic_waits_for_its_author_who_saves_something()
     {
@@ -226,7 +241,7 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
         topic = Assert.Single(await bot.ReadAsync());
         await bot.MarkAsync(topic, topic.Questions[0].Id, QuestionMark.Good);
         await bot.MarkAsync(topic, topic.Questions[0].Id, QuestionMark.Fix, "Год");
-        await bot.MoveAsync(topic, TopicState.Returned);
+        await bot.MoveAsync(Assert.Single(await bot.ReadAsync()), TopicState.Returned);
 
         Assert.Equal((TopicState.Returned, QuestionMark.Fix), ((await TopicAsync()).State, (await TopicAsync()).Questions[0].Mark));
     }
