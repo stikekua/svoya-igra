@@ -25,7 +25,7 @@ public sealed class AgentBank(BankState bank, QuestionEditViewModel edit, SetImp
     public Task<IReadOnlyList<AgentTopic>> GetTopicsAsync(string? lang, bool onlyIncomplete) => OnBankAsync<IReadOnlyList<AgentTopic>>(() =>
     {
         if (!string.IsNullOrWhiteSpace(lang)) CheckLang(lang);
-        return edit.NewTopics.Concat(bank.Topics).Where(t => string.IsNullOrWhiteSpace(lang) || t.Lang == lang).Where(t => !onlyIncomplete || BankCounts.IsIncomplete(t))
+        return edit.NewTopics.Where(t => t.Name.Length > 0).Concat(bank.Topics).Where(t => string.IsNullOrWhiteSpace(lang) || t.Lang == lang).Where(t => !onlyIncomplete || BankCounts.IsIncomplete(t))
             .Select(t => new AgentTopic(t.Id, t.Name, t.Lang, t.Difficulty.ToString(), RoundsOf(t), t.Questions.Count, MissingLevels(t))).ToList();
     });
 

@@ -53,6 +53,18 @@
                             <Button DockPanel.Dock="Right" Content="＋" ToolTip="Новый вопрос в эту тему" Style="{StaticResource secondaryButton}" Margin="0,3,4,3"
                                     BorderBrush="Transparent" FontSize="11"
                                     Command="{Binding DataContext.NewQuestionCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
+                            <fa:IconImage DockPanel.Dock="Right" Icon="Pencil" Width="15" Height="13" ToolTip="Тема изменена, не сохранена" Foreground="{StaticResource color4}">
+                                <fa:IconImage.Style>
+                                    <Style TargetType="fa:IconImage">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasDraft}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </fa:IconImage.Style>
+                            </fa:IconImage>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Counter}" FontSize="13" VerticalAlignment="Center" Margin="8,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -139,6 +151,19 @@
             </TreeView>
         </DockPanel>
 
-        <view:QuestionCard Grid.Column="2" DataContext="{Binding Card}"/>
+        <!-- One of the two: the question or the topic that is selected. -->
+        <Grid Grid.Column="2">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Topic.HasTopic}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <view:QuestionCard DataContext="{Binding Card}"/>
+        </Grid>
+        <view:TopicCard Grid.Column="2" DataContext="{Binding Topic}"/>
     </Grid>
 </UserControl>

@@ -20,15 +20,16 @@
                       SelectedValue="{Binding NewRounds}" Visibility="{Binding HasNewRounds, Converter={StaticResource ToVisibility}}"/>
             <Button Style="{StaticResource primaryButton}" Command="{Binding CreateCommand}" Content="Создать"/>
         </WrapPanel>
-        <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding HasSelected, Converter={StaticResource ToVisibility}}">
+        <StackPanel DockPanel.Dock="Bottom" DataContext="{Binding Edit}" Visibility="{Binding HasTopic, Converter={StaticResource ToVisibility}}">
             <view:ConfirmationBar DataContext="{Binding Confirmation}"/>
             <WrapPanel Margin="0,12,0,0">
-                <TextBox Width="300" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Имя выбранной темы"/>
-                <ComboBox Width="70" Margin="8,0,0,0" ItemsSource="{Binding Languages}" SelectedItem="{Binding EditLang}"/>
+                <TextBox Width="300" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" ToolTip="Имя выбранной темы"/>
+                <ComboBox Width="70" Margin="8,0,0,0" ItemsSource="{Binding Languages}" SelectedItem="{Binding Lang}"/>
                 <ComboBox Width="140" Margin="8,0,0,0" ItemsSource="{Binding RoundsOptions}" DisplayMemberPath="Name" SelectedValuePath="Rounds"
-                          SelectedValue="{Binding EditRounds}" Visibility="{Binding HasRounds, Converter={StaticResource ToVisibility}}"
+                          SelectedValue="{Binding Rounds}" Visibility="{Binding HasRounds, Converter={StaticResource ToVisibility}}"
                           ToolTip="Для каких раундов тема: случайная доска ставит её только туда"/>
                 <Button Style="{StaticResource primaryButton}" Command="{Binding SaveCommand}" Content="Сохранить"/>
+                <Button Style="{StaticResource secondaryButton}" Margin="8,0,0,0" Command="{Binding CancelCommand}" Content="Отменить"/>
                 <Button Style="{StaticResource secondaryButton}" Margin="8,0,24,0" Command="{Binding DeleteCommand}" Content="Удалить" ToolTip="Только тема без вопросов"/>
                 <ComboBox Width="220" ItemsSource="{Binding MergeTargets}" SelectedItem="{Binding MergeTarget}" DisplayMemberPath="Name" ToolTip="Тема, куда перейдут вопросы"/>
                 <Button Style="{StaticResource secondaryButton}" Margin="8,0,0,0" Command="{Binding MergeCommand}" Content="Влить в неё"/>

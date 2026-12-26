@@ -71,7 +71,7 @@ public sealed class ScreensTests
         using var drafts = new DraftMedia(store, Path.Combine(store.Root, "drafts"));
         var state = new BankState(_bank, _bank, store, _errors);
         var navigator = new Navigator();
-        var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors, drafts: drafts), new SetExporter(store), new FakeDialogs(), _errors);
+        var questions = new QuestionsViewModel(state, _bank, _bank.Card(state, store, _errors, drafts: drafts), new SetExporter(store), new FakeDialogs(), _errors);
         var import = new ImportViewModel(state, _bank, new SetImporter(_bank, store), navigator, new FakeDialogs(), _errors);
         var (topics, authors) = (new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors));
         // Something for every block of the screen: a question that was corrected, with files, one with a problem and one like another.
@@ -130,8 +130,8 @@ public sealed class ScreensTests
             Wait(state.SimilarCheck);
             topics.Selected = topics.Topics.FirstOrDefault();
             authors.Selected = authors.Authors.FirstOrDefault();
-            topics.MergeTarget = topics.MergeTargets.FirstOrDefault();
-            if (topics.MergeCommand.CanExecute(null)) topics.MergeCommand.Execute(null);
+            topics.Edit.MergeTarget = topics.Edit.MergeTargets.FirstOrDefault();
+            if (topics.Edit.MergeCommand.CanExecute(null)) topics.Edit.MergeCommand.Execute(null);
             if (submissions.Topics.Count > 0)
             {
                 submissions.Selected = submissions.Topics[0].Rows[0];
@@ -265,6 +265,17 @@ public sealed class ScreensTests
 
         questions.Selected = questions.Topics[0].Questions[0];
         Wait(questions.Card.Loading);
+        // "New topic" is chosen in the list, as with the mouse: the list shows the topic, and its name can be written at once.
+        var topicBox = All<ComboBox>(window).Single(c => c.IsVisible && c.ToolTip as string == "Тема");
+        topicBox.SelectedItem = QuestionEditViewModel.WantsNewTopic;
+        Settle();
+        Assert.Equal(("Без имени — новая", true), (((TopicOption)topicBox.SelectedItem).Name, edit.IsTopicNew));
+        Assert.Contains(All<TextBox>(window), t => t.IsVisible && t.Text == "" && FocusManager.GetFocusedElement(window) == t);
+        Picture(window, "Card-to-new-topic");
+        edit.CancelCommand.Execute(null);
+        Settle();
+        Assert.Equal((edit.Topic, false), ((TopicOption)topicBox.SelectedItem, edit.IsTopicNew));
+        Assert.DoesNotContain(questions.Topics, t => t.IsNew);
         questions.Card.Edit.Answer = "";
         questions.Card.Edit.DeleteCommand.Execute(null);
         Picture(window, "Card-edited");
@@ -289,12 +300,49 @@ public sealed class ScreensTests
 
         ShowPreviews(store);
 
+        // A click on a topic shows it instead of the question; its card changes nothing by being shown.
+        var clicked = All<TreeViewItem>(window).First(i => i.DataContext == questions.Topics[0]);
+        void ClickName()
+        {
+            clicked.IsSelected = true; // what the mouse going down does
+            var name = All<TextBlock>(clicked).First(t => t.Text == questions.Topics[0].Name);
+            name.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent }); // WPF makes MouseLeftButtonUp of it on the way up
+            Settle();
+        }
+        questions.Topics[0].IsExpanded = true;
+        ClickName();
+        Assert.Equal((true, true, null), (questions.Topic.HasTopic, questions.Topics[0].IsExpanded, questions.Selected)); // open stays open the first time
+        Picture(window, "Topic");
+        AssertNoObjectAsText(window);
+        Assert.False(questions.Topic.SaveCommand.CanExecute(null));
+        Assert.False(All<QuestionCard>(window).Single().IsVisible);
+        ClickName();
+        Assert.False(questions.Topics[0].IsExpanded);
+        ClickName();
+        questions.Selected = questions.Topics[0].Questions[0];
+        Wait(questions.Card.Loading);
+        Settle();
+        Assert.Equal((false, true), (questions.Topic.HasTopic, All<QuestionCard>(window).Single().IsVisible));
+
         // The arrow of a topic and its name change the same thing.
         var topic = questions.Topics[0];
         var arrow = All<TreeViewItem>(window).First(i => i.DataContext == topic);
         Assert.True(topic.IsExpanded);
-        arrow.IsExpanded = false;
+        var onCard = questions.Selected;
+        Assert.Contains(onCard, topic.Questions);
+        arrow.IsExpanded = false; // WPF selects the topic then
+        Settle();
         Assert.False(topic.IsExpanded);
+        Assert.Equal((onCard, false), (questions.Selected, questions.Topic.HasTopic));
+        ClickName(); // now it is wanted
+        Assert.Equal((true, true), (questions.Topic.HasTopic, topic.IsExpanded));
+        questions.Topic.Name = "Кино и книги";
+        Settle();
+        Picture(window, "Topic-changed");
+        Assert.Contains(All<FontAwesome.Sharp.IconImage>(window), i => i.IsVisible && i.ToolTip as string == "Тема изменена, не сохранена");
+        questions.Topic.CancelCommand.Execute(null);
+        questions.Selected = onCard;
+        Wait(questions.Card.Loading);
         topic.IsExpanded = true;
         Assert.True(arrow.IsExpanded);
 

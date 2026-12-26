@@ -21,7 +21,7 @@ public sealed class QuestionCardTests : IDisposable
     {
         _state = new BankState(_bank, _bank, _store, _errors);
         _card = _bank.Card(_state, _store, _errors, _dialogs, isS3: true);
-        _questions = new QuestionsViewModel(_state, _card, new SetExporter(_store), _dialogs, _errors);
+        _questions = new QuestionsViewModel(_state, _bank, _card, new SetExporter(_store), _dialogs, _errors);
     }
 
     public void Dispose() => _store.Dispose();

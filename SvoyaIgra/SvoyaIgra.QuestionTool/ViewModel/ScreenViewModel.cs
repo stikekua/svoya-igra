@@ -46,8 +46,25 @@ public abstract partial class ScreenViewModel(ErrorStripViewModel errors) : Obse
         }
     }
 
+    private Task _last = Task.CompletedTask;
+
+    /// <summary>After what is running: what the user asks for meanwhile is not lost, and comes in its order.</summary>
+    protected Task<bool> NextAsync(Func<Task> action)
+    {
+        var next = AfterAsync(_last);
+        _last = next;
+        return next;
+
+        async Task<bool> AfterAsync(Task before)
+        {
+            await before; // it does not fail: its error is in the strip
+            while (IsBusy) await Task.Delay(20); // what did not come through here
+            return await RunAsync(action);
+        }
+    }
+
     /// <summary>A name for a topic or an author that the database takes.</summary>
-    protected static bool IsName(string? name) => name?.Trim() is { Length: > 0 and <= Shared.Constants.DbConstants.StringLength };
+    internal static bool IsName(string? name) => name?.Trim() is { Length: > 0 and <= Shared.Constants.DbConstants.StringLength };
 
     protected static bool SameName(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 }

@@ -150,20 +150,20 @@ public sealed class AuthorsAndTopicsTests
         _bank.Topic("Кино");
         _bank.Topic("Финал", kind: TopicDifficulty.Final);
         await _topics.OpenAsync();
-        Assert.False(_topics.SaveCommand.CanExecute(null));
+        Assert.False(_topics.Edit.SaveCommand.CanExecute(null));
 
         _topics.Selected = _topics.Topics[0];
-        Assert.Equal(("Кино", "ru", TopicRounds.Any, true), (_topics.EditName, _topics.EditLang, _topics.EditRounds, _topics.HasRounds));
-        Assert.False(_topics.SaveCommand.CanExecute(null)); // nothing changed
-        (_topics.EditName, _topics.EditRounds) = (" Фильмы ", TopicRounds.SecondOrThird);
-        await _topics.SaveCommand.ExecuteAsync(null);
+        Assert.Equal(("Кино", "ru", TopicRounds.Any, true), (_topics.Edit.Name, _topics.Edit.Lang, _topics.Edit.Rounds, _topics.Edit.HasRounds));
+        Assert.False(_topics.Edit.SaveCommand.CanExecute(null)); // nothing changed
+        (_topics.Edit.Name, _topics.Edit.Rounds) = (" Фильмы ", TopicRounds.SecondOrThird);
+        await _topics.Edit.SaveCommand.ExecuteAsync(null);
 
         Assert.Equal(("Фильмы", TopicRounds.SecondOrThird), (_bank.Topics[0].Name, _bank.Topics[0].Rounds));
         Assert.Equal(("Фильмы", "2, 3"), (_topics.Selected!.Name, _topics.Selected.Rounds));
         _topics.Selected = _topics.Topics.Single(t => t.Name == "Финал");
-        Assert.False(_topics.HasRounds);
-        _topics.EditName = "";
-        Assert.False(_topics.SaveCommand.CanExecute(null));
+        Assert.False(_topics.Edit.HasRounds);
+        _topics.Edit.Name = "";
+        Assert.False(_topics.Edit.SaveCommand.CanExecute(null));
     }
 
     [Fact]
@@ -173,12 +173,12 @@ public sealed class AuthorsAndTopicsTests
         _bank.Topic("Музыка");
         await _topics.OpenAsync();
         _topics.Selected = _topics.Topics[0];
-        _topics.EditName = "Музыка";
+        _topics.Edit.Name = "Музыка";
 
-        await _topics.SaveCommand.ExecuteAsync(null);
+        await _topics.Edit.SaveCommand.ExecuteAsync(null);
 
         Assert.Contains("уже есть", _errors.Text);
-        Assert.Equal("Музыка", _topics.EditName);
+        Assert.Equal("Музыка", _topics.Edit.Name);
     }
 
     [Fact]
@@ -202,14 +202,14 @@ public sealed class AuthorsAndTopicsTests
         _bank.Topic("Финал", kind: TopicDifficulty.Final);
         await _topics.OpenAsync();
         _topics.Selected = _topics.Topics.Single(t => t.Id == from.Id);
-        Assert.Equal([into.Id], _topics.MergeTargets.Select(t => t.Id));
-        Assert.False(_topics.MergeCommand.CanExecute(null));
+        Assert.Equal([into.Id], _topics.Edit.MergeTargets.Select(t => t.Id));
+        Assert.False(_topics.Edit.MergeCommand.CanExecute(null));
 
-        _topics.MergeTarget = _topics.MergeTargets[0];
-        _topics.MergeCommand.Execute(null);
-        Assert.Contains("«Фильмы»", _topics.Confirmation.Text);
+        _topics.Edit.MergeTarget = _topics.Edit.MergeTargets[0];
+        _topics.Edit.MergeCommand.Execute(null);
+        Assert.Contains("«Фильмы»", _topics.Edit.Confirmation.Text);
         Assert.Equal(4, _bank.Topics.Count);
-        await _topics.Confirmation.ConfirmCommand.ExecuteAsync(null);
+        await _topics.Edit.Confirmation.ConfirmCommand.ExecuteAsync(null);
 
         Assert.Equal(3, _bank.Topics.Single(t => t.Id == into.Id).Questions.Count);
         Assert.Equal(into.Id, _topics.Selected?.Id);
@@ -227,13 +227,13 @@ public sealed class AuthorsAndTopicsTests
         _topics.Selected = _topics.Topics[0];
         _authors.Selected = _authors.Authors[0];
         Assert.Equal(("Full", "Kuanysh"), (_topics.Selected.Name, _authors.Selected.Name));
-        Assert.Equal((false, false), (_topics.DeleteCommand.CanExecute(null), _authors.DeleteCommand.CanExecute(null)));
+        Assert.Equal((false, false), (_topics.Edit.DeleteCommand.CanExecute(null), _authors.DeleteCommand.CanExecute(null)));
 
         _topics.Selected = _topics.Topics[1];
         _authors.Selected = _authors.Authors[1];
-        _topics.DeleteCommand.Execute(null);
+        _topics.Edit.DeleteCommand.Execute(null);
         _authors.DeleteCommand.Execute(null);
-        await _topics.Confirmation.ConfirmCommand.ExecuteAsync(null);
+        await _topics.Edit.Confirmation.ConfirmCommand.ExecuteAsync(null);
         await _authors.Confirmation.ConfirmCommand.ExecuteAsync(null);
 
         Assert.Equal("Full", Assert.Single(_bank.Topics).Name);
@@ -263,11 +263,11 @@ public sealed class AuthorsAndTopicsTests
         _bank.Topic("B");
         await _topics.OpenAsync();
         _topics.Selected = _topics.Topics[0];
-        _topics.DeleteCommand.Execute(null);
+        _topics.Edit.DeleteCommand.Execute(null);
 
         _topics.Selected = _topics.Topics[1];
 
-        Assert.False(_topics.Confirmation.IsOpen);
+        Assert.False(_topics.Edit.Confirmation.IsOpen);
     }
 
     [Fact]
@@ -276,11 +276,11 @@ public sealed class AuthorsAndTopicsTests
         _bank.Topic("Кино");
         await _topics.OpenAsync();
         _topics.Selected = _topics.Topics[0];
-        _topics.EditName = "Кинофи";
+        _topics.Edit.Name = "Кинофи";
 
         await _topics.OpenAsync();
 
-        Assert.Equal("Кинофи", _topics.EditName);
+        Assert.Equal("Кинофи", _topics.Edit.Name);
     }
 
     [Fact]
@@ -292,10 +292,10 @@ public sealed class AuthorsAndTopicsTests
         _bank.Games[^1] = _bank.Games[^1] with { TopicIds = [into.Id], PlayerAuthorIds = [_bank.Authors.Single(a => a.Name == "Иван").Id] };
         await _topics.OpenAsync();
         _topics.Selected = _topics.Topics.Single(t => t.Id == from.Id);
-        _topics.MergeTarget = _topics.MergeTargets[0];
+        _topics.Edit.MergeTarget = _topics.Edit.MergeTargets[0];
 
-        _topics.MergeCommand.Execute(null);
+        _topics.Edit.MergeCommand.Execute(null);
 
-        Assert.Contains("«Пятница»", _topics.Confirmation.Text);
+        Assert.Contains("«Пятница»", _topics.Edit.Confirmation.Text);
     }
 }

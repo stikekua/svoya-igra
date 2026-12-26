@@ -9,15 +9,29 @@ public partial class QuestionsView : UserControl
 {
     public QuestionsView() => InitializeComponent();
 
-    /// <summary>A topic has no card: the one of the question that was selected last stays.</summary>
+    private TopicNode? _justSelected;
+
     private void OnSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (e.NewValue is QuestionNode question) ((QuestionsViewModel)DataContext).Selected = question;
+        var questions = (QuestionsViewModel)DataContext;
+        if (e.NewValue is QuestionNode question) questions.Selected = question;
+        // The rows are made again after a change: that is not a click.
+        if (e.NewValue is not TopicNode topic || topic.Id == questions.Topic.Topic?.Id) return;
+        // Closing a topic by its arrow selects it, because the question is out of sight then: that stays on the card.
+        if (questions.Selected is { } open && topic.Questions.Contains(open)
+            && ((TreeView)sender).ItemContainerGenerator.ContainerFromItem(topic) is TreeViewItem { IsExpanded: false }) return;
+        _justSelected = topic;
+        questions.SelectTopic(topic.Id);
     }
 
-    /// <summary>A click on the name of a topic opens or closes it, not only one on the arrow.</summary>
+    /// <summary>The first click on the name of a topic shows it and its questions, the next ones close and open it as the arrow does.</summary>
     private void OnTopicClick(object sender, MouseButtonEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is TopicNode topic) topic.IsExpanded = !topic.IsExpanded;
+        if (((FrameworkElement)sender).DataContext is not TopicNode topic) return;
+        var questions = (QuestionsViewModel)DataContext;
+        var isShown = topic.Id == questions.Topic.Topic?.Id;
+        if (!isShown) questions.SelectTopic(topic.Id); // it was selected already, by its arrow
+        topic.IsExpanded = !isShown || topic == _justSelected || !topic.IsExpanded;
+        _justSelected = null;
     }
 }

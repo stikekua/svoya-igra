@@ -28,7 +28,7 @@ public sealed class AgentDraftsTests : IAsyncLifetime
     {
         _state = new BankState(_bank, _bank, _store, _errors);
         _drafts = new DraftMedia(_store, Path.Combine(_store.Root, "drafts"));
-        _questions = new QuestionsViewModel(_state, _bank.Card(_state, _store, _errors, drafts: _drafts), new SetExporter(_store), new FakeDialogs(), _errors);
+        _questions = new QuestionsViewModel(_state, _bank, _bank.Card(_state, _store, _errors, drafts: _drafts), new SetExporter(_store), new FakeDialogs(), _errors);
         _server = new AgentServer(new AgentBank(_state, Edit, new SetImporter(_bank, _store), _drafts, new SameThread()), _ => { });
         _bank.Topic("Кино", questions: _bank.Question("Q1", 1, answer: "A1"));
     }
@@ -200,6 +200,81 @@ public sealed class AgentDraftsTests : IAsyncLifetime
         Assert.Single(_bank.NewTopics); // the second one knew the topic by then
         Assert.Equal(0, Edit.DraftCount);
         Assert.Equal("Гиннесс · 200", Card.Title);
+    }
+
+    [Fact]
+    public async Task A_new_topic_stays_in_its_place_while_its_questions_are_saved()
+    {
+        _bank.Topic("Аисты", questions: _bank.Question("Q2", 1));
+        await _questions.OpenAsync();
+        var one = await DraftAsync("draft_question", Question("T1", 1, ("newTopic", Guinness)));
+        var two = await DraftAsync("draft_question", Question("T2", 2, ("topicId", one.TopicId)));
+        await DraftAsync("draft_question", Question("T9", 1, ("newTopic", new { name = "Абрикосы", lang = "ru" })));
+        string[] Names() => _questions.Topics.Select(t => t.Name).ToArray();
+        Assert.Equal(["Абрикосы", "Гиннесс", "Кино", "Аисты"], Names()); // the fake bank does not sort
+
+        await SelectAsync(one.Id);
+        await SaveAsync();
+        Assert.Equal(["Абрикосы", "Гиннесс", "Кино", "Аисты"], Names());
+        Assert.True(_questions.Topics[1] is { IsNew: false, IsExpanded: true });
+        await _questions.OpenAsync(); // another screen and back: there is still one to go
+        Assert.Equal("Гиннесс", Names()[1]);
+
+        await SelectAsync(two.Id);
+        await SaveAsync();
+        Assert.Equal("Гиннесс", Names()[1]); // not under the hand
+        await _questions.OpenAsync();
+        Assert.Equal(["Абрикосы", "Кино", "Аисты", "Гиннесс"], Names());
+    }
+
+    [Fact]
+    public async Task A_question_proposed_for_a_topic_of_the_bank_can_go_to_a_new_one()
+    {
+        var kino = _bank.Topics[0].Id;
+        var one = await DraftAsync("draft_question", Question("T1", 1, ("topicId", kino), ("files", Files(("Answer", _store.Source("a.bmp"))))));
+        var two = await DraftAsync("draft_question", Question("T2", 2, ("topicId", kino)));
+        await SelectAsync(one.Id);
+
+        Edit.Topic = QuestionEditViewModel.WantsNewTopic;
+        Assert.Equal((true, "", "Без имени — новая"), (Edit.IsTopicNew, Edit.NewTopicName, Edit.Topic!.Name));
+        Assert.False(Edit.SaveCommand.CanExecute(null)); // it needs a name
+        Assert.Equal(("Без имени", true, one.Id), (_questions.Topics[0].Name, _questions.Topics[0].IsExpanded, _questions.Topics[0].Questions.Single().Question.Id));
+        Assert.Equal(one.Id, _questions.Selected!.Question.Id);
+        Assert.DoesNotContain("\"name\":\"\"", await AskAsync("bank_overview", false)); // agents see it once it has a name
+        Edit.Topic = QuestionEditViewModel.WantsNewTopic; // again: the same one
+        Assert.Single(Edit.NewTopics);
+
+        Edit.NewTopicName = "Рекорды";
+        await SaveAsync();
+        Assert.Null(_errors.Text);
+        Assert.Equal(["Кино", "Рекорды"], _bank.Topics.Select(t => t.Name));
+        Assert.Equal(["Answer/answer.bmp"], Stored(InBank("T1").MultimediaId));
+
+        // The next one goes there as to any topic of the bank.
+        await SelectAsync(two.Id);
+        Edit.Topic = Edit.Topics.Single(t => t.Name == "Рекорды");
+        await SaveAsync();
+        Assert.Equal(["T1", "T2"], _bank.Topics.Single(t => t.Name == "Рекорды").Questions.Select(q => q.Text));
+    }
+
+    [Fact]
+    public async Task A_question_of_the_bank_can_go_to_a_new_topic_and_back()
+    {
+        var question = _bank.Topics[0].Questions[0];
+        await SelectAsync(question.Id);
+
+        Edit.Topic = QuestionEditViewModel.WantsNewTopic;
+        Edit.NewTopicName = "Рекорды";
+        Edit.CancelCommand.Execute(null);
+        Assert.Equal(("Кино", false, 0), (Edit.Topic!.Name, Edit.IsTopicNew, Edit.DraftCount));
+        Assert.Equal(["Кино"], _questions.Topics.Select(t => t.Name));
+
+        Edit.Topic = QuestionEditViewModel.WantsNewTopic;
+        Edit.NewTopicName = "Рекорды";
+        await SaveAsync();
+        Assert.Equal("Рекорды", _bank.Topics.Single(t => t.Questions.Any(q => q.Id == question.Id)).Name);
+        Assert.True(_questions.Topics.Single(t => t.Name == "Рекорды").IsExpanded);
+        Assert.Equal(question.Id, _questions.Selected!.Question.Id);
     }
 
     [Theory]

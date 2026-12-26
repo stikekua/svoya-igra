@@ -186,11 +186,14 @@ public partial class QuestionEditViewModel : ObservableObject
     partial void OnTypeChanged(Option<QuestionType>? value) => OnEdited();
     partial void OnLevelChanged(Option<QuestionDifficulty>? value) => OnEdited();
     partial void OnAuthorChanged(AuthorOption? value) => OnEdited();
-    partial void OnTopicChanged(TopicOption? value)
+    partial void OnTopicChanged(TopicOption? oldValue, TopicOption? newValue)
     {
         if (_isFilling) return;
+        var isWanted = newValue == WantsNewTopic;
+        if (isWanted) BeginTopic(oldValue);
         ShowNewTopic();
         OnEdited();
+        if (isWanted) DraftProposed?.Invoke();
     }
 
     private void OnEdited()
@@ -347,7 +350,11 @@ public partial class QuestionEditViewModel : ObservableObject
                         MultimediaId = storedId,
                     });
                 if (saved == null) throw new BankRuleException("Этого вопроса больше нет в базе");
-                if (proposedTopic < 0) _storedTopics[proposedTopic] = saved.TopicId; // its other drafts follow
+                if (proposedTopic < 0)
+                {
+                    _storedTopics[proposedTopic] = saved.TopicId; // its other drafts follow
+                    _cameNew.Add(saved.TopicId);
+                }
                 return (saved, storedId == null ? null : (MultimediaIds.IsEmpty(storedId) ? null : storedId, files));
             }
             catch

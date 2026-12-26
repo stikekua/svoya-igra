@@ -62,6 +62,9 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
 
     public BankQuestionDto[] Levels(string text, params int[] levels) => levels.Select((l, i) => Question($"{text} {i + 1}", l)).ToArray();
 
+    /// <summary>As the real bank does; most tests want their own order.</summary>
+    public bool SortsTopics { get; set; }
+
     /// <summary>The bank is being read.</summary>
     public Action? Asked { get; set; }
 
@@ -70,6 +73,7 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         Asked?.Invoke();
         Check();
         var topics = Topics.ToList(); // as it was when the database was asked
+        if (SortsTopics) topics = topics.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         await BankWaits;
         return topics;
     }

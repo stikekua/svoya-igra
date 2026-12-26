@@ -64,7 +64,7 @@
     </UserControl.Resources>
 
     <Grid>
-        <TextBlock Text="Выберите вопрос слева" FontSize="15" Foreground="{StaticResource dimTextColor}" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock Text="Выберите вопрос или тему слева" FontSize="15" Foreground="{StaticResource dimTextColor}" HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Style.Triggers>
@@ -88,7 +88,7 @@
                 </WrapPanel>
                 <StackPanel DataContext="{Binding Edit}" Visibility="{Binding IsTopicNew, Converter={StaticResource ToVisibility}}" Margin="0,0,0,8">
                     <TextBlock Text="Имя новой темы" Style="{StaticResource fieldLabel}"/>
-                    <TextBox Text="{Binding NewTopicName, UpdateSourceTrigger=PropertyChanged}"/>
+                    <TextBox Text="{Binding NewTopicName, UpdateSourceTrigger=PropertyChanged}" IsVisibleChanged="OnNewTopicNameVisible"/>
                     <TextBlock Text="{Binding NewTopicRemark}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource dimTextColor}" Margin="0,4,0,0"/>
                 </StackPanel>
                 <TextBlock Text="Вопрос" Style="{StaticResource fieldLabel}"/>

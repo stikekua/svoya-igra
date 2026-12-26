@@ -23,7 +23,6 @@ public partial class GamesViewModel : ScreenViewModel
     private IReadOnlyList<GameRow> _all = [];
     private bool _isFilling;
     private Guid? _shown;
-    private Task _last = Task.CompletedTask;
     private CellKey? _wanted; // what is selected, also after the board is read again
 
     public GamesViewModel(ISessionSetupService setup, IFreshBoardService fresh, BankState bank, BuilderSettings settings, ErrorStripViewModel errors) : base(errors) =>
@@ -107,21 +106,6 @@ public partial class GamesViewModel : ScreenViewModel
         await ListAsync(id);
         await ShowSelectedAsync();
     });
-
-    /// <summary>After what is running: the lists save at once, and a choice in one of them while another is being saved must not be lost.</summary>
-    private Task<bool> NextAsync(Func<Task> action)
-    {
-        var next = AfterAsync(_last);
-        _last = next;
-        return next;
-
-        async Task<bool> AfterAsync(Task before)
-        {
-            await before; // it does not fail: its error is in the strip
-            while (IsBusy) await Task.Delay(20); // a game that is being read
-            return await RunAsync(action);
-        }
-    }
 
     /// <summary>All of the selected game, from the database.</summary>
     private async Task ShowAsync()

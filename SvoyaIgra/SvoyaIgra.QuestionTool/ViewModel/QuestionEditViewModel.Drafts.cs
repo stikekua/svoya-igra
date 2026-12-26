@@ -21,6 +21,7 @@ public partial class QuestionEditViewModel
     private readonly HashSet<int> _changingFiles = [];
     private readonly Dictionary<int, NewTopic> _newTopics = []; // negative Ids; one without drafts is nowhere to be seen
     private readonly Dictionary<int, int> _storedTopics = [];   // new topics that are in the bank by now
+    private readonly HashSet<int> _cameNew = [];                // those of the bank they went into; a merge takes them nowhere else
     private int _newTopicId;
 
     /// <summary>An agent wrote a draft or changed its own, or a new topic got another name.</summary>
@@ -56,6 +57,9 @@ public partial class QuestionEditViewModel
             return _newTopics.Values.Select(t => t.Topic).Where(t => used.Contains(t.Id) && !_storedTopics.ContainsKey(t.Id)).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
     }
+
+    /// <summary>The topic of the bank was a new one here, or has taken the questions of one.</summary>
+    public bool WasNew(int topicId) => _cameNew.Contains(topicId);
 
     private BankTopicDto TopicOf(int topicId) => FindTopic(topicId) ?? throw new BankRuleException("Этой темы больше нет в базе");
 
@@ -102,12 +106,30 @@ public partial class QuestionEditViewModel
 
     [ObservableProperty] private string _newTopicRemark = "";
 
+    /// <summary>Not a topic: whoever chooses it gets a new one to name.</summary>
+    public static readonly TopicOption WantsNewTopic = new(0, "＋ Новая тема…");
+
+    /// <summary>For the user to see: a new topic has no name before one is written.</summary>
+    public static string NameOf(BankTopicDto topic) => string.IsNullOrWhiteSpace(topic.Name) ? "Без имени" : topic.Name;
+
+    /// <summary>The question on the card leaves its topic for a new one of the same language and kind.</summary>
+    private void BeginTopic(TopicOption? from)
+    {
+        var before = FindTopic(from?.Id ?? _question!.TopicId);
+        var id = before is { Id: < 0, Name: "" } ? before.Id : --_newTopicId;
+        if (id != before?.Id) _newTopics[id] = new NewTopic(new BankTopicDto(id, "", before?.Lang ?? Language.LangCode_Ru, before?.Difficulty ?? TopicDifficulty.Round, []), "");
+        _isFilling = true;
+        Topics = OptionsOf(_newTopics[id].Topic.Difficulty, id);
+        Topic = Topics.First(t => t.Id == id);
+        _isFilling = false;
+    }
+
     private IReadOnlyList<TopicOption> OptionsOf(TopicDifficulty kind, int topicId)
     {
         var added = NewTopics.ToList();
         // The last question of a new topic may be on its way out of it: it can go back.
         if (FindTopic(topicId) is { Id: < 0 } own && added.All(t => t.Id != own.Id)) added.Add(own);
-        return [.. added.Where(t => t.Difficulty == kind).Select(t => new TopicOption(t.Id, $"{t.Name} — новая")),
+        return [WantsNewTopic, .. added.Where(t => t.Difficulty == kind).Select(t => new TopicOption(t.Id, $"{NameOf(t)} — новая")),
             .. _bank.Topics.Where(t => t.Difficulty == kind).Select(t => new TopicOption(t.Id, t.Name))];
     }
 
@@ -129,13 +151,24 @@ public partial class QuestionEditViewModel
     partial void OnNewTopicNameChanged(string value)
     {
         if (_isFilling || Topic is not { Id: < 0 } option || !_newTopics.TryGetValue(option.Id, out var topic)) return;
-        _newTopics[option.Id] = topic with { Topic = topic.Topic with { Name = value.Trim() } };
-        _isFilling = true;
-        Topics = OptionsOf(topic.Topic.Difficulty, option.Id);
-        Topic = Topics.FirstOrDefault(t => t.Id == option.Id);
-        ShowTopicRemark(_newTopics[option.Id].Topic);
-        _isFilling = false;
-        Update();
+        ChangeNewTopic(option.Id, value, topic.Topic.Lang, topic.Topic.Rounds);
+    }
+
+    /// <summary>A topic that is not in the bank yet; all its drafts go with it.</summary>
+    public void ChangeNewTopic(int id, string name, string lang, TopicRounds rounds)
+    {
+        if (_storedTopics.ContainsKey(id) || !_newTopics.TryGetValue(id, out var topic)) throw new BankRuleException("Эта тема уже в базе: откройте её ещё раз");
+        _newTopics[id] = topic with { Topic = topic.Topic with { Name = name.Trim(), Lang = lang, Rounds = rounds } };
+        if (_question != null)
+        {
+            _isFilling = true;
+            var chosen = Topic?.Id;
+            Topics = OptionsOf(FindTopic(chosen ?? _question.TopicId)?.Difficulty ?? TopicDifficulty.Round, chosen ?? _question.TopicId);
+            Topic = Topics.FirstOrDefault(t => t.Id == chosen);
+            _isFilling = false;
+            ShowNewTopic();
+            Update();
+        }
         DraftProposed?.Invoke();
     }
 

@@ -12,12 +12,15 @@ public partial class TopicNode(BankTopicDto topic, IReadOnlyList<QuestionNode> q
     [ObservableProperty]
     private bool _isExpanded;
 
-    /// <summary>Only for the tree; a topic has no card.</summary>
     [ObservableProperty]
     private bool _isSelected;
 
+    /// <summary>Its name, language or rounds are changed and not saved.</summary>
+    [ObservableProperty]
+    private bool _hasDraft;
+
     public int Id { get; } = topic.Id;
-    public string Name { get; } = topic.Name;
+    public string Name { get; } = QuestionEditViewModel.NameOf(topic);
     /// <summary>Not in the bank yet.</summary>
     public bool IsNew { get; } = topic.Id < 0;
     public string Counter { get; } = topic.Id < 0 ? "новая" : topic.Difficulty == TopicDifficulty.Final

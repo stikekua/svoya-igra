@@ -91,7 +91,7 @@ public partial class QuestionCardViewModel : ObservableObject
     /// <summary>The files are those of the bank, and a change of them is stored at once.</summary>
     public bool HasBankFiles => Question != null && !HasDraftFiles;
     public bool IsCardVisible => HasQuestion && !AreFreeFoldersOpen;
-    public string Title => Question is { } q ? $"{Edit.FindTopic(q.TopicId)?.Name} · {BankCounts.PriceOf(q.Difficulty)}" : "";
+    public string Title => Question is { } q ? $"{(Edit.FindTopic(q.TopicId) is { } topic ? QuestionEditViewModel.NameOf(topic) : "")} · {BankCounts.PriceOf(q.Difficulty)}" : "";
     public string Subtitle => Question is { } q ? $"{BankCounts.TypeName(q.Type)} · {q.AuthorName}" : "";
 
     /// <summary>The loading that was started last.</summary>

@@ -18,7 +18,7 @@ public sealed class PreviewAndExportTests : IDisposable
     public PreviewAndExportTests()
     {
         _state = new BankState(_bank, _bank, _store, _errors);
-        _questions = new QuestionsViewModel(_state, _bank.Card(_state, _store, _errors, _dialogs), new SetExporter(_store), _dialogs, _errors);
+        _questions = new QuestionsViewModel(_state, _bank, _bank.Card(_state, _store, _errors, _dialogs), new SetExporter(_store), _dialogs, _errors);
     }
 
     public void Dispose() => _store.Dispose();

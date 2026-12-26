@@ -19,7 +19,7 @@ public sealed class QuestionEditTests : IDisposable
     public QuestionEditTests()
     {
         _state = new BankState(_bank, _bank, _store, _errors);
-        _questions = new QuestionsViewModel(_state, _bank.Card(_state, _store, _errors), new SetExporter(_store), new FakeDialogs(), _errors);
+        _questions = new QuestionsViewModel(_state, _bank, _bank.Card(_state, _store, _errors), new SetExporter(_store), new FakeDialogs(), _errors);
     }
 
     public void Dispose() => _store.Dispose();
@@ -60,7 +60,7 @@ public sealed class QuestionEditTests : IDisposable
             (Edit.Text, Edit.Answer, Edit.Type!.Value, Edit.Level!.Value, Edit.Topic!.Name, Edit.Author!.Name));
         Assert.False(Edit.IsDirty);
         Assert.False(Edit.SaveCommand.CanExecute(null));
-        Assert.Equal(["Кино", "Музыка"], Edit.Topics.Select(t => t.Name)); // not the final
+        Assert.Equal(["＋ Новая тема…", "Кино", "Музыка"], Edit.Topics.Select(t => t.Name)); // not the final
     }
 
     [Fact]
@@ -643,18 +643,18 @@ public sealed class QuestionEditTests : IDisposable
         var (empty, from, into) = (_bank.Topics[0].Id, _bank.Topics[1].Id, _bank.Topics[2].Id);
 
         topics.Selected = topics.Topics.Single(t => t.Id == empty);
-        topics.DeleteCommand.Execute(null);
+        topics.Edit.DeleteCommand.Execute(null);
         var draft = Edit.ProposeNew(empty, QuestionType.Text, QuestionDifficulty.Level1, "T", "A"); // the question is on the screen
-        await topics.Confirmation.ConfirmCommand.ExecuteAsync(null);
+        await topics.Edit.Confirmation.ConfirmCommand.ExecuteAsync(null);
         Assert.Contains(_bank.Topics, t => t.Id == empty);
         Assert.Contains("не сохранён", _errors.Text);
 
         topics.Selected = topics.Topics.Single(t => t.Id == from);
-        topics.MergeTarget = topics.MergeTargets.Single(t => t.Id == into);
-        topics.MergeCommand.Execute(null);
+        topics.Edit.MergeTarget = topics.Edit.MergeTargets.Single(t => t.Id == into);
+        topics.Edit.MergeCommand.Execute(null);
         var gate = new TaskCompletionSource();
         _bank.BankWaits = gate.Task;
-        var merge = topics.Confirmation.ConfirmCommand.ExecuteAsync(null);
+        var merge = topics.Edit.Confirmation.ConfirmCommand.ExecuteAsync(null);
         var late = Edit.ProposeNew(from, QuestionType.Text, QuestionDifficulty.Level4, "Поздний", "B"); // the bank is being read again
         gate.SetResult();
         await merge;
