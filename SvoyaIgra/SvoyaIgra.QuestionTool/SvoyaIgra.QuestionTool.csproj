@@ -33,6 +33,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\SvoyaIgra.Agents\SvoyaIgra.Agents.csproj" />
     <ProjectReference Include="..\SvoyaIgra.Dal\SvoyaIgra.Dal.csproj" />
     <ProjectReference Include="..\SvoyaIgra.Game\SvoyaIgra.Game.csproj" />
     <ProjectReference Include="..\SvoyaIgra.ImportCSV\SvoyaIgra.ImportCSV.csproj" />
