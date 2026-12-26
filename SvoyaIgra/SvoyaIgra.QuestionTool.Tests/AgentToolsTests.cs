@@ -146,6 +146,61 @@ public sealed class AgentToolsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_new_question_is_a_draft_until_the_user_saves_it()
+    {
+        var topic = _bank.Topic("Кино", questions: _bank.Levels("Кино", 1));
+
+        var draft = await Call("draft_question", ("topicId", topic.Id), ("type", "Text"), ("level", 2), ("text", " Кто? "), ("answer", "Он"));
+        var id = draft.GetProperty("id").GetInt32();
+        Assert.True(id < 0);
+        Assert.Equal(("Кино", "Кто?"), (draft.GetProperty("topic").GetString(), draft.GetProperty("text").GetString()));
+        Assert.Single(_bank.Topics[0].Questions);
+
+        await Call("draft_change", ("id", id), ("answer", "Она"));
+        Assert.Equal("Она", Assert.Single((await Call("list_drafts")).EnumerateArray()).GetProperty("answer").GetString());
+
+        await _card.ShowAsync(_card.Edit.AgentDrafts.Single());
+        await _card.Edit.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(_errors.Text);
+        Assert.Equal(("Кто?", "Она", QuestionDifficulty.Level2), _bank.Topics[0].Questions.Select(q => (q.Text, q.Answer, q.Difficulty)).Last());
+        Assert.Empty((await Call("list_drafts")).EnumerateArray());
+        Assert.Contains("сохранили или отменили", await Refused("draft_change", ("id", id), ("answer", "Оно")));
+    }
+
+    [Fact]
+    public async Task A_change_needs_the_version_the_agent_has_read()
+    {
+        var topic = _bank.Topic("Кино", questions: _bank.Question("Кто?", 1, answer: "Он"));
+        var id = topic.Questions[0].Id;
+        var version = Rows(await Call("find_questions"))[0].GetProperty("version").GetString();
+
+        Assert.Contains("version", await Refused("draft_change", ("id", id), ("text", "Кто это?")));
+        Assert.Contains("изменился", await Refused("draft_change", ("id", id), ("version", "00000000"), ("text", "Кто это?")));
+        Assert.Contains("уже такой", await Refused("draft_change", ("id", id), ("version", version), ("text", "Кто?")));
+        Assert.Contains("нет ответа", await Refused("draft_change", ("id", id), ("version", version), ("answer", "")));
+        Assert.Contains("в раунде цена", await Refused("draft_change", ("id", id), ("version", version), ("level", 6)));
+
+        var draft = await Call("draft_change", ("id", id), ("version", version), ("text", "Кто это?"));
+        Assert.Equal((id, "Кто это?", "Он"), (draft.GetProperty("id").GetInt32(), draft.GetProperty("text").GetString(), draft.GetProperty("answer").GetString()));
+        Assert.Equal("Кто?", _bank.Topics[0].Questions[0].Text);
+        Assert.True(Rows(await Call("find_questions"))[0].GetProperty("hasDraft").GetBoolean());
+    }
+
+    [Fact]
+    public async Task What_could_not_be_saved_is_not_taken()
+    {
+        var round = _bank.Topic("Кино", questions: _bank.Levels("Кино", 1));
+        var final = _bank.Topic("Финал", kind: TopicDifficulty.Final);
+
+        Assert.Contains("нет ответа", await Refused("draft_question", ("topicId", round.Id), ("type", "Text"), ("level", 1), ("text", "Кто?"), ("answer", " ")));
+        Assert.Contains("у вопроса финала", await Refused("draft_question", ("topicId", final.Id), ("type", "Text"), ("level", 3), ("text", "Кто?"), ("answer", "Он")));
+        Assert.Contains("вариантов 0", await Refused("draft_question", ("topicId", round.Id), ("type", "Choice"), ("level", 1), ("text", "Кто?"), ("answer", "Он")));
+        Assert.Contains("нет в базе", await Refused("draft_question", ("topicId", 5), ("type", "Text"), ("level", 1), ("text", "Кто?"), ("answer", "Он")));
+        Assert.Equal(0, _card.Edit.DraftCount);
+    }
+
+    [Fact]
     public async Task No_name_of_a_person_and_no_note_leaves_the_program()
     {
         var topic = _bank.Topic("Кино", questions: [_bank.Question("Кто?", 1, author: "Приметный Автор"), _bank.Question("Что?", 2, author: "Приметный Автор")]);
@@ -157,6 +212,7 @@ public sealed class AgentToolsTests : IAsyncLifetime
             await Text("bank_overview"), await Text("find_questions"),
             await Text("check_question", ("topicId", topic.Id), ("type", "Text"), ("level", 1), ("text", "Кто?"), ("answer", "Кто? answer")),
             await Text("check_set", ("csv", Header + "1;1;Кино;1;Text;Кто?;Кто? answer;\r\n"), ("lang", "ru")),
+            await Text("draft_question", ("topicId", topic.Id), ("type", "Text"), ("level", 3), ("text", "Где?"), ("answer", "Там")), await Text("list_drafts"),
         };
 
         foreach (var secret in new[] { "Примет", "Ведущий", "Игрок" }) Assert.All(said, s => Assert.DoesNotContain(secret, s, StringComparison.OrdinalIgnoreCase));

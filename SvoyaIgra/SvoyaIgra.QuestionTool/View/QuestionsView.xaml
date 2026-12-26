@@ -36,6 +36,7 @@
                 <ToggleButton IsChecked="{Binding OnlyIncomplete}" Content="Неполные темы"/>
                 <ToggleButton IsChecked="{Binding OnlySimilar}" Content="Похожие"/>
                 <ToggleButton IsChecked="{Binding OnlyPatched}" Content="Правки из игр"/>
+                <ToggleButton IsChecked="{Binding OnlyFromAgent}" Content="От агента"/>
             </WrapPanel>
             <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                 <Button DockPanel.Dock="Right" Content="Экспорт…" ToolTip="То, что в списке, в CSV с папкой media" Style="{StaticResource secondaryButton}" Margin="0"
@@ -85,13 +86,19 @@
                                     </Style>
                                 </fa:IconImage.Style>
                             </fa:IconImage>
-                            <fa:IconImage DockPanel.Dock="Right" Icon="Pencil" Width="13" Height="13" ToolTip="Не сохранено" Foreground="{StaticResource color4}">
+                            <fa:IconImage DockPanel.Dock="Right" Width="15" Height="13" Foreground="{StaticResource color4}">
                                 <fa:IconImage.Style>
                                     <Style TargetType="fa:IconImage">
+                                        <Setter Property="Icon" Value="Pencil"/>
+                                        <Setter Property="ToolTip" Value="Не сохранено"/>
                                         <Setter Property="Visibility" Value="Collapsed"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding HasDraft}" Value="True">
                                                 <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsFromAgent}" Value="True">
+                                                <Setter Property="Icon" Value="Robot"/>
+                                                <Setter Property="ToolTip" Value="Черновик агента, не сохранён"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -103,9 +110,15 @@
                                         <Setter Property="Text" Value="{Binding Question.Answer}"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsNew}" Value="True">
-                                                <Setter Property="Text" Value="новый вопрос"/>
                                                 <Setter Property="FontStyle" Value="Italic"/>
                                             </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsNew}" Value="True"/>
+                                                    <Condition Binding="{Binding Question.Answer}" Value=""/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Text" Value="новый вопрос"/>
+                                            </MultiDataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBlock.Style>

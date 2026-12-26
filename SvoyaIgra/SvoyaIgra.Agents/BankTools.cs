@@ -42,4 +42,28 @@ public sealed class BankTools(IAgentBank bank)
     public Task<AgentSetCheck> CheckSetAsync(
         [Description("The whole file, header included")] string csv,
         [Description("The language of its questions, for example \"ru\"")] string lang) => bank.CheckSetAsync(csv, lang);
+
+    [McpServerTool(Name = "draft_question", Title = "Propose a new question", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Leaves a new question as a draft in the program. Nothing is stored: the user looks at it, may change it, and saves it or throws it away.")]
+    public Task<AgentDraft> DraftQuestionAsync(
+        [Description("Id of an existing topic, from bank_overview; new topics are made by the user or by a CSV set")] int topicId,
+        [Description(TypeHelp)] QuestionType type,
+        [Description(LevelHelp)] int level,
+        string text,
+        string answer) => bank.DraftNewAsync(new AgentQuestion(topicId, type, level, text, answer));
+
+    [McpServerTool(Name = "draft_change", Title = "Propose a change of a question", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Leaves a changed question of the bank as a draft, or changes a draft you left before. Name only what changes. Refused while the user is "
+        + "writing in the same question. Nothing is stored until the user saves it.")]
+    public Task<AgentDraft> DraftChangeAsync(
+        [Description("Id of the question, or the negative Id of your draft")] int id,
+        [Description("The version from find_questions; not needed for a negative Id")] string? version = null,
+        [Description(TypeHelp)] QuestionType? type = null,
+        [Description(LevelHelp)] int? level = null,
+        string? text = null,
+        string? answer = null) => bank.DraftChangeAsync(id, version, new AgentChange(type, level, text, answer));
+
+    [McpServerTool(Name = "list_drafts", Title = "Your drafts that wait", ReadOnly = true, OpenWorld = false)]
+    [Description("Drafts of agents the user has not looked at yet. One that is missing was saved, thrown away or taken over by the user.")]
+    public Task<IReadOnlyList<AgentDraft>> ListDraftsAsync() => bank.GetDraftsAsync();
 }

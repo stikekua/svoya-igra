@@ -36,6 +36,12 @@ public sealed record AgentSetProblem(int? Line, bool IsError, string? Topic, str
 /// <param name="Existing">Questions the bank has already; an import skips them.</param>
 public sealed record AgentSetCheck(bool CanImport, int New, int Updated, int Existing, IReadOnlyList<AgentSetProblem> Problems);
 
+/// <summary>What a draft makes of a question; null: that part stays as it is.</summary>
+public sealed record AgentChange(QuestionType? Type = null, int? Level = null, string? Text = null, string? Answer = null);
+
+/// <param name="Id">Negative: a new question. Positive: the question of the bank it changes.</param>
+public sealed record AgentDraft(int Id, int TopicId, string Topic, QuestionType Type, int Level, string Text, string Answer);
+
 /// <summary>
 /// The question bank as an agent sees it. No names of people, no notes of hosts, no paths and no addresses: what is returned
 /// here leaves this PC with the model the agent uses.
@@ -50,6 +56,16 @@ public interface IAgentBank
 
     /// <summary>What an import of this CSV would do; nothing is written.</summary>
     Task<AgentSetCheck> CheckSetAsync(string csv, string lang);
+
+    /// <summary>A new question waits for the user, who stores it or throws it away.</summary>
+    Task<AgentDraft> DraftNewAsync(AgentQuestion question);
+
+    /// <param name="id">A question of the bank, or a draft for a new one.</param>
+    /// <param name="version">Of the question of the bank as the agent read it; a draft needs none.</param>
+    Task<AgentDraft> DraftChangeAsync(int id, string? version, AgentChange change);
+
+    /// <summary>The drafts of agents that still wait.</summary>
+    Task<IReadOnlyList<AgentDraft>> GetDraftsAsync();
 }
 
 /// <summary>The bank says no; the agent gets the message. The text of any other exception stays here.</summary>

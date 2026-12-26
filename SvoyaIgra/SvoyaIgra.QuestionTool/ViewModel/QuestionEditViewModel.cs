@@ -22,7 +22,11 @@ public sealed record AuthorOption(int Id, string Name);
 public partial class QuestionEditViewModel : ObservableObject
 {
     /// <param name="Original">The question the draft was begun on.</param>
-    private sealed record Draft(BankQuestionDto Original, BankQuestionDto Now);
+    /// <param name="IsFromAgent">An agent wrote it and the user has not touched it.</param>
+    private sealed record Draft(BankQuestionDto Original, BankQuestionDto Now, bool IsFromAgent = false);
+
+    /// <summary>How many drafts of agents can wait: the user has to look at each of them.</summary>
+    public const int MaxAgentDrafts = 50;
 
     private readonly BankState _bank;
     private readonly IQuestionService _questions;
@@ -77,12 +81,15 @@ public partial class QuestionEditViewModel : ObservableObject
         _bank.TopicMoved += (from, into) =>
         {
             BankQuestionDto Moved(BankQuestionDto q) => q.TopicId == from ? q with { TopicId = into } : q;
-            foreach (var (id, draft) in _drafts.ToList()) _drafts[id] = new Draft(Moved(draft.Original), Moved(draft.Now));
+            foreach (var (id, draft) in _drafts.ToList()) _drafts[id] = draft with { Original = Moved(draft.Original), Now = Moved(draft.Now) };
         };
     }
 
     /// <summary>A draft came, changed or went.</summary>
     public event Action<int>? DraftChanged;
+
+    /// <summary>An agent wrote a draft or changed its own.</summary>
+    public event Action? DraftProposed;
 
     public int DraftCount => _drafts.Count;
 
@@ -90,6 +97,11 @@ public partial class QuestionEditViewModel : ObservableObject
 
     /// <summary>Questions that are not in the bank yet.</summary>
     public IEnumerable<BankQuestionDto> NewQuestions => _drafts.Values.Select(d => d.Now).Where(q => q.Id < 0);
+
+    public bool IsFromAgent(int questionId) => _drafts.TryGetValue(questionId, out var draft) && draft.IsFromAgent;
+
+    /// <summary>Those the user has neither saved nor thrown away nor touched.</summary>
+    public IEnumerable<BankQuestionDto> AgentDrafts => _drafts.Values.Where(d => d.IsFromAgent).Select(d => d.Now);
 
     /// <summary>The question as it is in the fields, also unsaved. What is not chosen (its topic may be gone) is as it was.</summary>
     public BankQuestionDto? Current => _question == null ? null : _question with
@@ -101,14 +113,63 @@ public partial class QuestionEditViewModel : ObservableObject
     /// <summary>A question for the first level the topic has none for, by the author used last.</summary>
     public BankQuestionDto AddNew(int topicId)
     {
-        var topic = _bank.Topics.FirstOrDefault(t => t.Id == topicId) ?? throw new BankRuleException("Этой темы больше нет в базе");
+        var topic = TopicOf(topicId);
         var taken = topic.Questions.Concat(NewQuestions.Where(q => q.TopicId == topicId)).Select(q => (int)q.Difficulty).ToHashSet();
         var level = topic.Difficulty == TopicDifficulty.Final ? BoardRules.FinalLevel : Enumerable.Range(1, BoardRules.LevelsCount).FirstOrDefault(l => !taken.Contains(l), 1);
+        return Begin(topicId, QuestionType.Text, (QuestionDifficulty)level, "", "", isFromAgent: false);
+    }
+
+    private BankTopicDto TopicOf(int topicId) => _bank.Topics.FirstOrDefault(t => t.Id == topicId) ?? throw new BankRuleException("Этой темы больше нет в базе");
+
+    private BankQuestionDto Begin(int topicId, QuestionType type, QuestionDifficulty level, string text, string answer, bool isFromAgent)
+    {
         var author = _bank.Authors.FirstOrDefault(a => a.Id == _lastAuthor)
             ?? _bank.Authors.MaxBy(a => _bank.Questions.Count(q => q.AuthorId == a.Id)) ?? throw new BankRuleException("Сначала создайте автора на экране «Авторы»");
-        var question = new BankQuestionDto(--_newId, topicId, QuestionType.Text, (QuestionDifficulty)level, "", "", author.Id, author.Name, null);
-        _drafts[question.Id] = new Draft(question, question);
+        var question = new BankQuestionDto(--_newId, topicId, type, level, text, answer, author.Id, author.Name, null);
+        _drafts[question.Id] = new Draft(question, question, isFromAgent);
         return question;
+    }
+
+    /// <summary>A new question of an agent waits as a draft; what the user looks at does not change.</summary>
+    /// <exception cref="BankRuleException">It could not be saved, or too many wait already.</exception>
+    public BankQuestionDto ProposeNew(int topicId, QuestionType type, QuestionDifficulty level, string text, string answer)
+    {
+        CheckProposal(TopicOf(topicId), type, level, text, answer);
+        CheckRoom();
+        var question = Begin(topicId, type, level, text.Trim(), answer.Trim(), isFromAgent: true);
+        DraftProposed?.Invoke();
+        return question;
+    }
+
+    /// <summary>A change of a question of the bank, or of a draft the agent wrote before; null: that part stays as it is.</summary>
+    /// <exception cref="BankRuleException">The user is writing there, or it could not be saved so.</exception>
+    public BankQuestionDto ProposeChange(int questionId, QuestionType? type, QuestionDifficulty? level, string? text, string? answer)
+    {
+        var stored = _bank.Find(questionId);
+        var draft = _drafts.GetValueOrDefault(questionId);
+        if (draft is { IsFromAgent: false }) throw new BankRuleException("Этот вопрос сейчас правит пользователь");
+        if (_saving.Contains(questionId)) throw new BankRuleException("Этот вопрос как раз сохраняется");
+        var before = draft?.Now ?? stored ?? throw new BankRuleException(questionId < 0 ? "Этого черновика больше нет: его сохранили или отменили" : "Этого вопроса нет в базе");
+
+        var now = before with { Type = type ?? before.Type, Difficulty = level ?? before.Difficulty, Text = text?.Trim() ?? before.Text, Answer = answer?.Trim() ?? before.Answer };
+        CheckProposal(TopicOf(now.TopicId), now.Type, now.Difficulty, now.Text, now.Answer);
+        if (stored != null && !Differs(stored, now)) throw new BankRuleException("В базе вопрос уже такой");
+        if (draft == null) CheckRoom();
+        _drafts[questionId] = new Draft(draft?.Original ?? before, now, IsFromAgent: true);
+        if (_question is { } shown && shown.Id == questionId) Show(shown);
+        DraftProposed?.Invoke();
+        return now;
+    }
+
+    private void CheckRoom()
+    {
+        if (_drafts.Values.Count(d => d.IsFromAgent) >= MaxAgentDrafts)
+            throw new BankRuleException($"Черновиков уже {MaxAgentDrafts}: сначала пользователь должен их разобрать. Большой набор — это CSV и импорт");
+    }
+
+    private static void CheckProposal(BankTopicDto topic, QuestionType type, QuestionDifficulty level, string text, string answer)
+    {
+        if (QuestionCheck.ProblemsOf(topic.Difficulty, type, level, text, answer) is { Count: > 0 } problems) throw new BankRuleException(string.Join("; ", problems));
     }
 
     public void Show(BankQuestionDto? question)
@@ -126,11 +187,12 @@ public partial class QuestionEditViewModel : ObservableObject
         if (_drafts.TryGetValue(question.Id, out var draft))
         {
             shown = draft.Now;
-            if (!IsNew && Differs(draft.Original, question))
-            {
+            var isChanged = !IsNew && Differs(draft.Original, question);
+            if (isChanged) _drafts[question.Id] = draft with { Original = question };
+            if (draft.IsFromAgent)
+                Remark = IsNew ? "Вопрос предложил агент: проверьте его, прежде чем сохранить" : $"Правку предложил агент. В базе сейчас: «{question.Text}» — «{question.Answer}»";
+            else if (isChanged)
                 Remark = $"Пока вы правили, вопрос изменился в базе: «{question.Text}» — «{question.Answer}». Сохранение запишет ваш вариант";
-                _drafts[question.Id] = draft with { Original = question };
-            }
         }
         ShowGames(question.Id);
         Fill(shown);
@@ -260,7 +322,7 @@ public partial class QuestionEditViewModel : ObservableObject
             var stored = now with { Id = id ?? throw new BankRuleException("Этого вопроса больше нет в базе"), MultimediaId = _bank.Questions.FirstOrDefault(q => q.Id == id)?.MultimediaId };
             // What was written since the click is a draft on the new text.
             if (_drafts.Remove(question.Id, out var draft) && Differs(draft.Now with { Text = draft.Now.Text.Trim(), Answer = draft.Now.Answer.Trim() }, now))
-                _drafts[stored.Id] = new Draft(stored, draft.Now with { Id = stored.Id });
+                _drafts[stored.Id] = draft with { Original = stored, Now = draft.Now with { Id = stored.Id } };
             await _bank.PutAsync(question.Id, stored);
             DraftChanged?.Invoke(stored.Id);
         }

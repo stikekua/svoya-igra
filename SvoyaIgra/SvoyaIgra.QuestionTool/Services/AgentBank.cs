@@ -65,11 +65,36 @@ public sealed class AgentBank(BankState bank, QuestionEditViewModel edit, SetImp
             plan.Problems.Select(p => new AgentSetProblem(p.Line, p.IsError, p.Topic, p.Message)).ToList());
     }
 
+    public Task<AgentDraft> DraftNewAsync(AgentQuestion question) => OnBankAsync(() =>
+    {
+        ProblemsOf(TopicOf(question.TopicId), question); // only for the type: the editor checks the rest
+        return DraftOf(edit.ProposeNew(question.TopicId, question.Type, (QuestionDifficulty)question.Level, question.Text, question.Answer));
+    });
+
+    public Task<AgentDraft> DraftChangeAsync(int id, string? version, AgentChange change) => OnBankAsync(() =>
+    {
+        if (change.Type is { } type && !Enum.IsDefined(type)) throw new AgentRefusedException($"Типа вопроса «{type}» нет");
+        if (bank.Find(id) is { } stored && VersionOf(stored) != version)
+            throw new AgentRefusedException(string.IsNullOrWhiteSpace(version) ? "Нужна version вопроса из find_questions" : "Вопрос с тех пор изменился: прочитайте его ещё раз");
+        return DraftOf(edit.ProposeChange(id, change.Type, (QuestionDifficulty?)change.Level, change.Text, change.Answer));
+    });
+
+    public Task<IReadOnlyList<AgentDraft>> GetDraftsAsync() => OnBankAsync<IReadOnlyList<AgentDraft>>(() => edit.AgentDrafts.Select(DraftOf).ToList());
+
+    private AgentDraft DraftOf(BankQuestionDto q) => new(q.Id, q.TopicId, bank.Topics.FirstOrDefault(t => t.Id == q.TopicId)?.Name ?? "", q.Type, (int)q.Difficulty, q.Text, q.Answer);
+
     private Task<T> OnBankAsync<T>(Func<T> read) => ui.RunAsync(async () =>
     {
         // Two agents that ask at once wait for one reading.
         if (!bank.IsRead) await (_reading is { IsFaulted: false } running ? running : _reading = bank.LoadAsync());
-        return read();
+        try
+        {
+            return read();
+        }
+        catch (BankRuleException e)
+        {
+            throw new AgentRefusedException(e.Message);
+        }
     });
 
     private BankTopicDto TopicOf(int id) => bank.Topics.FirstOrDefault(t => t.Id == id) ?? throw new AgentRefusedException($"Темы {id} нет в базе");
