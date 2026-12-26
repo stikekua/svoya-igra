@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using SvoyaIgra.Game.Metadata;
 using SvoyaIgra.Game.ViewModels.Helpers;
 using SvoyaIgra.Shared.GameResults;
 using SvoyaIgra.Shared.Rules;
@@ -50,7 +51,14 @@ namespace SvoyaIgra.Game.ViewModels
         public string SpecialTitle =>
             IsAuctionOpen ? "Auction: who bids the most?"
             : !IsDailyDoubleOpen ? "Cat in a bag: who gets it?"
-            : "Daily Double: who opened it?" + (Choosers is [var chooser] ? $" It was the turn of {chooser.Name}" : "");
+            : "Daily Double: who opened it?" + (_opener != null ? $" It was the turn of {_opener.Name}" : "");
+
+        /// <summary>Whose turn it was when the question was opened; null while several could start the round.</summary>
+        private Player _opener;
+
+        /// <summary>The rule for the host to tell the players; empty for a regular question.</summary>
+        public string SpecialRuleText => IsSpecialQuestionOpen
+            ? SpecialRule.Text(Bid, _opener?.Name, SelectedPlayerIndex >= 0 ? SelectedPlayer.Name : null) : "";
 
         public IReadOnlyList<SpecialAmountOption> SpecialAmountOptions => !IsSpecialQuestionOpen ? []
             : Bid.Options(SelectedPlayerIndex >= 0 ? SelectedPlayer.Score : null)
@@ -69,6 +77,7 @@ namespace SvoyaIgra.Game.ViewModels
                 return Bid.Remark(amount, score) switch
                 {
                     BidRemark.BelowLowest => $"{hint}   · below {Bid.Lowest}",
+                    BidRemark.AboveHighest => $"{hint}   · above {Bid.Highest}",
                     BidRemark.MoreThanScore => $"{hint}   · more than the player has ({score})",
                     _ => hint,
                 };
@@ -121,6 +130,7 @@ namespace SvoyaIgra.Game.ViewModels
             OnPropertyChanged(nameof(IsAvailableForScoreChange));
             OnPropertyChanged(nameof(CanStartSpecialAnswer));
             OnPropertyChanged(nameof(SpecialTitle));
+            OnPropertyChanged(nameof(SpecialRuleText));
             OnPropertyChanged(nameof(SpecialAmountOptions));
             OnPropertyChanged(nameof(SpecialHint));
         }

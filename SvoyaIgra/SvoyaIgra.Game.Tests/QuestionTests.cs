@@ -94,6 +94,46 @@ public sealed class QuestionTests : IDisposable
         Assert.False(_game.Vm.CanStartSpecialAnswer);
     }
 
+    [Theory]
+    [InlineData(SpecialKind.Cat)]
+    [InlineData(SpecialKind.Auction)]
+    [InlineData(SpecialKind.DailyDouble)]
+    public void The_rule_names_who_opened_a_special_question_then_who_plays_it(SpecialKind special)
+    {
+        _game.Play(1, 1, Red, right: true); // so it is the turn of Red
+        Assert.Equal("", _game.Vm.SpecialRuleText);
+
+        _game.Open(0, 3, special);
+        Assert.Contains("Player Red", _game.Vm.SpecialRuleText);
+        _game.Vm.CloseSpecialIntroCommand.Execute(null);
+        _game.Vm.ChooseSpecialPlayerCommand.Execute(Green);
+        Assert.Contains("Player Green", _game.Vm.SpecialRuleText);
+        Assert.DoesNotContain("Player Red", _game.Vm.SpecialRuleText);
+
+        _game.Wrong(); // Green has answered now, but it was opened by Red
+        Assert.Contains("Player Red", _game.Vm.SpecialRuleText);
+        Assert.DoesNotContain("Player Green", _game.Vm.SpecialRuleText + _game.Vm.SpecialTitle);
+        _game.Close();
+        Assert.Equal("", _game.Vm.SpecialRuleText);
+    }
+
+    [Fact]
+    public void The_rule_has_no_name_while_everybody_could_start_the_round()
+    {
+        _game.Open(0, 3, SpecialKind.Cat);
+
+        Assert.StartsWith("Кто открыл вопрос", _game.Vm.SpecialRuleText);
+    }
+
+    [Fact]
+    public void A_Daily_Double_above_1500_is_only_pointed_out()
+    {
+        Special(SpecialKind.DailyDouble, Red, "1501");
+
+        Assert.Contains("above 1500", _game.Vm.SpecialHint);
+        Assert.True(_game.Vm.CanStartSpecialAnswer);
+    }
+
     [Fact]
     public void The_price_of_a_Cat_is_recorded_with_it()
     {

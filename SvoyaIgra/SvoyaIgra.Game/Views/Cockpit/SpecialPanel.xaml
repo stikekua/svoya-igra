@@ -3,13 +3,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:SvoyaIgra.Game.Views.Cockpit">
     <!-- Cockpit while a Cat, an Auction or a Daily Double is open (GameViewModel.IsSpecialQuestionOpen): the players with their scores,
-         who plays, and for how much. Scoring stays with + and − of the question. DataContext: GameViewModel. -->
+         the rule to tell them, who plays, and for how much. Scoring stays with + and − of the question. DataContext: GameViewModel. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
     </UserControl.Resources>
     <Border Background="#FFF7ED" BorderBrush="#F97316" BorderThickness="1" CornerRadius="6" Padding="12 8">
         <StackPanel>
             <TextBlock Text="{Binding SpecialTitle}" FontSize="16" FontWeight="Bold" Foreground="#9A3412"/>
+            <TextBlock Text="{Binding SpecialRuleText}" FontSize="20" TextWrapping="Wrap" Margin="0 4 0 2"/>
 
             <ItemsControl ItemsSource="{Binding Players}" AlternationCount="4" Margin="-3 6 -3 0">
                 <ItemsControl.ItemsPanel>

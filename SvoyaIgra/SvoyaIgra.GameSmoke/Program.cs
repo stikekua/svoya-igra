@@ -1428,7 +1428,7 @@ public static partial class Program
         Check(vm.SelectedPlayerIndex == green, $"{name}: a click chooses who plays (got {vm.SelectedPlayer.Name})");
 
         var prices = vm.CurrentRoundQuestions.SelectMany(t => t.Questions).Select(x => x.Price).ToList();
-        var expected = daily ? [prices.Min(), prices.Max(), 5000] : bid ? new[] { q.Price, 5000 } : [prices.Min(), prices.Max()];
+        var expected = daily ? [prices.Min(), 1500] : bid ? new[] { q.Price, 5000 } : [prices.Min(), prices.Max()];
         var offered = vm.SpecialAmountOptions.Select(o => o.Amount).ToList();
         Check(offered.SequenceEqual(expected), $"{name}: offers {string.Join(" and ", expected)} (got {string.Join(", ", offered)})");
         vm.SetSpecialAmountCommand.Execute(offered[^1]);
@@ -1443,11 +1443,12 @@ public static partial class Program
                 Check(!vm.IsSpecialAmountValid && !vm.IsAvailableForScoreChange && !vm.CanStartSpecialAnswer, $"{name}: a bid of '{wrong}' cannot be played");
             }
             vm.ScoreBoardText = "5001";
-            Check(vm.SpecialHint.Contains("more than the player has"), $"{name}: a bid above the score is pointed out (got '{vm.SpecialHint}')");
-            amount = q.Price + 1300;
+            Check(vm.SpecialHint.Contains(daily ? "above 1500" : "more than the player has"), $"{name}: a bid above the score or the highest one is pointed out (got '{vm.SpecialHint}')");
+            amount = daily ? 1300 : q.Price + 1300;
             vm.ScoreBoardText = amount.ToString();
         }
         await Step(500);
+        Check(vm.SpecialRuleText.Contains(vm.Players[green].Name) && Texts("SpecialPanel").Contains(vm.SpecialRuleText), $"{name}: the panel tells the rule with the player's name (got '{vm.SpecialRuleText}')");
         SaveScreenshot("CockpitWindow", Path.Combine(Path.GetTempPath(), $"svoyaigra-smoke-{q.SpecialityType}.png".ToLowerInvariant()));
         var clipped = ClippedInCockpit();
         Check(clipped.Count == 0, $"{name}: every button and text of the panel fits (cut: {string.Join(", ", clipped)})");

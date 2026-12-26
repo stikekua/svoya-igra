@@ -36,12 +36,12 @@ public class SpecialBidTests
     public void An_Auction_offers_the_whole_score_once_it_is_above_the_price() =>
         Assert.Equal([("Price", 400), ("All in", 401)], Of(SpecialKind.Auction).Options(401));
 
-    [Fact]
-    public void A_Daily_Double_offers_the_whole_score_only_above_the_highest_price()
-    {
-        Assert.Equal([("Min", 200), ("Max", 1000)], Of(SpecialKind.DailyDouble).Options(1000));
-        Assert.Equal([("Min", 200), ("Max", 1000), ("All in", 1500)], Of(SpecialKind.DailyDouble).Options(1500));
-    }
+    [Theory]
+    [InlineData(null)]
+    [InlineData(-300)]
+    [InlineData(5000)]
+    public void A_Daily_Double_is_played_for_up_to_1500_in_every_round_whatever_the_score(int? score) =>
+        Assert.Equal([("Min", 200), ("Max", 1500)], Of(SpecialKind.DailyDouble).Options(score));
 
     [Theory]
     [InlineData(SpecialKind.Auction, 300, 5000, BidRemark.BelowLowest)]
@@ -49,9 +49,9 @@ public class SpecialBidTests
     [InlineData(SpecialKind.Auction, 500, 100, BidRemark.MoreThanScore)]
     [InlineData(SpecialKind.Auction, 5000, 5000, BidRemark.None)]
     [InlineData(SpecialKind.DailyDouble, 199, 5000, BidRemark.BelowLowest)]
-    [InlineData(SpecialKind.DailyDouble, 1000, -300, BidRemark.None)]
-    [InlineData(SpecialKind.DailyDouble, 1001, -300, BidRemark.MoreThanScore)]
-    [InlineData(SpecialKind.DailyDouble, 5001, 5000, BidRemark.MoreThanScore)]
+    [InlineData(SpecialKind.DailyDouble, 1500, -300, BidRemark.None)]
+    [InlineData(SpecialKind.DailyDouble, 1501, -300, BidRemark.AboveHighest)]
+    [InlineData(SpecialKind.DailyDouble, 1501, 5000, BidRemark.AboveHighest)]
     [InlineData(SpecialKind.Cat, 1, 0, BidRemark.None)]
     public void An_unusual_bid_is_pointed_out(SpecialKind kind, int amount, int score, BidRemark remark) => Assert.Equal(remark, Of(kind).Remark(amount, score));
 }

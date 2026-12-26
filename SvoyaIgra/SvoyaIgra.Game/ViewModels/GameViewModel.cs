@@ -1315,6 +1315,7 @@ namespace SvoyaIgra.Game.ViewModels
                     break;
                 }
             }
+            _opener = Choosers is [var opener] ? opener : null; // before the answer makes it the turn of another player
             CurrentQuestion = CurrentRoundQuestions[topicIndex].Questions[questionIndex];
             CurrentRoundQuestions[topicIndex].Questions[questionIndex].NotYetAsked = false;
             OnCellOpened(CurrentRoundQuestions[topicIndex].Questions[questionIndex]);
