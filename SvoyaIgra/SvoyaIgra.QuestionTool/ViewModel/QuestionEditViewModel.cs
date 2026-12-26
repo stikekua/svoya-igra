@@ -205,13 +205,17 @@ public partial class QuestionEditViewModel : ObservableObject
     private async Task SaveAsync()
     {
         var (question, now) = (_question!, Current!);
-        if (question.Id > 0 && (now.TopicId, now.Difficulty) != (question.TopicId, question.Difficulty))
+        var isMoved = question.Id > 0 && (now.TopicId, now.Difficulty) != (question.TopicId, question.Difficulty);
+        if (isMoved || question.Id < 0 || (now.AuthorId, now.TopicId) != (question.AuthorId, question.TopicId))
         {
             if (await OpenGamesNowAsync(question) is not { } games || _question?.Id != question.Id) return;
-            if (games.Count > 0)
+            var warnings = new List<string>();
+            if (isMoved && games.Count > 0) warnings.Add($"Вопрос стоит на доске: {NamesOf(games)}. Там он останется на старом месте, а в банке переедет.");
+            if (_bank.OpenGamesSpoiledBy(now.AuthorId, now.TopicId) is { Count: > 0 } spoiled)
+                warnings.Add($"{now.AuthorName} играет в {NamesOf(spoiled)}, а тема стоит там на доске: с вопросом игрока её придётся заменить.");
+            if (warnings.Count > 0)
             {
-                Confirmation.Ask($"Вопрос стоит на доске: {NamesOf(games)}. Там он останется на старом месте, а в банке переедет.", "Всё равно сохранить",
-                    () => StoreAsync(question, now));
+                Confirmation.Ask(string.Join(" ", warnings), "Всё равно сохранить", () => StoreAsync(question, now));
                 return;
             }
         }

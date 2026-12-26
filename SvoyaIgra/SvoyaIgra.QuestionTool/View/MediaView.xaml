@@ -1,0 +1,49 @@
+<UserControl x:Class="SvoyaIgra.QuestionTool.View.MediaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:view="clr-namespace:SvoyaIgra.QuestionTool.View">
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" FontSize="14" Foreground="{StaticResource dimTextColor}" TextWrapping="Wrap" Margin="0,0,0,10"
+                   Text="Папки, которые не использует ни один вопрос: прежние файлы вопросов и то, что подготовлено, но ещё не загружено."/>
+        <StackPanel DockPanel.Dock="Bottom">
+            <view:ConfirmationBar DataContext="{Binding Confirmation}"/>
+            <DockPanel Margin="0,12,0,0">
+                <Button Content="{Binding DeleteLabel}" Style="{StaticResource primaryButton}" Margin="0,0,8,0" Command="{Binding DeleteCommand}"/>
+                <Button Content="Отметить все" Style="{StaticResource secondaryButton}" Command="{Binding CheckAllCommand}"/>
+                <TextBlock Text="{Binding Status}" Style="{StaticResource fieldLabel}" Margin="8,0" VerticalAlignment="Center"/>
+            </DockPanel>
+        </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3*"/>
+                <ColumnDefinition Width="2*"/>
+            </Grid.ColumnDefinitions>
+            <DataGrid ItemsSource="{Binding Folders}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" SelectionUnit="FullRow">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Width="40">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Файлы" Width="*" IsReadOnly="True" Binding="{Binding Files}"/>
+                    <DataGridTextColumn Header="Размер" Width="90" IsReadOnly="True" Binding="{Binding Size}" SortMemberPath="Bytes"/>
+                    <DataGridTextColumn Header="Изменена" Width="110" IsReadOnly="True" Binding="{Binding Date, StringFormat=dd.MM.yyyy}"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <ScrollViewer Grid.Column="1" Margin="16,0,0,0" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Files}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,0,0,12">
+                                <view:MediaPreview File="{Binding}" MaxHeight="260"/>
+                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource dimTextColor}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</UserControl>

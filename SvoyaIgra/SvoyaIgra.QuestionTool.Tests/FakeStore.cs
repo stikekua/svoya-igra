@@ -29,6 +29,8 @@ public sealed class FakeStore : IMultimediaStore
         return _files.GetValueOrDefault(multimediaId, []);
     }
 
+    public Task<IReadOnlyList<StoredFolder>> ListFoldersAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task DeleteAsync(string multimediaId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Stream GetMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => throw new NotSupportedException();
     public string? GetMultimediaPath(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => fileName;
     public string CreateMultimedia() => throw new NotSupportedException();

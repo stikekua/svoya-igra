@@ -33,6 +33,10 @@
                                             <Button DockPanel.Dock="Right" Content="Убрать" Style="{StaticResource secondaryButton}" Margin="8,0,0,0"
                                                     Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                     CommandParameter="{Binding}"/>
+                                            <Button DockPanel.Dock="Right" Content="Выше" Style="{StaticResource secondaryButton}" Margin="8,0,0,0" ToolTip="Показать раньше"
+                                                    Visibility="{Binding DataContext.IsSeries, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource ToVisibility}}"
+                                                    Command="{Binding DataContext.MoveAheadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"/>
                                             <TextBlock Text="{Binding Name}" Foreground="{StaticResource dimTextColor}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                         </DockPanel>
                                     </StackPanel>
@@ -131,7 +135,19 @@
                 <TextBlock Text="Файлы можно добавить, когда вопрос сохранён" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,10,0,0"
                            Visibility="{Binding Edit.IsNew, Converter={StaticResource ToVisibility}}"/>
 
-                <Grid Margin="0,12,-16,0" Visibility="{Binding HasStoredQuestion, Converter={StaticResource ToVisibility}}">
+                <ProgressBar IsIndeterminate="True" Height="3" BorderThickness="0" Background="Transparent" Foreground="{StaticResource color4}" Margin="0,8,0,0">
+                        <ProgressBar.Style>
+                            <Style TargetType="ProgressBar">
+                                <Setter Property="Visibility" Value="Hidden"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsChanging}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ProgressBar.Style>
+                    </ProgressBar>
+                <Grid Margin="0,4,-16,0" Visibility="{Binding HasStoredQuestion, Converter={StaticResource ToVisibility}}">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -179,6 +195,7 @@
                             <DataTemplate>
                                 <DockPanel Margin="0,0,0,8">
                                     <Button DockPanel.Dock="Right" Content="Перенести в банк" Style="{StaticResource secondaryButton}" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding DataContext.TakePatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
+                                    <Button DockPanel.Dock="Right" Content="Не нужна" Style="{StaticResource secondaryButton}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Правка была только для той игры" Command="{Binding DataContext.DismissPatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
                                     <StackPanel><TextBlock Text="{Binding GameName}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0" TextWrapping="Wrap" /><TextBlock Text="{Binding Text}" FontSize="13" Foreground="{StaticResource textColor}" Margin="0" TextWrapping="Wrap" /><TextBlock Text="{Binding Answer}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0" TextWrapping="Wrap" /></StackPanel>
                                 </DockPanel>
                             </DataTemplate>

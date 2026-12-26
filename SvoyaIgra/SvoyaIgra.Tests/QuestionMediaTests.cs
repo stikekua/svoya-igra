@@ -96,6 +96,54 @@ public abstract class QuestionMediaTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Pictures_dropped_together_come_in_the_order_of_their_names_as_people_count()
+    {
+        var id = await Media.WithFilesAsync(QuestionType.PictureSeries, null, Question, [Source("photo 10.jpg"), Source("photo 2.jpg"), Source("Photo 1.jpg")]);
+
+        Assert.Equal(["Question/question-1.jpg=Photo 1.jpg", "Question/question-2.jpg=photo 2.jpg", "Question/question-3.jpg=photo 10.jpg"], await ContentAsync(id));
+    }
+
+    [Fact]
+    public async Task A_picture_of_a_series_goes_one_place_ahead()
+    {
+        var old = await FolderAsync("Question/question-1.jpg", "Question/question-2.png", "Question/question-3.jpg", "Answer/answer.jpg");
+
+        var id = await Media.WithFileAheadAsync(QuestionType.PictureSeries, old, Question, "question-3.jpg");
+
+        Assert.Equal(["Answer/answer.jpg=answer.jpg", "Question/question-1.jpg=question-1.jpg", "Question/question-2.jpg=question-3.jpg", "Question/question-3.png=question-2.png"],
+            await ContentAsync(id));
+        await Assert.ThrowsAsync<MediaRefusedException>(() => Media.WithFileAheadAsync(QuestionType.PictureSeries, old, Question, "question-1.jpg"));
+    }
+
+    [Fact]
+    public async Task All_folders_are_listed_with_their_size_and_one_is_deleted_for_good()
+    {
+        var one = await FolderAsync("Question/a.jpg", "Answer/bb.jpg");
+        var two = await FolderAsync("Question/c.jpg");
+
+        var folders = (await Store.ListFoldersAsync()).Where(f => f.Id == one || f.Id == two).ToDictionary(f => f.Id);
+
+        Assert.Equal(["a.jpg", "bb.jpg"], folders[one].Files.Select(f => f.Name));
+        Assert.Equal(11, folders[one].Size); // each file holds its name
+        Assert.InRange(folders[two].LastModifiedUtc, DateTime.UtcNow.AddMinutes(-10), DateTime.UtcNow.AddMinutes(10));
+
+        await Store.DeleteAsync(one.ToUpperInvariant());
+
+        Assert.Empty(await Store.ListAsync(one));
+        Assert.Single(await Store.ListAsync(two));
+        Assert.DoesNotContain(await Store.ListFoldersAsync(), f => f.Id == one);
+        Assert.False(Directory.Exists(Store.GetFolderPath(one)));
+        await Store.DeleteAsync(one); // gone already: nothing to do
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("..")]
+    [InlineData("not-an-id")]
+    [InlineData(MultimediaIds.Empty)]
+    public async Task Only_a_folder_of_an_Id_can_be_deleted(string id) => await Assert.ThrowsAsync<ArgumentException>(() => Store.DeleteAsync(id));
+
+    [Fact]
     public async Task Removing_a_picture_renumbers_the_series()
     {
         var old = await FolderAsync("Question/question-1.jpg", "Question/question-2.jpg", "Question/question-3.jpg", "Answer/answer.jpg");

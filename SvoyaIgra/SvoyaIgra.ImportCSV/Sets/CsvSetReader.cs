@@ -67,6 +67,7 @@ public static class CsvSetReader
         {
             Delimiter = ";",
             MissingFieldFound = null,
+            PrepareHeaderForMatch = a => a.Header.Trim(),
             BadDataFound = a => badLines.Add(FirstLine(a.Context.Parser!)),
         };
         using var csv = new CsvReader(new StringReader(text), configuration);

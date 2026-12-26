@@ -522,4 +522,17 @@ public sealed class QuestionCardTests : IDisposable
         Assert.Empty(_dialogs.OpenedFolders);
         Assert.Contains("no server", _errors.Text);
     }
+
+    [Fact]
+    public async Task A_picture_of_a_series_can_be_put_ahead()
+    {
+        await ShowAsync(_bank.Question("Q", type: QuestionType.PictureSeries, media: _store.Folder("Question/question-1.jpg", "Question/question-2.png")));
+        var place = _card.QuestionPlace;
+        Assert.False(place.MoveAheadCommand.CanExecute(place.Shown[0]));
+        Assert.True(place.IsSeries);
+
+        await place.MoveAheadCommand.ExecuteAsync(place.Shown[1]);
+
+        Assert.Equal(["question-1.png", "question-2.jpg"], Names(place));
+    }
 }

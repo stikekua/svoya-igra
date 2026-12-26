@@ -39,12 +39,14 @@ public partial class MediaPlaceViewModel(MultimediaForEnum place, QuestionCardVi
 
     public MultimediaForEnum Place { get; } = place;
 
-    private bool IsSeries => QuestionFiles.MaxFiles(_type, Place) > 1;
+    /// <summary>Several pictures with an order.</summary>
+    public bool IsSeries => QuestionFiles.MaxFiles(_type, Place) > 1;
 
     /// <summary>The place of another question, still without its files.</summary>
     public void Clear(QuestionType type)
     {
         _type = type;
+        OnPropertyChanged(nameof(IsSeries));
         IsAvailable = QuestionFiles.MaxFiles(type, Place) > 0;
         Title = Place == MultimediaForEnum.Answer ? "Файл ответа" : IsSeries ? "Картинки вопроса" : "Файл вопроса";
         _invitation = "Перетащите сюда " + (Place == MultimediaForEnum.Answer ? "картинку, звук или видео" : QuestionFiles.QuestionKind(type) switch
@@ -78,6 +80,11 @@ public partial class MediaPlaceViewModel(MultimediaForEnum place, QuestionCardVi
     {
         if (dialogs.PickFile(Title, Filter()) is { } path) await DropAsync([path]);
     }
+
+    private bool CanMoveAhead(ShownFile? file) => IsSeries && file != null && Shown.Count > 0 && Shown[0] != file;
+
+    [RelayCommand(CanExecute = nameof(CanMoveAhead))]
+    private Task MoveAheadAsync(ShownFile file) => card.ChangeAsync(id => media.WithFileAheadAsync(_type, id, Place, file.Name));
 
     [RelayCommand]
     private Task RemoveAsync(ShownFile file) => card.ChangeAsync(id => media.WithoutFileAsync(_type, id, Place, file.Name));

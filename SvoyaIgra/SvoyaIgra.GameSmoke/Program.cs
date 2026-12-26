@@ -431,11 +431,11 @@ public static partial class Program
                 else Warnings.Add($"{sq.SpecialityType} '{sq.TopicName}': no media files for {sq.MediaLink}");
             }
             foreach (var q in toOpen) await PlayQuestion(vm, buzzer, q);
-            // Questions with options, made of text questions of this board: the bank may have none yet.
-            var texts = roundQuestions.Where(q => q is { QuestionType: QuestionType.Text, IsSpecial: false, NotYetAsked: true }).ToList();
+            // Questions with options, made of questions of this board without files: the bank may have none yet.
+            var texts = roundQuestions.Where(q => q is { QuestionType: QuestionType.Text or QuestionType.Choice, IsSpecial: false, NotYetAsked: true }).ToList();
             if (phase == GamePhaseEnum.FirstRound && Covers(Part.Specials))
             {
-                Check(texts.Count >= 2, "two text questions left for the questions with options");
+                Check(texts.Count >= 2, "two questions without files left for the questions with options");
                 await PlayOptions(vm, buzzer, texts[0], lastOneLeft: false);
                 await PlayOptions(vm, buzzer, texts[1], lastOneLeft: true);
             }
@@ -661,7 +661,7 @@ public static partial class Program
 
         // A typo fixed in a cell: marked in the tree, the bank keeps its text.
         await setup.SelectNodeAsync(setup.Tree[0].Topics[2].Cells[0]);
-        setup.PatchText = "Smoke patched text";
+        setup.PatchText = PatchFor("Smoke patched text", setup.Tree[0].Topics[2].Cells[0]);
         await setup.SaveTextAsync();
         Check(setup.Tree[0].Topics[2].Cells[0].Icons.Contains('✎'), "a patched cell is marked ✎");
 
@@ -802,7 +802,7 @@ public static partial class Program
         vm.Players[0].DraftName = "Smoke Red";
         vm.UpdateNamesCommand.Execute(null);
         await Step(1000);
-        Check(vm.AllRoundsQuestions[0][2].Questions[0].QuestionText == "Smoke patched text", "the game gets the patched text, not the bank's");
+        Check(vm.AllRoundsQuestions[0][2].Questions[0].QuestionText.StartsWith("Smoke patched text"), "the game gets the patched text, not the bank's");
         Check(vm.AllRoundsQuestions[0][1].Questions[1].SpecialityType == SpecialKind.Cat, "the second Cat set in the tree is in the game");
     }
 
@@ -973,7 +973,7 @@ public static partial class Program
         waiting.Bet = 1;
         vm.Final.GoStepCommand.Execute(FinalStage.Question);
         await Step(500);
-        Check(!vm.Final.IsTopicOnScreen && Texts("TextQuestion").Contains(vm.CurrentQuestion.QuestionText) && !vm.QuestionTime.IsRunning, "Show question: the question, no time yet");
+        Check(!vm.Final.IsTopicOnScreen && (vm.IsChoiceQuestionOpen ? Texts("OptionsQuestion").Contains(vm.ChoiceText) : Texts("TextQuestion").Contains(vm.CurrentQuestion.QuestionText)) && !vm.QuestionTime.IsRunning, "Show question: the question, no time yet");
         Check(vm.GameLog.Any(e => e.Text.StartsWith("Final bets:") && e.Text.Contains($"{green.Name} {green.Bet}")), "the bets are in the log");
         CheckScoresOnScreen(vm, "the final question");
         vm.Final.TimerSeconds = 5;
@@ -985,7 +985,7 @@ public static partial class Program
         Check(vm.Final.Hint.Contains("Time is up"), $"the hint says that the time is up (got '{vm.Final.Hint}')");
         vm.Final.GoStepCommand.Execute(FinalStage.Answer);
         await Step(500);
-        Check(Texts("AnswerScreen").Contains(vm.CurrentQuestion.QuestionAnswer), "Show answer: the right answer on the play screen");
+        Check(vm.IsChoiceQuestionOpen ? vm.IsChoiceDecided : Texts("AnswerScreen").Contains(vm.CurrentQuestion.QuestionAnswer), "Show answer: the right answer on the play screen");
         CheckScoresOnScreen(vm, "the final answer");
         vm.Final.TimerSeconds = 90;
         var clippedFinal = ClippedInCockpit();
@@ -1203,11 +1203,43 @@ public static partial class Program
         Check(vm.Players.Select(p => p.Score).SequenceEqual(scores), $"{where}: the test changes no score");
     }
 
+    /// <summary>A question with options keeps them: without them the patch is refused.</summary>
+    internal static string PatchFor(string text, SetupCellNode node) =>
+        node.Cell.Question is { Type: QuestionType.Choice } q && ChoiceQuestion.Parse(q.Text, q.Answer, out _) is { } choice
+            ? $"{text}\n{string.Join("\n", choice.Options.Select((o, i) => $"{ChoiceQuestion.Letter(i)}) {o}"))}" : text;
+
     private static bool HasMedia(IMultimediaService media, Question q)
     {
         if (q.QuestionType == QuestionType.Text) return true;
         try { return media.GetMultimediaConfig(q.MediaLink).QuestionFiles.Any(); }
         catch (Exception) { return false; }
+    }
+
+    /// <summary>The answer of any question, whatever it is itself: the text always, with the file of its Answer folder if it has one.</summary>
+    private static async Task ShowAnswerAndBack(GameViewModel vm, Question q, string name, string expectedView)
+    {
+        if (q.QuestionType == QuestionType.Text)
+            Check(!vm.IsAnswerShown && Texts("TextQuestion").Contains(q.QuestionText), $"{name}: the play screen shows the question text");
+        vm.ShowAnswerCommand.Execute(null);
+        await Step(500);
+        var shown = Texts("AnswerScreen");
+        Check(vm.IsAnswerShown && shown.Contains(q.QuestionAnswer) && !Views().Contains(expectedView), $"{name}: Show answer puts the answer in place of the question (got {string.Join(" | ", shown)}; {Views()})");
+        Check((vm.AnswerImage != null) == (vm.AnswerMedia == MediaType.Image)
+              && (Player(MediaRole.Answer)?.Source != null) == vm.AnswerMedia is MediaType.Audio or MediaType.Video, $"{name}: with its file ({vm.AnswerMediaText})");
+        Log($"  answer: {vm.AnswerMediaText}");
+        if (!_textAnswerShot) { SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-text-answer.png")); _textAnswerShot = true; }
+        vm.ShowQuestionCommand.Execute(null);
+        await Step(500);
+        Check(!vm.IsAnswerShown && Views().Contains(expectedView) && !Views().Contains("AnswerScreen"), $"{name}: Back to question brings it back");
+        if (q.QuestionType == QuestionType.Text) vm.ShowAnswerCommand.Execute(null); // left shown: the next question must open with itself
+    }
+
+    private static async Task ShowRightOption(GameViewModel vm, string name)
+    {
+        vm.ShowAnswerCommand.Execute(null);
+        await Step(500);
+        Check(vm.IsQuestion && vm.IsChoiceDecided && vm.ChoiceOptions.Count(o => o.IsRevealed) == 1 && Views().Contains("OptionsQuestion") && !Views().Contains("AnswerScreen"),
+            $"{name}: Show answer lights the right option up in its place");
     }
 
     private static async Task PlayQuestion(GameViewModel vm, WebSocketClientProvider buzzer, Question q)
@@ -1255,7 +1287,9 @@ public static partial class Program
             await Step(1500);
         }
 
-        var expectedView = q.QuestionType switch
+        // Without options that can be played it is a text question.
+        var hasOptions = vm.IsChoiceQuestionOpen;
+        var expectedView = hasOptions ? "OptionsQuestion" : q.QuestionType switch
         {
             QuestionType.Picture => "PictureQuestion",
             QuestionType.PictureSeries => "PictureSeriesQuestion",
@@ -1265,7 +1299,7 @@ public static partial class Program
         };
         Check(Views().Contains(expectedView), $"{name}: shows {expectedView}");
         Check(!vm.QuestionTime.IsRunning && !Views().Contains("QuestionTimerBars"), $"{name}: no timer before Ready (RCA)");
-        string[] expectedBlocks = q.QuestionType switch
+        string[] expectedBlocks = hasOptions ? ["Options"] : q.QuestionType switch
         {
             QuestionType.PictureSeries => ["Picture series", "Answer"],
             QuestionType.Musical => ["Music", "Answer"],
@@ -1295,21 +1329,8 @@ public static partial class Program
             await Step(300);
         }
 
-        // The answer of any question, whatever it is itself: the text always, with the file of its Answer folder if it has one.
-        if (q.QuestionType == QuestionType.Text)
-            Check(!vm.IsAnswerShown && Texts("TextQuestion").Contains(q.QuestionText), $"{name}: the play screen shows the question text");
-        vm.ShowAnswerCommand.Execute(null);
-        await Step(500);
-        var shown = Texts("AnswerScreen");
-        Check(vm.IsAnswerShown && shown.Contains(q.QuestionAnswer) && !Views().Contains(expectedView), $"{name}: Show answer puts the answer in place of the question (got {string.Join(" | ", shown)}; {Views()})");
-        Check((vm.AnswerImage != null) == (vm.AnswerMedia == MediaType.Image)
-              && (Player(MediaRole.Answer)?.Source != null) == vm.AnswerMedia is MediaType.Audio or MediaType.Video, $"{name}: with its file ({vm.AnswerMediaText})");
-        Log($"  answer: {vm.AnswerMediaText}");
-        if (!_textAnswerShot) { SaveScreenshot("PlayScreenWindow", Path.Combine(Path.GetTempPath(), "svoyaigra-smoke-text-answer.png")); _textAnswerShot = true; }
-        vm.ShowQuestionCommand.Execute(null);
-        await Step(500);
-        Check(!vm.IsAnswerShown && Views().Contains(expectedView) && !Views().Contains("AnswerScreen"), $"{name}: Back to question brings it back");
-        if (q.QuestionType == QuestionType.Text) vm.ShowAnswerCommand.Execute(null); // left shown: the next question must open with itself
+        // Showing the answer of a question with options decides it, so that comes after somebody has answered.
+        if (!hasOptions) await ShowAnswerAndBack(vm, q, name, expectedView);
 
         if (q.QuestionType is QuestionType.Picture or QuestionType.PictureSeries)
         {
@@ -1374,6 +1395,7 @@ public static partial class Program
         _scoreChanges++;
         Check(vm.Players[(int)PlayerIndexEnum.Blue].Score != before, $"{name}: Blue's score changed ({(right ? "right" : "wrong")})");
         _questionsPlayed++;
+        if (hasOptions) await ShowRightOption(vm, name);
 
         vm.CloseQuestionCommand.Execute(null);
         await Step(1500);
@@ -1457,6 +1479,7 @@ public static partial class Program
             Check(vm.IsQuestion && vm.SelectedPlayerIndex == -1 && !vm.QuestionTime.IsRunning && !vm.IsAvailableForScoreChange,
                 $"{name}: after a wrong answer the question waits to be closed, nobody else answers");
         _questionsPlayed++;
+        if (vm.IsChoiceQuestionOpen) await ShowRightOption(vm, name);
 
         if (vm.IsQuestion) vm.CloseQuestionCommand.Execute(null);
         await Step(1200);

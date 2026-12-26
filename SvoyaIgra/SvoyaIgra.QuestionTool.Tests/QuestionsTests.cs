@@ -210,4 +210,24 @@ public sealed class QuestionsTests
         _questions.Search = "b 1";
         Assert.Null(_questions.Selected);
     }
+
+    [Fact]
+    public async Task Reading_again_under_the_filter_without_media_keeps_the_selection()
+    {
+        _bank.Topic("A", questions: [_bank.Question("no file", type: QuestionType.Picture), _bank.Question("text")]);
+        await OpenAsync();
+        _questions.OnlyWithoutMedia = true;
+        _questions.Selected = _questions.Topics[0].Questions[0];
+        var gate = new TaskCompletionSource();
+        _store.Waits = gate.Task;
+        _bank.Topic("B", questions: _bank.Question("other", type: QuestionType.Picture, media: _store.Folder()));
+
+        await _questions.OpenAsync();
+        Assert.Equal("no file", _questions.Selected?.Question.Text);
+
+        gate.SetResult();
+        await _state.MediaCheck;
+        Assert.Equal("no file", _questions.Selected?.Question.Text);
+        Assert.Equal(["no file", "other"], Texts());
+    }
 }

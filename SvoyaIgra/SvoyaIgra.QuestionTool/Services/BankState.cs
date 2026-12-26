@@ -68,8 +68,7 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
         foreach (var (id, question) in _changedSince.ToList()) Replace(id, question); // changed after it was read
         FindPatched();
         SimilarCheck = FindSimilarAsync(++_similarSearch);
-        WithoutMedia = null;
-        MediaCheckFailed = false;
+        MediaCheckFailed = false; // what was found before stays until the new check knows better
         MediaCheck = CheckMediaAsync(++_check, Questions.Where(q => QuestionFiles.NeedsQuestionFile(q.Type)).ToList());
     }
 
@@ -175,10 +174,14 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
 
     /// <summary>The text of the last game that had one of its own, if the bank does not have it. The earlier ones were replaced by it.</summary>
     public IEnumerable<(BankGameDto Game, QuestionUseDto Use)> PatchesOf(BankQuestionDto question) =>
-        UsesOf(question.Id).Where(u => u.Use.TextPatch != null || u.Use.AnswerPatch != null).Take(1).Where(u => (u.Use.TextPatch ?? question.Text) != question.Text || (u.Use.AnswerPatch ?? question.Answer) != question.Answer);
+        UsesOf(question.Id).Where(u => u.Use.TextPatch != null || u.Use.AnswerPatch != null).Take(1).Where(u => !u.Use.IsPatchDismissed && ((u.Use.TextPatch ?? question.Text) != question.Text || (u.Use.AnswerPatch ?? question.Answer) != question.Answer));
 
     public IEnumerable<string> NotesOf(int questionId) =>
         Games.Notes.Where(n => n.QuestionId == questionId && _games.ContainsKey(n.GameId)).Select(n => $"{_games[n.GameId].Name}: {n.Text}");
+
+    /// <summary>Games that are not over in which the author plays and which have the topic on their board: with a question of theirs in it the topic has to go.</summary>
+    public IReadOnlyList<BankGameDto> OpenGamesSpoiledBy(int authorId, int topicId) =>
+        Games.Games.Where(g => !g.IsFinished && g.TopicIds?.Contains(topicId) == true && g.PlayerAuthorIds?.Contains(authorId) == true).ToList();
 
     public bool WasPlayed(int questionId) => UsesOf(questionId).Any(u => u.Use.PlayedAt != null);
 

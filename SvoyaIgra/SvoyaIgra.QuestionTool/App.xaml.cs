@@ -57,6 +57,7 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<TopicsViewModel>();
                 services.AddSingleton<AuthorsViewModel>();
                 services.AddSingleton<ImportViewModel>();
+                services.AddSingleton<MediaViewModel>();
 
                 // Register all the Windows of the applications.
                 services.AddTransient<MainWindow>();

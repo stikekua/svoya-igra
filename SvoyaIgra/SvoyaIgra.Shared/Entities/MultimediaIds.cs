@@ -9,6 +9,10 @@ public static class MultimediaIds
     /// <summary>S3 keys are case-sensitive: Ids are stored and looked up in lower case.</summary>
     public static string Normalize(string multimediaId) => multimediaId.Trim().ToLowerInvariant();
 
+    /// <summary>The Id in lower case; what is no Id must never become a path to delete.</summary>
+    public static string Checked(string multimediaId) => Guid.TryParse(multimediaId, out var id) && id != Guid.Empty ? id.ToString()
+        : throw new ArgumentException($"'{multimediaId}' is not the Id of a multimedia");
+
     public static bool IsEmpty(string? multimediaId) =>
         string.IsNullOrWhiteSpace(multimediaId) || Guid.TryParse(multimediaId, out var id) && id == Guid.Empty;
 }

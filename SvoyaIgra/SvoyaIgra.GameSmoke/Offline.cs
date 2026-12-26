@@ -178,7 +178,7 @@ public static partial class Program
         Check(session.Teams.Count == 3, $"import: the session still has 3 teams (got {session.Teams.Count})");
         Check(notes.Any(n => n.Text == "Smoke away note" && n.Kind == NoteKind.Host) && notes.Any(n => n.Kind == NoteKind.Auto && n.Text.EndsWith("text patched")),
             $"import: the host note and the patch note are there ({string.Join(" | ", notes.Select(n => n.Text))})");
-        Check(board.Any(c => c.TextOverride == "Smoke away patch"), "import: the text patch is on its cell");
+        Check(board.Any(c => c.TextOverride?.StartsWith("Smoke away patch") == true), "import: the text patch is on its cell");
         Check(session.Teams[0].Name == "Smoke Away Red", $"import: the team renamed away (got {session.Teams[0].Name})");
         var results = Directory.Exists(ResultsFolder) ? Directory.GetFiles(ResultsFolder, $"*_{sessionId}.json").SingleOrDefault() : null;
         Check(results != null && File.Exists(results[..^".json".Length] + ".log.txt"), "import: the results file and the log are in the results folder");
@@ -268,10 +268,10 @@ public static partial class Program
 
         var patchCell = setup.Tree[1].Topics[0].Cells[0];
         await setup.SelectNodeAsync(patchCell);
-        setup.PatchText = "Smoke away patch";
+        setup.PatchText = Program.PatchFor("Smoke away patch", patchCell);
         await setup.SaveTextAsync();
         await Step(1000);
-        Check(vm.AllRoundsQuestions[1][0].Questions[0].QuestionText == "Smoke away patch", $"offline: a text patch reaches the game ({setup.SetupMessage})");
+        Check(vm.AllRoundsQuestions[1][0].Questions[0].QuestionText.StartsWith("Smoke away patch"), $"offline: a text patch reaches the game ({setup.SetupMessage})");
 
         // The final of 3 players: strike to one topic and open it (its cell goes to the journal as played).
         int? finalOrder = null;

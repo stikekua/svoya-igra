@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using SvoyaIgra.MultimediaProvider.Helpers;
 using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.Shared.Entities;
@@ -15,7 +16,7 @@ public sealed class MediaRefusedException(string message) : Exception(message);
 /// question may use it, a game may be playing from it, and a failure half way changes nothing. The caller switches the
 /// question to the new Id.
 /// </summary>
-public sealed class QuestionMedia(IMultimediaStore store)
+public sealed partial class QuestionMedia(IMultimediaStore store)
 {
     /// <param name="Name">The name in the new folder.</param>
     private sealed record Part(MultimediaForEnum For, string Name, Func<Stream> Open);
@@ -45,7 +46,26 @@ public sealed class QuestionMedia(IMultimediaStore store)
         if (kept.Count + sourcePaths.Count > most) throw new MediaRefusedException($"В серии может быть не больше {most} картинок");
 
         var parts = kept.Select(name => (Name: name, Open: Stored(multimediaId!, place, name)))
-            .Concat(sourcePaths.Select(path => (Name: path, Open: (Func<Stream>)(() => File.OpenRead(path))))).ToList();
+            .Concat(InOrder(sourcePaths).Select(path => (Name: path, Open: (Func<Stream>)(() => File.OpenRead(path))))).ToList();
+        return await BuildAsync([.. OtherPlace(multimediaId, place, files), .. Named(type, place, parts)], cancellationToken);
+    }
+
+    /// <summary>Windows gives dropped files with the one under the mouse first; people number them: 2 comes before 10.</summary>
+    private static IEnumerable<string> InOrder(IEnumerable<string> paths) =>
+        paths.OrderBy(p => Digits().Replace(Path.GetFileName(p).ToLowerInvariant(), m => m.Value.PadLeft(12, '0')), StringComparer.Ordinal);
+
+    [GeneratedRegex(@"\d+")]
+    private static partial Regex Digits();
+
+    /// <summary>A picture of a series changes places with the one before it.</summary>
+    public async Task<string> WithFileAheadAsync(QuestionType type, string? multimediaId, MultimediaForEnum place, string fileName, CancellationToken cancellationToken = default)
+    {
+        var files = await ListAsync(multimediaId, cancellationToken);
+        var names = Shown(type, place, files).ToList();
+        var index = names.IndexOf(fileName);
+        if (index < 1) throw new MediaRefusedException($"{fileName} и так первая");
+        (names[index - 1], names[index]) = (names[index], names[index - 1]);
+        var parts = names.Select(name => (Name: name, Open: Stored(multimediaId!, place, name))).ToList();
         return await BuildAsync([.. OtherPlace(multimediaId, place, files), .. Named(type, place, parts)], cancellationToken);
     }
 

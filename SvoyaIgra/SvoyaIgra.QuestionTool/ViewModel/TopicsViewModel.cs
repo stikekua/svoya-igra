@@ -143,7 +143,11 @@ public partial class TopicsViewModel(BankState bank, ITopicService topics, INavi
     private void Merge()
     {
         var (from, into) = (Selected!, MergeTarget!);
-        Confirmation.Ask($"Перенести вопросов: {from.Questions} из «{from.Name}» в «{into.Name}» и удалить тему «{from.Name}»? Разделить их обратно можно только по одному вопросу.",
+        IEnumerable<int> AuthorsOf(int topicId) => bank.Topics.Where(t => t.Id == topicId).SelectMany(t => t.Questions).Select(q => q.AuthorId).Distinct();
+        var spoiled = AuthorsOf(from.Id).SelectMany(a => bank.OpenGamesSpoiledBy(a, into.Id)).Concat(AuthorsOf(into.Id).SelectMany(a => bank.OpenGamesSpoiledBy(a, from.Id)))
+            .Select(g => $"«{g.Name}»").Distinct().ToList();
+        Confirmation.Ask($"Перенести вопросов: {from.Questions} из «{from.Name}» в «{into.Name}» и удалить тему «{from.Name}»? Разделить их обратно можно только по одному вопросу."
+            + (spoiled.Count == 0 ? "" : $" На доске {string.Join(", ", spoiled)} в теме окажется вопрос того, кто там играет: тему придётся заменить."),
             "Влить", () => RunAsync(async () =>
             {
                 await topics.MergeTopicsAsync(from.Id, into.Id);

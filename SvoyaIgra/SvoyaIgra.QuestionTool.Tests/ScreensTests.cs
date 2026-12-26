@@ -59,6 +59,7 @@ public sealed class ScreensTests
             _ => null,
         }))]);
         _bank.Topic("Финал", kind: TopicDifficulty.Final, questions: _bank.Question("Вопрос финала", 6));
+        store.Folder("Question/old.bmp"); // for the screen of the media nobody uses
         // Something for every block of the card: a game, a patch, a note and a question like another one.
         var first = _bank.Topics[0].Questions[0];
         _bank.Remark(_bank.Game("Пятница", isFinished: false, (first, true)), first, "Спорный ответ");
@@ -70,7 +71,7 @@ public sealed class ScreensTests
         var import = new ImportViewModel(state, _bank, new SetImporter(_bank, store), navigator, new FakeDialogs(), _errors);
         var (topics, authors) = (new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors));
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
-            topics, authors, import);
+            topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors));
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
         foreach (var item in main.Menu)

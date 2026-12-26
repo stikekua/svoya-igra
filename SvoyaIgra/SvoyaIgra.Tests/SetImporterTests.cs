@@ -204,5 +204,6 @@ public sealed class SetImporterTests : IDisposable
         public Task<IReadOnlySet<string>> GetUsedMultimediaIdsAsync() => Task.FromResult<IReadOnlySet<string>>(Used);
         public Task<bool> IsMultimediaSharedAsync(int questionId) => throw new NotSupportedException();
         public Task<BankGamesDto> GetGamesAsync() => throw new NotSupportedException();
+        public Task DismissPatchAsync(Guid gameId, int questionId) => throw new NotSupportedException();
     }
 }

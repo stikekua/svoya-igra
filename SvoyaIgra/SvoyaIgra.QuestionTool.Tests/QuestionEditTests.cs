@@ -586,4 +586,43 @@ public sealed class QuestionEditTests : IDisposable
         Assert.True(Edit.IsNew);
         Assert.Equal("Кино", Edit.Topic!.Name);
     }
+
+    [Fact]
+    public async Task A_patch_that_is_not_needed_goes_from_the_list()
+    {
+        await ShowAsync();
+        _bank.Game("Пятница", isFinished: true, (InBank("A1"), true));
+        _bank.Patch(InBank("A1"), "Patched", null);
+        await OpenAsync();
+
+        await _questions.Card.DismissPatchCommand.ExecuteAsync(Assert.Single(_questions.Card.Patches));
+
+        Assert.Empty(_questions.Card.Patches);
+        Assert.Empty(_state.Patched);
+        Assert.Equal("Q1", InBank("A1").Text);
+        await OpenAsync(); // it stays so
+        Assert.Empty(_state.Patched);
+    }
+
+    [Fact]
+    public async Task A_question_by_somebody_who_plays_is_confirmed()
+    {
+        await ShowAsync();
+        var second = _bank.Authors.Single(a => a.Name == "Second").Id;
+        _bank.Game("Пятница", isFinished: false);
+        _bank.Games[^1] = _bank.Games[^1] with { TopicIds = [_bank.Topics[0].Id], PlayerAuthorIds = [second] };
+
+        Edit.Author = Edit.Authors.Single(a => a.Name == "Second");
+        await Edit.SaveCommand.ExecuteAsync(null);
+
+        Assert.True(Edit.Confirmation.IsOpen);
+        Assert.Contains("«Пятница»", Edit.Confirmation.Text);
+        Assert.Contains("Second", Edit.Confirmation.Text);
+        await Edit.Confirmation.ConfirmCommand.ExecuteAsync(null);
+        Assert.Equal("Second", InBank("A1").AuthorName);
+
+        Edit.Text = "Only the text"; // it was so before
+        await Edit.SaveCommand.ExecuteAsync(null);
+        Assert.False(Edit.Confirmation.IsOpen);
+    }
 }

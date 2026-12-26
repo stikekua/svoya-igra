@@ -11,6 +11,8 @@ public interface IToolDialogs
     string? SaveFile(string title, string filter, string name);
     void ShowPreview(PreviewViewModel preview);
     void OpenFolder(string path);
+    /// <summary>With everything in it, to the recycle bin of Windows.</summary>
+    void RecycleFolder(string path);
     void CopyText(string text);
 }
 

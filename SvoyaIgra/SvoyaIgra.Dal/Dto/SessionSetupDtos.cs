@@ -32,7 +32,12 @@ public sealed record TopicOptionDto(int TopicId, string Name, IReadOnlyList<Play
 public sealed record OptionsDto<T>(IReadOnlyList<T> Options, int HiddenCount);
 
 /// <summary>Host: written by the host in the cockpit. Auto: written by the setup for a replace or a text patch.</summary>
-public enum NoteKind { Host = 0, Auto = 1 }
+public enum NoteKind
+{
+    Host = 0, Auto = 1,
+    /// <summary>The Question tool: the text patch of this question is not wanted in the bank.</summary>
+    Bank = 2,
+}
 
 /// <summary>A note of a game, about the game or about one cell and its question.</summary>
 public sealed record SessionNoteDto(int Seq, DateTime At, NoteKind Kind, string Text, CellKey? Cell, int? QuestionId);

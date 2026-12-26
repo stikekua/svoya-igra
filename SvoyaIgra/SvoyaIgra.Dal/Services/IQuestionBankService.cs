@@ -17,6 +17,9 @@ public interface IQuestionBankService
     /// <summary>All games with a board, their questions, and the notes of the hosts about them.</summary>
     Task<BankGamesDto> GetGamesAsync();
 
+    /// <summary>The text patch of a question in this game is not wanted in the bank.</summary>
+    Task DismissPatchAsync(Guid gameId, int questionId);
+
     /// <summary>The Ids of media of all questions, in lower case.</summary>
     Task<IReadOnlySet<string>> GetUsedMultimediaIdsAsync();
 

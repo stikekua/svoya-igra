@@ -290,4 +290,36 @@ public sealed class ImportTests : IDisposable
         Assert.Equal("Лучше", _bank.Topics[0].Questions.Single(x => x.Id == q.Id).Text);
         Assert.False(_import.HasConflicts); // the file says now what the bank does
     }
+
+    [Fact]
+    public async Task A_file_dropped_during_an_import_is_answered()
+    {
+        await PickAsync(Five("Кино"));
+        _import.Author = "Me";
+        var gate = new TaskCompletionSource();
+        _bank.ImportWaits = gate.Task;
+        var import = _import.ImportCommand.ExecuteAsync(null);
+
+        await _import.LoadAsync(_import.FilePath);
+
+        Assert.Contains("ещё раз", _errors.Text);
+        gate.SetResult();
+        await import;
+    }
+
+    [Fact]
+    public async Task A_plan_is_made_on_the_bank_even_if_it_could_not_be_read_at_first()
+    {
+        _bank.Topic("Кино", questions: _bank.Question("Кино 1", answer: "A"));
+        _bank.Fails = new InvalidOperationException("no server");
+        await _import.OpenAsync();
+        await _import.OpenAsync(); // the authors
+        _bank.Fails = new InvalidOperationException("no server");
+
+        await _import.LoadAsync(Csv(Five("Кино")));
+        Assert.Empty(_import.Topics); // nothing rather than something wrong
+
+        await _import.LoadAsync(Csv(Five("Кино")));
+        Assert.Equal((4, 1), (_import.Topics[0].Plan.New, _import.Topics[0].Plan.Existing));
+    }
 }

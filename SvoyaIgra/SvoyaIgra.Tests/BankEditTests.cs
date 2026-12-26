@@ -188,6 +188,40 @@ public abstract class BankEditTests<TDb>(TDb db) : DalTestBase<TDb>(db) where TD
     }
 
     [Fact]
+    public async Task A_patch_nobody_needs_is_remembered_with_its_game()
+    {
+        var topic = await Seed.RoundTopicAsync("A", levels: [1]);
+        var question = (await Dal.Bank.GetBankAsync())[0].Questions[0].Id;
+        var (one, two) = (await GameAsync("1", (topic, question)), await GameAsync("2", (topic, question)));
+        foreach (var game in new[] { one, two }) await Dal.Setup.SetOverrideAsync(game, new CellKey(1, 0, 1), "Patched", null);
+
+        await Dal.Bank.DismissPatchAsync(one, question);
+        await Dal.Bank.DismissPatchAsync(one, question); // twice is once
+
+        var games = await Dal.Bank.GetGamesAsync();
+        Assert.Equal([(one, true), (two, false)], games.Uses.Select(u => (u.GameId, u.IsPatchDismissed)).OrderByDescending(u => u.IsPatchDismissed));
+        Assert.Empty(games.Notes); // it is none of the host's
+        Assert.Single((await Dal.Setup.GetNotesAsync(one)), n => n.Kind == NoteKind.Bank);
+    }
+
+    [Fact]
+    public async Task A_game_says_which_topics_are_on_its_board_and_which_players_write_questions()
+    {
+        var topic = await Seed.RoundTopicAsync("A", levels: [1]);
+        var question = (await Dal.Bank.GetBankAsync())[0].Questions[0].Id;
+        var author = await Seed.AuthorAsync("Пишет");
+        var (host, player) = (await Seed.PersonAsync("Ведущий"), await Seed.PersonAsync("Пишет", author));
+        var game = await GameAsync("1", (topic, question));
+        await Dal.Setup.SetHostAsync(game, host);
+        await Dal.Setup.SetTeamMembersAsync(game, 0, [player]);
+
+        var found = Assert.Single((await Dal.Bank.GetGamesAsync()).Games);
+
+        Assert.Equal([topic], found.TopicIds!);
+        Assert.Equal([author], found.PlayerAuthorIds!); // the host may know the questions
+    }
+
+    [Fact]
     public async Task An_update_alone_creates_no_author()
     {
         await Seed.RoundTopicAsync("Known", levels: [1]);

@@ -21,6 +21,9 @@
             <DataTemplate DataType="{x:Type viewModel:ImportViewModel}">
                 <view:ImportView/>
             </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModel:MediaViewModel}">
+                <view:MediaView/>
+            </DataTemplate>
 
             <ResourceDictionary.MergedDictionaries>
                 <!-- For the preview: what the screens of the game take from its App. -->

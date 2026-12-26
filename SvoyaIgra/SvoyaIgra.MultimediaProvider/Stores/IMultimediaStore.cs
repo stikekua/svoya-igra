@@ -23,6 +23,13 @@ public interface IMultimediaStore
 
     string[] GetMultimedias();
 
+    /// <summary>All folders of Ids with their files, also empty ones; like <see cref="ListAsync"/> never from the cache.</summary>
+    Task<IReadOnlyList<StoredFolder>> ListFoldersAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes the folder of an Id with all its files, for good. Nothing happens if it is gone.</summary>
+    /// <exception cref="ArgumentException">Not an Id.</exception>
+    Task DeleteAsync(string multimediaId, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Makes the files of these multimedias available locally before the game, and reports the ones
     /// that have no question files or could not be fetched.
@@ -32,6 +39,10 @@ public interface IMultimediaStore
     /// <summary>Uploads files added or changed in the local folder of a multimedia; returns how many.</summary>
     Task<int> UploadFolderAsync(string multimediaId, CancellationToken cancellationToken = default);
 }
+
+/// <param name="Id">In lower case.</param>
+/// <param name="Files">Question first, then by name.</param>
+public sealed record StoredFolder(string Id, IReadOnlyList<(MultimediaForEnum For, string Name)> Files, long Size, DateTime LastModifiedUtc);
 
 /// <param name="Files">Files available locally after the prefetch.</param>
 /// <param name="Downloaded">Files fetched by this prefetch (the rest were already cached).</param>

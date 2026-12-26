@@ -190,4 +190,8 @@ public sealed class CsvSetReaderTests
         Assert.Equal((3, true), (problem.Line, problem.IsError));
         Assert.Contains("2", problem.Message);
     }
+
+    [Fact]
+    public void Spaces_around_a_column_name_do_not_matter() =>
+        Assert.Equal("T", ReadRaw("Round; Topic ;QuestionDifficulty;QuestionType;Question;Answer\r\n1;T;1;Text;Q;A\r\n").Rows.Single().Topic);
 }

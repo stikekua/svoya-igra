@@ -80,6 +80,8 @@ public sealed class TempStore : IMultimediaStore, IDisposable
         return Task.FromResult(2);
     }
 
+    public Task<IReadOnlyList<StoredFolder>> ListFoldersAsync(CancellationToken cancellationToken = default) => _store.ListFoldersAsync(cancellationToken);
+    public Task DeleteAsync(string multimediaId, CancellationToken cancellationToken = default) => _store.DeleteAsync(multimediaId, cancellationToken);
     public Stream GetMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => _store.GetMultimedia(multimediaId, multimediaFor, fileName);
     public string? GetMultimediaPath(string multimediaId, MultimediaForEnum multimediaFor, string fileName)
     {
@@ -114,6 +116,15 @@ public sealed class FakeDialogs : IToolDialogs
     {
         Filter = filter;
         return Picks;
+    }
+
+    /// <summary>Folders sent to the recycle bin; they are really gone here.</summary>
+    public List<string> Recycled { get; } = [];
+
+    public void RecycleFolder(string path)
+    {
+        Recycled.Add(Path.GetFileName(path));
+        Directory.Delete(path, recursive: true);
     }
 
     public void OpenFolder(string path) => OpenedFolders.Add(path);

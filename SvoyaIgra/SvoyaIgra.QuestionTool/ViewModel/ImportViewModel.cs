@@ -111,15 +111,22 @@ public partial class ImportViewModel(BankState bank, IAuthorService authors, Set
     [RelayCommand(CanExecute = nameof(CanReload))]
     private Task ReloadAsync() => LoadAsync(FilePath);
 
-    public Task LoadAsync(string path) => RunAsync(async () =>
+    public async Task LoadAsync(string path)
     {
+        if (IsBusy) Errors.Show("Экран занят: выберите файл ещё раз, когда он закончит");
+        else await RunAsync(() => ReadAsync(path));
+    }
+
+    private async Task ReadAsync(string path)
+    {
+        await bank.LoadAsync(); // a plan against a bank that was not read would call everything new
         var set = await Task.Run(() => CsvSetReader.ReadFile(path));
         var files = await Task.Run(() => importer.ListFilesAsync(set, SetImporter.MediaFolderOf(path)));
         if (path != FilePath) _targets.Clear();
         TakeConflicts = false;
         (_set, _files, FilePath, Result) = (set, files, path, "");
         MakePlan();
-    });
+    }
 
     partial void OnLangChanged(string value) => MakePlan();
     partial void OnTakeConflictsChanged(bool value) => MakePlan();

@@ -120,6 +120,32 @@ public sealed class S3MultimediaStore : IMultimediaStore, IDisposable
     public async Task<IReadOnlyList<(MultimediaForEnum For, string Name)>> ListAsync(string multimediaId, CancellationToken cancellationToken = default) =>
         (await ListRemoteAsync(MultimediaIds.Normalize(multimediaId), cancellationToken)).Select(f => (f.For, f.Name)).ToList();
 
+    public async Task<IReadOnlyList<StoredFolder>> ListFoldersAsync(CancellationToken cancellationToken = default)
+    {
+        var files = new List<(string Id, RemoteFile File)>();
+        var request = new ListObjectsV2Request { BucketName = _bucket };
+        ListObjectsV2Response response;
+        do
+        {
+            response = await _s3.ListObjectsV2Async(request, cancellationToken);
+            foreach (var o in response.S3Objects ?? [])
+                if (o.Key.Split('/') is [var id, var place, { Length: > 0 } name] && Guid.TryParse(id, out _) && Enum.TryParse<MultimediaForEnum>(place, true, out var multimediaFor))
+                    files.Add((id, new RemoteFile(multimediaFor, name, o.Key, o.Size ?? 0, o.LastModified?.ToUniversalTime() ?? DateTime.MinValue)));
+            request.ContinuationToken = response.NextContinuationToken;
+        } while (response.IsTruncated == true);
+        return files.GroupBy(f => f.Id, f => f.File).Select(g => new StoredFolder(g.Key.ToLowerInvariant(),
+            g.OrderBy(f => f.For).ThenBy(f => f.Name, StringComparer.Ordinal).Select(f => (f.For, f.Name)).ToList(), g.Sum(f => f.Size), g.Max(f => f.LastModifiedUtc))).ToList();
+    }
+
+    public async Task DeleteAsync(string multimediaId, CancellationToken cancellationToken = default)
+    {
+        var id = MultimediaIds.Checked(multimediaId);
+        foreach (var file in await ListRemoteAsync(id, cancellationToken)) await _s3.DeleteObjectAsync(_bucket, file.Key, cancellationToken);
+        _index.TryRemove(id, out _);
+        var cached = Path.Combine(_cacheRoot, id);
+        if (Directory.Exists(cached)) Directory.Delete(cached, recursive: true);
+    }
+
     public string? GetFolderPath(string multimediaId) => Path.Combine(_cacheRoot, MultimediaIds.Normalize(multimediaId));
 
     public string[] GetMultimedias()

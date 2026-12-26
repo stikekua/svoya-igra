@@ -51,6 +51,37 @@ public sealed class QuestionTests : IDisposable
     }
 
     [Theory]
+    [InlineData(SpecialKind.Cat, 1)]
+    [InlineData(SpecialKind.Cat, 0)]
+    [InlineData(SpecialKind.Auction, 1)]
+    [InlineData(SpecialKind.Auction, 0)]
+    [InlineData(SpecialKind.DailyDouble, 1)]
+    [InlineData(SpecialKind.DailyDouble, 0)]
+    public void A_special_question_with_options_is_played_by_one_player_for_the_amount(SpecialKind special, int option)
+    {
+        var question = _game.Vm.CurrentRoundQuestions[0].Questions[2];
+        (question.QuestionType, question.QuestionText, question.QuestionAnswer) = (QuestionType.Choice, "The longest river?\nA) Nile\nB) Amazon\nC) Volga", "Amazon");
+        Special(special, Green, "500");
+        Assert.True(_game.Vm.CanStartSpecialAnswer);
+        _game.Vm.SetReadyForAnswersCommand.Execute(null);
+        Assert.True(_game.Vm.QuestionTime.IsRunning && _game.Vm.CanChooseOption);
+
+        _game.Vm.ChooseOption(option);
+
+        var isRight = option == 1;
+        Assert.Equal([0, isRight ? 500 : -500, 0, 0], _game.Scores);
+        Assert.Equal((isRight, !isRight), (_game.Vm.ChoiceOptions[1].IsRevealed, _game.Vm.ChoiceOptions[0].IsStruck));
+        Assert.False(_game.Vm.QuestionTime.IsRunning);
+        _game.Hub(1, Blue);
+        Assert.True(_game.Vm.IsQuestion && _game.Vm.SelectedPlayerIndex == -1 && !_game.Vm.CanChooseOption); // nobody else plays
+
+        _game.Vm.ShowAnswerCommand.Execute(null);
+        Assert.True(_game.Vm.ChoiceOptions[1].IsRevealed);
+        _game.Close();
+        Assert.Equal(["Player Green"], _game.Vm.Choosers.Select(p => p.Name));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("0")]
     [InlineData("-5")]

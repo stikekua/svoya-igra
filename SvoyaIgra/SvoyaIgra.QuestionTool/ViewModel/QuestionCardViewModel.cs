@@ -155,6 +155,22 @@ public partial class QuestionCardViewModel : ObservableObject
         else if (Edit.SaveCommand.CanExecute(null)) await Edit.SaveCommand.ExecuteAsync(null);
     }
 
+    /// <summary>The text of the game was meant for it alone.</summary>
+    [RelayCommand]
+    private async Task DismissPatchAsync(PatchLine patch)
+    {
+        try
+        {
+            await _bankService.DismissPatchAsync(patch.Use.GameId, patch.Use.QuestionId);
+            await _bank.LoadGamesAsync();
+            ShowFacts();
+        }
+        catch (Exception e)
+        {
+            _errors.Show(e);
+        }
+    }
+
     /// <summary>What is in the fields, saved or not, as the players will see it.</summary>
     [RelayCommand]
     private void Preview()

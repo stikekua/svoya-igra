@@ -282,4 +282,20 @@ public sealed class AuthorsAndTopicsTests
 
         Assert.Equal("Кинофи", _topics.EditName);
     }
+
+    [Fact]
+    public async Task A_merge_names_the_games_whose_players_wrote_a_question_of_the_other_topic()
+    {
+        var from = _bank.Topic("Фильмы", questions: _bank.Question("q", author: "Иван"));
+        var into = _bank.Topic("Кино");
+        _bank.Game("Пятница", isFinished: false);
+        _bank.Games[^1] = _bank.Games[^1] with { TopicIds = [into.Id], PlayerAuthorIds = [_bank.Authors.Single(a => a.Name == "Иван").Id] };
+        await _topics.OpenAsync();
+        _topics.Selected = _topics.Topics.Single(t => t.Id == from.Id);
+        _topics.MergeTarget = _topics.MergeTargets[0];
+
+        _topics.MergeCommand.Execute(null);
+
+        Assert.Contains("«Пятница»", _topics.Confirmation.Text);
+    }
 }

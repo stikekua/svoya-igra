@@ -90,7 +90,12 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var ids = cells.Select(c => c.SessionId).ToHashSet();
         var sessions = (await db.Set<GameSession>().AsNoTracking().ToListAsync()).Where(s => ids.Contains(s.Id) && !AutomaticGames.Has(s.Name)).ToList();
         ids = sessions.Select(s => s.Id).ToHashSet();
-        var people = await db.Set<Person>().AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name);
+        var persons = await db.Set<Person>().AsNoTracking().ToListAsync();
+        var people = persons.ToDictionary(p => p.Id, p => p.Name);
+        var writes = persons.Where(p => p.AuthorId != null).ToDictionary(p => p.Id, p => p.AuthorId!.Value);
+        var topics = (await db.Set<GameSessionCell>().AsNoTracking().Select(c => new { c.SessionId, c.TopicId }).Distinct().ToListAsync()).ToLookup(c => c.SessionId, c => c.TopicId);
+        var dismissed = (await db.Set<GameSessionNote>().AsNoTracking().Where(n => n.Kind == (int)NoteKind.Bank && n.QuestionId != null)
+            .Select(n => new { n.SessionId, n.QuestionId }).ToListAsync()).Select(n => (n.SessionId, n.QuestionId!.Value)).ToHashSet();
         var members = (await db.Set<GameSessionTeamMember>().AsNoTracking().ToListAsync()).ToLookup(m => m.SessionId, m => m.PersonId);
         var notes = await db.Set<GameSessionNote>().AsNoTracking().Where(n => n.QuestionId != null && n.Kind == (int)NoteKind.Host).ToListAsync();
 
@@ -100,11 +105,26 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                 var date = (s.StartedAt ?? s.CreatedAt).ToLocalTime();
                 return new BankGameDto(s.Id, string.IsNullOrWhiteSpace(s.Name) ? $"Игра {date:dd.MM.yyyy}" : s.Name, date, s.FinishedAt != null,
                     members[s.Id].Concat(s.HostPersonId is { } host ? [host] : Array.Empty<int>()).Distinct().Where(people.ContainsKey)
-                        .Select(id => new GamePersonDto(id, people[id])).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), s.StartedAt != null, s.AwayPackageId != null);
+                        .Select(id => new GamePersonDto(id, people[id])).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), s.StartedAt != null, s.AwayPackageId != null, topics[s.Id].ToList(),
+                    members[s.Id].Where(writes.ContainsKey).Select(id => writes[id]).Distinct().ToList());
             }).OrderByDescending(g => g.Date).ToList(),
-            cells.Where(c => ids.Contains(c.SessionId)).Select(c => new QuestionUseDto(c.SessionId, c.QuestionId!.Value, c.PlayedAt, c.TextOverride, c.AnswerOverride)).ToList(),
+            cells.Where(c => ids.Contains(c.SessionId)).Select(c => new QuestionUseDto(c.SessionId, c.QuestionId!.Value, c.PlayedAt, c.TextOverride, c.AnswerOverride,
+                dismissed.Contains((c.SessionId, c.QuestionId!.Value)))).ToList(),
             notes.Where(n => ids.Contains(n.SessionId)).OrderBy(n => n.At).ThenBy(n => n.Seq)
                 .Select(n => new QuestionRemarkDto(n.SessionId, n.QuestionId!.Value, n.At, n.Text)).ToList());
+    }
+
+    public async Task DismissPatchAsync(Guid gameId, int questionId)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync();
+        var notes = db.Set<GameSessionNote>().Where(n => n.SessionId == gameId);
+        if (await notes.AnyAsync(n => n.QuestionId == questionId && n.Kind == (int)NoteKind.Bank)) return;
+        db.Add(new GameSessionNote
+        {
+            SessionId = gameId, Seq = (await notes.MaxAsync(n => (int?)n.Seq) ?? 0) + 1, At = DateTime.UtcNow, Kind = (int)NoteKind.Bank, QuestionId = questionId,
+            Text = "The text patch was not taken into the bank",
+        });
+        await db.SaveChangesAsync();
     }
 
     public async Task<IReadOnlySet<string>> GetUsedMultimediaIdsAsync()

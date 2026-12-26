@@ -223,6 +223,14 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         return game;
     }
 
+    public Task DismissPatchAsync(Guid gameId, int questionId)
+    {
+        Check();
+        var i = Uses.FindIndex(u => u.GameId == gameId && u.QuestionId == questionId);
+        Uses[i] = Uses[i] with { IsPatchDismissed = true };
+        return Task.CompletedTask;
+    }
+
     /// <summary>The question had another text in the game it was put into last.</summary>
     public void Patch(BankQuestionDto question, string? text, string? answer)
     {

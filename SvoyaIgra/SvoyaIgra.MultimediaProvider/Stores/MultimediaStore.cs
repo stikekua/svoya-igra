@@ -75,6 +75,22 @@ public class MultimediaStore: IMultimediaStore
         return questionList.Union(answerList);
     }
 
+    public Task<IReadOnlyList<StoredFolder>> ListFoldersAsync(CancellationToken cancellationToken = default) => Task.Run<IReadOnlyList<StoredFolder>>(() =>
+        new DirectoryInfo(_multimediaStoreOptions.RootPath).GetDirectories().Where(d => Guid.TryParse(d.Name, out _)).Select(folder =>
+        {
+            var files = Enum.GetValues<MultimediaForEnum>().Select(place => (Place: place, Folder: new DirectoryInfo(Path.Combine(folder.FullName, place.ToString()))))
+                .Where(p => p.Folder.Exists).SelectMany(p => p.Folder.GetFiles().OrderBy(f => f.Name, StringComparer.Ordinal).Select(f => (p.Place, File: f))).ToList();
+            return new StoredFolder(folder.Name.ToLowerInvariant(), files.Select(f => (f.Place, f.File.Name)).ToList(), files.Sum(f => f.File.Length),
+                files.Select(f => f.File.LastWriteTimeUtc).DefaultIfEmpty(folder.LastWriteTimeUtc).Max());
+        }).ToList(), cancellationToken);
+
+    public Task DeleteAsync(string multimediaId, CancellationToken cancellationToken = default)
+    {
+        var path = Path.Combine(_multimediaStoreOptions.RootPath, MultimediaIds.Checked(multimediaId));
+        if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        return Task.CompletedTask;
+    }
+
     public string CreateMultimedia()
     {
         var multimediaId = Guid.NewGuid().ToString(); // lower case, like the S3 keys

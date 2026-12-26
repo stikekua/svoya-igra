@@ -156,6 +156,20 @@
                     <Button Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0" Content="Обновить"
                             Style="{StaticResource secondaryButton}" Command="{Binding Current.View.OpenCommand}"/>
 
+                    <!--The screen is at work-->
+                    <ProgressBar IsIndeterminate="True" Height="3" BorderThickness="0" Background="Transparent" Foreground="{StaticResource color4}" Grid.Row="2" VerticalAlignment="Top" Margin="20,2,20,0">
+                        <ProgressBar.Style>
+                            <Style TargetType="ProgressBar">
+                                <Setter Property="Visibility" Value="Hidden"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Current.View.IsBusy}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ProgressBar.Style>
+                    </ProgressBar>
+
                     <!--Content section / Child views-->
                     <ContentControl Grid.Row="2"
                                     Margin="20,10,20,16"
