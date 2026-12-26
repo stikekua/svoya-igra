@@ -15,9 +15,9 @@ namespace SvoyaIgra.QuestionTool.ViewModel;
 /// <param name="Problem">Why there is no store.</param>
 public sealed record BotMedia(IMultimediaStore? Store, string Problem = "");
 
-public enum SubmissionFilter { Waiting, Returned, Approved, Rejected, All }
+public enum SubmissionFilter { Waiting, Returned, Accepted, All }
 
-/// <summary>Questions people sent to the Telegram bot: they are looked at and go to the bank, back to their author, or nowhere.</summary>
+/// <summary>Topics people sent to the Telegram bot: one is taken, its questions are marked, and it goes to the bank or back to its author as a whole.</summary>
 public partial class SubmissionsViewModel(ISubmissionService submissions, BotMedia botMedia, QuestionMedia media, BankState bank, IQuestionBankService bankService, ErrorStripViewModel errors)
     : ScreenViewModel(errors)
 {
@@ -34,7 +34,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     public IReadOnlyList<Option<QuestionDifficulty>> Levels => AllLevels;
 
     public IReadOnlyList<Option<SubmissionFilter>> Filters { get; } =
-        [new(SubmissionFilter.Waiting, "Ждут проверки"), new(SubmissionFilter.Returned, "На доработке"), new(SubmissionFilter.Approved, "Одобренные"), new(SubmissionFilter.Rejected, "Отклонённые"), new(SubmissionFilter.All, "Все")];
+        [new(SubmissionFilter.Waiting, "К ревизии"), new(SubmissionFilter.Returned, "К доработке"), new(SubmissionFilter.Accepted, "Принятые"), new(SubmissionFilter.All, "Все темы")];
 
     private Option<SubmissionFilter>? _show;
 
@@ -66,7 +66,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     [ObservableProperty]
     private string _status = "";
 
-    /// <summary>What the last decision did.</summary>
+    /// <summary>What was done last.</summary>
     [ObservableProperty]
     private string _result = "";
 
@@ -77,7 +77,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     public bool IsConfigured => submissions.IsConfigured;
 
     public string Hint => IsConfigured ? "" : "Этот компьютер не знает, где бот. Впишите в .env строку ConnectionStrings__SibotDbContext (PostgreSQL бота, "
-        + "роль, которой можно писать только решения), а для картинок и видео SibotMedia__Provider, SibotMedia__RootPath (папка для копий) и SibotMedia__S3__ServiceUrl, Bucket, AccessKey, "
+        + "отдельная роль, права для неё в README бота), а для картинок и видео SibotMedia__Provider, SibotMedia__RootPath (папка для копий) и SibotMedia__S3__ServiceUrl, Bucket, AccessKey, "
         + "SecretKey, потом запустите программу снова.";
 
     public override Task OpenAsync() => RunAsync(LoadAsync);
@@ -90,14 +90,10 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         var topics = await Task.Run(submissions.ReadAsync);
         var (folders, mediaProblem) = await ListMediaAsync(topics);
         var similar = await Task.Run(() => FindSimilar(topics, bank.Topics));
-        var inBank = bank.Topics.Where(t => t.Difficulty == TopicDifficulty.Round).SelectMany(t => t.Questions).ToLookup(q => QuestionKey.Of(q.Text, q.Answer), q => q.TopicId);
-
         var (oldTopics, oldRows) = (_all.ToDictionary(t => t.Topic.Id), _all.SelectMany(t => t.Rows).ToDictionary(r => r.Question.Id));
         _all = topics.Select(source =>
         {
-            var sentTo = source.Questions.Where(q => q.Status == SubmissionStatus.Approved).SelectMany(q => inBank[QuestionKey.Of(q.Text ?? "", q.Answer)])
-                .GroupBy(id => id).OrderByDescending(g => g.Count()).Select(g => (int?)g.Key).FirstOrDefault();
-            var topic = new SubmissionTopic(source, sentTo, bank.Topics, bank.Authors);
+            var topic = new SubmissionTopic(source, bank.Topics, bank.Authors);
             if (oldTopics.TryGetValue(topic.Topic.Id, out var oldTopic)) topic.TakeFrom(oldTopic);
             topic.Rows = source.Questions.Select(q =>
             {
@@ -143,8 +139,8 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     private static Dictionary<Guid, IReadOnlyList<string>> FindSimilar(IReadOnlyList<BotTopic> topics, IReadOnlyList<BankTopicDto> bankTopics)
     {
         var inBank = bankTopics.SelectMany(t => t.Questions.Select(q => (Topic: t, Question: q))).ToDictionary(x => x.Question.Id);
-        // An approved one is in the bank and found there. The Ids of the others are negative.
-        var sent = topics.SelectMany(t => t.Questions.Where(q => q.Status != SubmissionStatus.Approved).Select(q => (Topic: t, Question: q))).ToList();
+        // An accepted one is in the bank and found there. The Ids of the others are negative.
+        var sent = topics.Where(t => t.State != TopicState.Accepted).SelectMany(t => t.Questions.Select(q => (Topic: t, Question: q))).ToList();
         var items = inBank.Values.Select(x => new BankItem(x.Question.Id, x.Topic.Lang, x.Question.Type, x.Question.Text, x.Question.Answer))
             .Concat(sent.Select((x, i) => new BankItem(-i - 1, x.Topic.Lang, x.Question.Type, x.Question.Text ?? "", x.Question.Answer))).ToList();
         var found = SimilarQuestions.Find(items);
@@ -164,22 +160,15 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
 
     private void Filter()
     {
-        var order = Topics.SelectMany(t => t.Shown).Select(r => r.Question.Id).ToList();
-        foreach (var topic in _all)
-            topic.Shown = topic.Rows.Where(r => Show.Value switch
-            {
-                SubmissionFilter.Waiting => r.Question.IsWaiting,
-                SubmissionFilter.Returned => r.Question.Status == SubmissionStatus.Returned,
-                SubmissionFilter.Approved => r.Question.Status == SubmissionStatus.Approved,
-                SubmissionFilter.Rejected => r.Question.Status == SubmissionStatus.Rejected,
-                _ => true,
-            }).ToList();
-        Topics = _all.Where(t => t.Shown.Count > 0).ToList();
-        Status = $"Ждут проверки: {_all.SelectMany(t => t.Rows).Count(r => r.Question.IsWaiting)}";
-        // The same question, or the one that came after it: the user goes through them one by one.
-        var rows = Topics.SelectMany(t => t.Shown).ToDictionary(r => r.Question.Id);
-        var at = Selected == null ? -1 : order.IndexOf(Selected.Question.Id);
-        Selected = at < 0 ? null : order.Skip(at).Concat(order.Take(at).Reverse()).Select(id => rows.GetValueOrDefault(id)).FirstOrDefault(r => r != null);
+        Topics = _all.Where(t => Show.Value switch
+        {
+            SubmissionFilter.Waiting => t.IsWaiting,
+            SubmissionFilter.Returned => t.Topic.State == TopicState.Returned,
+            SubmissionFilter.Accepted => t.Topic.State == TopicState.Accepted,
+            _ => true,
+        }).ToList();
+        Status = $"К ревизии: {_all.Count(t => t.IsWaiting)}";
+        Selected = Selected == null ? null : Topics.SelectMany(t => t.Rows).FirstOrDefault(r => r.Question.Id == Selected.Question.Id);
         OnEdited(null, null);
     }
 
@@ -216,97 +205,150 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         }
     }
 
-    /// <summary>The questions of the current topic that need nobody's attention.</summary>
-    private List<SubmissionRow> Ready => Current?.Rows.Where(r => CanApprove(r) && r.Files.AnswerProblem.Length == 0).ToList() ?? [];
-
-    public string ApproveTopicLabel => Ready.Count == 0 ? "Одобрить тему" : $"Одобрить тему: {Ready.Count}";
-
-    private static bool CanApprove(SubmissionRow row) => row.Question.IsWaiting && row.Problems.Length == 0 && row.Topic.Problem.Length == 0;
-
     private void OnEdited(object? sender, PropertyChangedEventArgs? e)
     {
-        if (e?.PropertyName is nameof(SubmissionRow.IsSelected) or nameof(SubmissionTopic.IsExpanded)) return;
+        if (e?.PropertyName is nameof(SubmissionRow.IsSelected) or nameof(SubmissionTopic.IsExpanded) or nameof(SubmissionTopic.WhyNotAccepted) or nameof(SubmissionTopic.Subtitle)) return;
         if (sender != null) Confirmation.Cancel(); // it was about what was there before
-        OnPropertyChanged(nameof(ApproveTopicLabel));
+        if (sender is SubmissionRow row) row.Topic.OnRowChanged();
         OnBusyChanged();
     }
 
     protected override void OnBusyChanged()
     {
-        ApproveCommand.NotifyCanExecuteChanged();
-        ApproveTopicCommand.NotifyCanExecuteChanged();
-        ReturnCommand.NotifyCanExecuteChanged();
-        RejectCommand.NotifyCanExecuteChanged();
-        ReopenCommand.NotifyCanExecuteChanged();
+        foreach (var command in new IRelayCommand[] { TakeCommand, PostponeCommand, ReturnCommand, AcceptCommand, GoodCommand, FixCommand, RejectCommand }) command.NotifyCanExecuteChanged();
     }
 
-    private bool CanApproveSelected() => !IsBusy && Selected is { } row && CanApprove(row);
+    private bool IsOurs => !IsBusy && Current is { IsInReview: true };
 
-    [RelayCommand(CanExecute = nameof(CanApproveSelected))]
-    private Task ApproveAsync() => AskAndApproveAsync([Selected!]);
+    // ---- the topic ----
 
-    private bool CanApproveTopic() => !IsBusy && Ready.Count > 0;
+    private bool CanTake() => !IsBusy && Current is { CanTake: true };
 
-    [RelayCommand(CanExecute = nameof(CanApproveTopic))]
-    private Task ApproveTopicAsync() => AskAndApproveAsync(Ready);
+    /// <summary>From now on its author cannot change it. Also one that was given back and is wanted again.</summary>
+    [RelayCommand(CanExecute = nameof(CanTake))]
+    private Task TakeAsync() => MoveAsync(TopicState.InReview, null, "Тема у вас на ревизии");
 
-    private Task AskAndApproveAsync(IReadOnlyList<SubmissionRow> rows)
+    private bool CanPostpone() => IsOurs;
+
+    /// <summary>Back to those that wait; the marks stay.</summary>
+    [RelayCommand(CanExecute = nameof(CanPostpone))]
+    private Task PostponeAsync() => MoveAsync(TopicState.Submitted, null, "Тема снова ждёт, отметки сохранены");
+
+    private bool CanReturn() => IsOurs && (Current!.Note.Trim().Length > 0 || Current.Rows.Any(r => r.Question.Mark is QuestionMark.Fix or QuestionMark.Rejected));
+
+    /// <summary>To its author with the remarks.</summary>
+    [RelayCommand(CanExecute = nameof(CanReturn))]
+    private Task ReturnAsync()
     {
-        var topic = rows[0].Topic;
-        var warnings = new List<string>();
-        if (topic is { Target.Value: { } topicId, Author.Value: { } authorId } && bank.OpenGamesSpoiledBy(authorId, topicId) is { Count: > 0 } games)
-            warnings.Add($"{topic.Author.Name} играет в {string.Join(", ", games.Select(g => $"«{g.Name}»"))}, а тема стоит там на доске: с вопросом игрока её придётся заменить.");
-        if (rows.FirstOrDefault(r => r.Files.AnswerProblem.Length > 0) is { } lacking) warnings.Add($"Ответ будет без файла: {lacking.Files.AnswerProblem}.");
-        if (warnings.Count == 0) return StoreAsync(rows);
-        Confirmation.Ask(string.Join(" ", warnings), "Всё равно одобрить", () => StoreAsync(rows));
+        var topic = Current!;
+        Task Return() => MoveAsync(TopicState.Returned, topic.Note, "Отправлено автору");
+        if (topic.Rows.Count(r => r.HasEdits) is not (> 0 and var lost)) return Return();
+        Confirmation.Ask($"Вопросов с правкой или комментарием, но без отметки: {lost}. Это не сохранится.", "Всё равно отправить", Return);
         return Task.CompletedTask;
     }
 
-    private async Task StoreAsync(IReadOnlyList<SubmissionRow> rows)
+    private bool CanAccept() => IsOurs && Current!.WhyNotAccepted.Length == 0;
+
+    /// <summary>To the bank, except what was rejected. A question without a mark counts as good.</summary>
+    [RelayCommand(CanExecute = nameof(CanAccept))]
+    private Task AcceptAsync()
     {
-        var (done, known) = (0, 0);
-        var isStale = false;
-        Result = "";
+        var topic = Current!;
+        var warnings = new List<string>();
+        if (topic is { Target.Value: { } topicId, Author.Value: { } authorId } && bank.OpenGamesSpoiledBy(authorId, topicId) is { Count: > 0 } games)
+            warnings.Add($"{topic.Author.Name} играет в {string.Join(", ", games.Select(g => $"«{g.Name}»"))}, а тема стоит там на доске: с вопросом игрока её придётся заменить.");
+        if (topic.Wanted.Where(r => r.Files.AnswerProblem.Length > 0).Select(r => r.Price).ToList() is { Count: > 0 } lacking)
+            warnings.Add($"Ответы будут без файла ({string.Join(", ", lacking)}): {topic.Wanted.First(r => r.Files.AnswerProblem.Length > 0).Files.AnswerProblem}.");
+        if (warnings.Count == 0) return StoreAsync(topic);
+        Confirmation.Ask(string.Join(" ", warnings), "Всё равно принять", () => StoreAsync(topic));
+        return Task.CompletedTask;
+    }
+
+    private async Task StoreAsync(SubmissionTopic topic)
+    {
+        BankImportResult? stored = null;
         Files = []; // one that is played could not be fetched anew
-        await RunAsync(async () =>
+        var isMoved = await MoveAsync(TopicState.Accepted, topic.Note, "", async () =>
         {
-            var row = rows[0];
-            try
-            {
-                foreach (var next in rows)
-                {
-                    row = next;
-                    var (topic, question) = (row.Topic, row.Question);
-                    await submissions.DecideAsync(topic.Topic, question, SubmissionStatus.Approved, null, async () =>
-                    {
-                        // The folder comes first: if the bank refuses, it is one more that nobody uses, on the screen «Медиа».
-                        var files = botMedia.Store == null ? [] : new[] { (File: question.File, row.Files.QuestionProblem), (File: question.AnswerFile, row.Files.AnswerProblem) }
-                            .Where(f => f.File != null && f.Item2.Length == 0).Select(f => (f.File!.MultimediaId, f.File.For, f.File.Name)).ToList();
-                        var id = files.Count == 0 ? MultimediaIds.Empty : await media.CopyFromAsync(botMedia.Store!, row.Type.Value, files);
-                        // One the topic has already is not added again: that is also how a decision the bot did not take is repeated.
-                        known += (await Task.Run(() => bankService.ImportAsync(new BankImport(topic.Author.Value == null ? topic.NewAuthorName : topic.Author.Name, topic.Topic.Lang,
-                        [
-                            new BankImportTopic(topic.Target.Value, topic.IsNewTopic ? topic.NewName : topic.Target.Name, TopicDifficulty.Round,
-                                [new BankImportQuestion(row.Type.Value, row.Level.Value, row.Text.Trim(), row.Answer.Trim(), MultimediaIds.IsEmpty(id) ? null : id)], topic.Topic.Rounds),
-                        ])))).Added == 0 ? 1 : 0;
-                    });
-                    done++;
-                }
-            }
-            catch (Exception e)
-            {
-                isStale = e is BankRuleException; // its author has changed it: show that
-                if (rows.Count == 1) throw;
-                throw new InvalidOperationException($"{row.Price}, {row.Answer}: {e.GetBaseException().Message}");
-            }
-            finally
-            {
-                if (done > 0 || isStale) await LoadAsync();
-            }
+            // The folders come first: if the bank refuses, they are some more that nobody uses, on the screen «Медиа».
+            var questions = new List<BankImportQuestion>();
+            foreach (var row in topic.Wanted.ToList())
+                questions.Add(new BankImportQuestion(row.Type.Value, row.Level.Value, row.Text.Trim(), row.Answer.Trim(), await CopyMediaAsync(row)));
+            // What the topic has already is not added again: that is also how a move the bot did not take is repeated.
+            stored = await Task.Run(() => bankService.ImportAsync(new BankImport(topic.IsNewAuthor ? topic.NewAuthorName : topic.Author.Name, topic.Topic.Lang,
+                [new BankImportTopic(topic.Target.Value, topic.IsNewTopic ? topic.NewName : topic.Target.Name, TopicDifficulty.Round, questions, topic.Topic.Rounds)])));
         });
         if (Selected != null && Files.Count == 0) Loading = ShowFilesAsync(Selected);
-        var left = _all.FirstOrDefault(t => t.Topic.Id == rows[0].Topic.Topic.Id)?.Rows.Count(r => r.Question.IsWaiting) ?? 0;
-        Result = $"Одобрено: {done}{(known > 0 ? $", уже были в банке: {known}" : "")}{(left > 0 ? $", ждут ещё: {left}" : "")}";
+        if (!isMoved || stored == null) return;
+        var known = topic.Wanted.Count() - stored.Added;
+        Result = $"Принято вопросов: {topic.Wanted.Count()}{(known > 0 ? $", уже были в банке: {known}" : "")}";
+    }
+
+    /// <summary>The Id of its files in the store of the game; null: none.</summary>
+    private async Task<string?> CopyMediaAsync(SubmissionRow row)
+    {
+        var files = new[] { (row.Question.File, row.Files.QuestionProblem), (File: row.Question.AnswerFile, row.Files.AnswerProblem) }
+            .Where(f => f.File != null && f.Item2.Length == 0).Select(f => (f.File!.MultimediaId, f.File.For, f.File.Name)).ToList();
+        if (files.Count == 0 || botMedia.Store == null) return null;
+        var id = await media.CopyFromAsync(botMedia.Store, row.Type.Value, files);
+        return MultimediaIds.IsEmpty(id) ? null : id;
+    }
+
+    /// <summary>The topic moves and everything is read again, also when it was not any more where it was.</summary>
+    private async Task<bool> MoveAsync(TopicState to, string? note, string result, Func<Task>? together = null)
+    {
+        var topic = Current!.Topic;
+        Result = "";
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        return await RunAsync(async () =>
+        {
+            await ReloadingAsync(() => Task.Run(() => submissions.MoveAsync(topic, to, note, together)));
+            await LoadAsync();
+            Result = result;
+        });
+    }
+
+    private async Task ReloadingAsync(Func<Task> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (BankRuleException)
+        {
+            await LoadAsync();
+            throw;
+        }
+    }
+
+    // ---- its questions ----
+
+    private bool CanMark() => IsOurs;
+
+    private bool CanMarkGood() => IsOurs && Selected!.Problems.Length == 0;
+
+    private bool CanMarkFix() => IsOurs && !string.IsNullOrWhiteSpace(Selected!.Note);
+
+    /// <summary>With what was corrected in the fields. Its author cannot change it any more.</summary>
+    [RelayCommand(CanExecute = nameof(CanMarkGood))]
+    private Task GoodAsync() => MarkAsync(QuestionMark.Good, null, Selected!.Correction);
+
+    [RelayCommand(CanExecute = nameof(CanMarkFix))]
+    private Task FixAsync() => MarkAsync(QuestionMark.Fix, Selected!.Note.Trim(), null);
+
+    [RelayCommand(CanExecute = nameof(CanMark))]
+    private Task RejectAsync() => MarkAsync(QuestionMark.Rejected, string.IsNullOrWhiteSpace(Selected!.Note) ? null : Selected.Note.Trim(), null);
+
+    private async Task MarkAsync(QuestionMark mark, string? note, Correction? correction)
+    {
+        var row = Selected!;
+        Result = "";
+        if (!await RunAsync(() => ReloadingAsync(() => Task.Run(() => submissions.MarkAsync(row.Topic.Topic, row.Question.Id, mark, note, correction))))) return;
+        row.Marked(mark, note, correction);
+        // On to the next one that was not looked at, or was corrected.
+        var rows = row.Topic.Rows.ToList();
+        var at = rows.IndexOf(row);
+        if (rows.Skip(at + 1).Concat(rows.Take(at)).FirstOrDefault(r => r.Question.Mark is QuestionMark.None or QuestionMark.Fixed) is { } next) Selected = next;
     }
 
     private DateTime _closeAsked;
@@ -317,44 +359,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         var count = _all.SelectMany(t => t.Rows).Count(r => r.HasEdits);
         if (count == 0 || DateTime.UtcNow - _closeAsked < TimeSpan.FromSeconds(30)) return true;
         _closeAsked = DateTime.UtcNow;
-        Errors.Show($"На проверке исправлено и не одобрено вопросов: {count}. Закройте ещё раз, чтобы выйти без этих правок");
+        Errors.Show($"На проверке вопросов с правкой без отметки: {count}. Закройте ещё раз, чтобы выйти без этих правок");
         return false;
-    }
-
-    private bool CanReject() => !IsBusy && Selected is { Question.IsWaiting: true };
-
-    private bool CanReturn() => CanReject() && !string.IsNullOrWhiteSpace(Selected!.Note);
-
-    /// <summary>To its author, who corrects it in the bot; then it waits here again.</summary>
-    [RelayCommand(CanExecute = nameof(CanReturn))]
-    private Task ReturnAsync() => DecideAsync(SubmissionStatus.Returned, Selected!.Note, "Отправлено автору");
-
-    [RelayCommand(CanExecute = nameof(CanReject))]
-    private Task RejectAsync() => DecideAsync(SubmissionStatus.Rejected, Selected!.Note, "Отклонено");
-
-    private bool CanReopen() => !IsBusy && Selected is { Question.Status: SubmissionStatus.Rejected or SubmissionStatus.Returned };
-
-    /// <summary>Back to those that wait.</summary>
-    [RelayCommand(CanExecute = nameof(CanReopen))]
-    private Task ReopenAsync() => DecideAsync(SubmissionStatus.New, null, "Снова ждёт проверки");
-
-    private async Task DecideAsync(SubmissionStatus status, string? note, string result)
-    {
-        var (topic, question) = (Selected!.Topic.Topic, Selected.Question);
-        Result = "";
-        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
-        if (await RunAsync(async () =>
-            {
-                try
-                {
-                    await Task.Run(() => submissions.DecideAsync(topic, question, status, note));
-                }
-                catch (BankRuleException)
-                {
-                    await LoadAsync(); // its author has changed it
-                    throw;
-                }
-                await LoadAsync();
-            })) Result = result;
     }
 }

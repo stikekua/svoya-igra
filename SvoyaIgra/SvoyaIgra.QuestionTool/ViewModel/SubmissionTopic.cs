@@ -22,28 +22,46 @@ public partial class SubmissionRow : ObservableObject
 
     /// <summary>For the author: what to correct, or why not.</summary>
     [ObservableProperty] private string _note = "";
+
+    /// <summary>What the bot has; another one after a mark.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusName), nameof(Comment))]
+    private BotQuestion _question;
+
     private Option<QuestionType> _type;
     private Option<QuestionDifficulty> _level;
-    private readonly (string, string, string, QuestionType, QuestionDifficulty) _before;
+    private (string, string, string, QuestionType, QuestionDifficulty) _before;
 
     public SubmissionTopic Topic { get; }
-    public BotQuestion Question { get; }
     public SubmissionFiles Files { get; }
     public IReadOnlyList<string> Similar { get; }
 
     public SubmissionRow(SubmissionTopic topic, BotQuestion question, SubmissionFiles files, IReadOnlyList<string> similar)
     {
-        (Topic, Question, Files, Similar) = (topic, question, files, similar);
-        (_text, _answer) = (question.Text ?? "", question.Answer);
-        _type = SubmissionsViewModel.AllTypes.First(t => t.Value == question.Type);
-        var level = (QuestionDifficulty)question.Level;
-        _level = SubmissionsViewModel.AllLevels.FirstOrDefault(l => l.Value == level) ?? new Option<QuestionDifficulty>(level, BankCounts.PriceOf(level));
+        (Topic, _question, Files, Similar) = (topic, question, files, similar);
+        var now = question.Correction ?? AsSent(question);
+        (_text, _answer) = (now.Text, now.Answer);
+        _type = SubmissionsViewModel.AllTypes.FirstOrDefault(t => t.Value == now.Type) ?? new Option<QuestionType>(now.Type, BankCounts.TypeName(now.Type));
+        _level = SubmissionsViewModel.AllLevels.FirstOrDefault(l => l.Value == now.Level) ?? new Option<QuestionDifficulty>(now.Level, BankCounts.PriceOf(now.Level));
         _before = Now;
+    }
+
+    private static Correction AsSent(BotQuestion q) => new(q.Type, (QuestionDifficulty)q.Level, q.Text ?? "", q.Answer);
+
+    /// <summary>What is in the fields, if its author sent something else.</summary>
+    public Correction? Correction => new Correction(Type.Value, Level.Value, Text.Trim(), Answer.Trim()) is var now && now == AsSent(Question) ? null : now;
+
+    /// <summary>The bot has the mark and, with a good one, the correction.</summary>
+    public void Marked(QuestionMark mark, string? note, Correction? correction)
+    {
+        Note = "";
+        _before = mark == QuestionMark.Good ? Now : _before with { Item3 = "" };
+        Question = Question with { Mark = mark, Note = note, Correction = correction };
     }
 
     private (string, string, string, QuestionType, QuestionDifficulty) Now => (Text, Answer, Note, Type.Value, Level.Value);
 
-    /// <summary>The user corrected something or wrote to the author.</summary>
+    /// <summary>The user corrected something or wrote to the author, and did not mark the question.</summary>
     public bool HasEdits => Now != _before;
 
     public Option<QuestionType> Type
@@ -70,24 +88,24 @@ public partial class SubmissionRow : ObservableObject
     public string Price => BankCounts.PriceOf((QuestionDifficulty)Question.Level);
     public IconChar TypeIcon => QuestionNode.IconOf(Question.Type);
 
-    public string StatusName => Question.Status switch
+    public string StatusName => Question.Mark switch
     {
-        SubmissionStatus.New => "новый",
-        SubmissionStatus.Fixed => "исправлен",
-        SubmissionStatus.Returned => "на доработке",
-        SubmissionStatus.Approved => "одобрен",
-        _ => "отклонён",
+        QuestionMark.Good => "хорошо",
+        QuestionMark.Fix => "исправить",
+        QuestionMark.Fixed => "исправлен",
+        QuestionMark.Rejected => "не берём",
+        _ => "",
     };
 
-    /// <summary>What the author was told with the last decision.</summary>
-    public string Comment => Question.Note == null ? "" : Question.Status switch
+    /// <summary>What was written to the author about it.</summary>
+    public string Comment => Question.Note == null ? "" : Question.Mark switch
     {
-        SubmissionStatus.Fixed => "Просили исправить: ",
-        SubmissionStatus.Rejected => "Причина: ",
+        QuestionMark.Fixed => "Просили исправить: ",
+        QuestionMark.Rejected => "Причина: ",
         _ => "Автору: ",
     } + Question.Note;
 
-    /// <summary>Why it cannot be approved; empty: it can.</summary>
+    /// <summary>Why the bank cannot take it; empty: it can.</summary>
     public string Problems
     {
         get
@@ -110,7 +128,7 @@ public partial class SubmissionRow : ObservableObject
     public void TakeFrom(SubmissionRow old)
     {
         var (was, now) = (old.Question, Question);
-        if (!old.HasEdits || (was.Type, was.Level, was.Text, was.Answer, was.Status) != (now.Type, now.Level, now.Text, now.Answer, now.Status)) return;
+        if (!old.HasEdits || (was.Type, was.Level, was.Text, was.Answer, was.Correction) != (now.Type, now.Level, now.Text, now.Answer, now.Correction)) return;
         (Text, Answer, Note, Type, Level) = (old.Text, old.Answer, old.Note, old.Type, old.Level);
     }
 }
@@ -125,15 +143,15 @@ public partial class SubmissionTopic : ObservableObject
     [ObservableProperty] private bool _isExpanded = true;
     [ObservableProperty] private bool _isSelected;
 
-    /// <summary>The questions the filter lets through.</summary>
-    [ObservableProperty] private IReadOnlyList<SubmissionRow> _shown = [];
+    /// <summary>For the author: about the topic as a whole.</summary>
+    [ObservableProperty] private string _note = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Problem))]
+    [NotifyPropertyChangedFor(nameof(WhyNotAccepted))]
     private string _newName;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Problem))]
+    [NotifyPropertyChangedFor(nameof(WhyNotAccepted))]
     private string _newAuthorName;
 
     public BotTopic Topic { get; }
@@ -143,21 +161,19 @@ public partial class SubmissionTopic : ObservableObject
     public IReadOnlyList<Option<int?>> Targets { get; }
     public IReadOnlyList<Option<int?>> Authors { get; }
 
-    /// <param name="sentTo">The topic of the bank its approved questions are in.</param>
-    public SubmissionTopic(BotTopic topic, int? sentTo, IReadOnlyList<BankTopicDto> bank, IReadOnlyList<AuthorDto> authors)
+    public SubmissionTopic(BotTopic topic, IReadOnlyList<BankTopicDto> bank, IReadOnlyList<AuthorDto> authors)
     {
         Topic = topic;
         (_newName, _newAuthorName) = (Topic.Name.Trim(), Topic.AuthorName.Trim());
         Targets = [new(null, "Новая тема"), .. bank.Where(t => t.Difficulty == TopicDifficulty.Round && t.Lang == Topic.Lang).Select(t => new Option<int?>(t.Id, t.Name))];
         Authors = [new(null, "Новый автор"), .. authors.Select(a => new Option<int?>(a.Id, a.Name))];
-        _target = Default(Targets, sentTo, NewName);
-        _author = Default(Authors, null, NewAuthorName);
+        _target = Default(Targets, NewName);
+        _author = Default(Authors, NewAuthorName);
         (_defaultTarget, _defaultAuthor) = (_target.Value, _author.Value);
     }
 
-    private static Option<int?> Default(IReadOnlyList<Option<int?>> options, int? known, string name) =>
-        options.FirstOrDefault(o => known != null && o.Value == known)
-        ?? options.Skip(1).FirstOrDefault(o => string.Equals(o.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)) ?? options[0];
+    private static Option<int?> Default(IReadOnlyList<Option<int?>> options, string name) =>
+        options.Skip(1).FirstOrDefault(o => string.Equals(o.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)) ?? options[0];
 
     public Option<int?> Target
     {
@@ -166,7 +182,7 @@ public partial class SubmissionTopic : ObservableObject
         {
             if (value == null || !SetProperty(ref _target, value)) return;
             OnPropertyChanged(nameof(IsNewTopic));
-            OnPropertyChanged(nameof(Problem));
+            OnPropertyChanged(nameof(WhyNotAccepted));
         }
     }
 
@@ -177,25 +193,60 @@ public partial class SubmissionTopic : ObservableObject
         {
             if (value == null || !SetProperty(ref _author, value)) return;
             OnPropertyChanged(nameof(IsNewAuthor));
-            OnPropertyChanged(nameof(Problem));
+            OnPropertyChanged(nameof(WhyNotAccepted));
         }
     }
 
     public bool IsNewTopic => Target.Value == null;
     public bool IsNewAuthor => Author.Value == null;
     public string Name => Topic.Name;
-    public string Counter => $"{Topic.AuthorName} · {Shown.Count}";
-    public string Subtitle => $"{Topic.AuthorName} · {Topic.Lang}{(Topic.Rounds == TopicRounds.Any ? "" : $" · раунд {(int)Topic.Rounds}")} · цены: {string.Join(", ", Topic.Questions.Select(q => BankCounts.PriceOf((QuestionDifficulty)q.Level)).Distinct())}";
+    public string Counter => $"{Topic.AuthorName} · {StateName}";
 
-    partial void OnShownChanged(IReadOnlyList<SubmissionRow> value) => OnPropertyChanged(nameof(Counter));
+    public string StateName => Topic.State switch
+    {
+        TopicState.Submitted => "к ревизии",
+        TopicState.InReview => "ревизия",
+        TopicState.Returned => "к доработке",
+        _ => "принято",
+    };
 
-    /// <summary>Why nothing of it can go to the bank as something new; empty: it can.</summary>
-    public string Problem => string.Join("; ", new[]
+    /// <summary>It is ours: marks and corrections can be made.</summary>
+    public bool IsInReview => Topic.State == TopicState.InReview;
+    public bool IsWaiting => Topic.State is TopicState.Submitted or TopicState.InReview;
+    public bool CanTake => Topic.State is TopicState.Submitted or TopicState.Returned;
+
+    /// <summary>What goes to the bank with it.</summary>
+    public IEnumerable<SubmissionRow> Wanted => Rows.Where(r => r.Question.Mark != QuestionMark.Rejected);
+
+    public string Subtitle
+    {
+        get
+        {
+            var missing = SubmissionsViewModel.AllLevels.Where(l => Wanted.All(r => r.Level.Value != l.Value)).Select(l => l.Name).ToList();
+            return $"{Topic.AuthorName} · {Topic.Lang}{(Topic.Rounds == TopicRounds.Any ? "" : $" · раунд {(int)Topic.Rounds}")} · {StateName}{(missing.Count == 0 ? "" : $" · нет цен: {string.Join(", ", missing)}")}";
+        }
+    }
+
+    /// <summary>What its author was told the last time.</summary>
+    public string Comment => Topic.StateNote == null ? "" : $"Автору о теме: {Topic.StateNote}";
+
+    /// <summary>Why it cannot go to the bank now; empty: it can.</summary>
+    public string WhyNotAccepted => !IsInReview ? "" : string.Join("; ", new[]
     {
         Language.SupportedLangs.Contains(Topic.Lang) ? "" : $"языка «{Topic.Lang}» в банке нет",
         IsNewTopic ? NameProblem(NewName, "имя темы") : "",
         IsNewAuthor ? NameProblem(NewAuthorName, "имя автора") : "",
+        Rows.Count(r => r.Question.Mark == QuestionMark.Fix) is > 0 and var fix ? $"нужно исправить: {fix}" : "",
+        Wanted.Where(r => r.Question.Mark != QuestionMark.Fix && r.Problems.Length > 0).Select(r => r.Price).Distinct().ToList() is { Count: > 0 } prices ? $"с замечаниями: {string.Join(", ", prices)}" : "",
+        Wanted.Any() ? "" : "ни одного вопроса не берём",
     }.Where(p => p.Length > 0));
+
+    /// <summary>A mark or a field of a question has changed.</summary>
+    public void OnRowChanged()
+    {
+        OnPropertyChanged(nameof(WhyNotAccepted));
+        OnPropertyChanged(nameof(Subtitle));
+    }
 
     private static string NameProblem(string? name, string what) => name?.Trim().Length switch
     {
@@ -208,6 +259,7 @@ public partial class SubmissionTopic : ObservableObject
     public void TakeFrom(SubmissionTopic old)
     {
         IsExpanded = old.IsExpanded;
+        if (IsWaiting) Note = old.Note; // otherwise it was sent
         if (old.Target.Value != old._defaultTarget) Target = Targets.FirstOrDefault(t => t.Value == old.Target.Value)!;
         if (old.Author.Value != old._defaultAuthor) Author = Authors.FirstOrDefault(a => a.Value == old.Author.Value)!;
         if (old.Topic.Name == Topic.Name) NewName = old.NewName;

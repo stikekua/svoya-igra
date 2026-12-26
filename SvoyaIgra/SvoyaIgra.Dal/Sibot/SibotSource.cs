@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SvoyaIgra.Dal.Dto;
@@ -18,74 +19,91 @@ public sealed class SibotSource(IDbContextFactory<SibotDbContext>? dbContextFact
         List<SibotTopic> topics;
         try
         {
-            topics = await db.Set<SibotTopic>().AsNoTracking().Include(t => t.User).Include(t => t.Questions).ThenInclude(q => q.Review).ToListAsync();
+            topics = await db.Set<SibotTopic>().AsNoTracking().Where(t => t.Status != SibotTopic.Draft).Include(t => t.User).Include(t => t.Questions).ThenInclude(q => q.Review).ToListAsync();
         }
-        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InsufficientPrivilege)
+        catch (PostgresException e) when (e.SqlState is PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.InsufficientPrivilege)
         {
             throw new BankRuleException($"Таблицы бота не читаются: {e.MessageText}. Нужна база бота с его последней миграцией и права на неё");
         }
         return topics.OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(t => t.Id)
-            .Select(t => new BotTopic(t.Id, t.Name, t.Language, t.Difficulty, t.UserId, NameOf(t.User),
+            .Select(t => new BotTopic(t.Id, t.Name, t.Language, t.Difficulty, t.UserId, NameOf(t.User), StateOf(t.Status), t.StatusAt, t.StatusNote,
                 t.Questions.OrderBy(q => q.Difficulty).ThenBy(q => q.CreatedAt).ThenBy(q => q.Id).Select(QuestionOf).ToList())).ToList();
     }
 
-    public async Task DecideAsync(BotTopic topic, BotQuestion question, SubmissionStatus status, string? note = null, Func<Task>? together = null)
+    public Task MoveAsync(BotTopic topic, TopicState to, string? note = null, Func<Task>? together = null) => WithTopicAsync(topic, to, async (db, now) =>
+    {
+        // A note of the last round stays for the reviewer until there is another one.
+        if (to is TopicState.Returned or TopicState.Accepted)
+        {
+            note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+            await db.Set<SibotTopic>().Where(t => t.Id == topic.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.StatusNote, note));
+        }
+        await db.Set<SibotTopic>().Where(t => t.Id == topic.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.StatusAt, now).SetProperty(t => t.NotifiedAt, (DateTime?)null));
+        if (together != null) await together();
+    });
+
+    public Task MarkAsync(BotTopic topic, Guid questionId, QuestionMark mark, string? note = null, Correction? correction = null) =>
+        topic.State != TopicState.InReview ? throw new BankRuleException("Сначала возьмите тему на ревизию") : WithTopicAsync(topic, TopicState.InReview, async (db, now) =>
+        {
+            var review = await db.Set<SibotReview>().FirstOrDefaultAsync(r => r.QuestionId == questionId) ?? db.Add(new SibotReview { QuestionId = questionId }).Entity;
+            (review.Mark, review.Note, review.Correction, review.ReviewedAt) =
+                (NameOf(mark), string.IsNullOrWhiteSpace(note) ? null : note.Trim(), correction == null ? null : JsonSerializer.Serialize(correction), now);
+            await db.SaveChangesAsync();
+        });
+
+    /// <summary>
+    /// The update locks the topic until the end, as the bot does before it changes anything of it: whoever comes second sees what
+    /// the first has done.
+    /// </summary>
+    private async Task WithTopicAsync(BotTopic topic, TopicState to, Func<SibotDbContext, DateTime, Task> change)
     {
         if (dbContextFactory == null) throw new InvalidOperationException("The bot is not configured");
         await using var db = await dbContextFactory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await CheckAsync(db, topic, question, withReview: true);
-
-        var review = await db.Set<SibotReview>().FirstOrDefaultAsync(r => r.QuestionId == question.Id) ?? db.Add(new SibotReview { QuestionId = question.Id }).Entity;
-        (review.Status, review.Note, review.NotifiedAt) = (NameOf(status), string.IsNullOrWhiteSpace(note) ? null : note.Trim(), null);
-        // The clock of the bot's server: the bot counts the time to take a decision back from it.
-        review.ReviewedAt = await db.Database.SqlQuery<DateTime>($"""SELECT now() AT TIME ZONE 'utc' AS "Value" """).SingleAsync();
-        try
-        {
-            await db.SaveChangesAsync(); // what cannot be written fails before anything else is done
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            throw new BankRuleException(Changed); // decided about in another window
-        }
-        // The bot locks a question to edit it, so an edit that came first is there now, and a later one waits for the end of this.
-        await CheckAsync(db, topic, question, withReview: false);
-        if (together != null) await together();
+        var (from, into) = (NameOf(topic.State), NameOf(to));
+        if (await db.Set<SibotTopic>().Where(t => t.Id == topic.Id && t.Status == from && t.StatusAt == topic.StateAt).ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, into)) == 0)
+            throw new BankRuleException("Тема в боте уже в другом состоянии: посмотрите её ещё раз");
+        // The clock of the bot's server: the bot counts the minute before it tells the author from it.
+        await change(db, await db.Database.SqlQuery<DateTime>($"""SELECT now() AT TIME ZONE 'utc' AS "Value" """).SingleAsync());
         await transaction.CommitAsync();
     }
 
-    private const string Changed = "Вопрос в боте изменился, пока он был на экране: посмотрите его ещё раз";
-
-    private static async Task CheckAsync(SibotDbContext db, BotTopic topic, BotQuestion question, bool withReview)
-    {
-        var stored = await db.Set<SibotQuestion>().AsNoTracking().Include(q => q.Review).FirstOrDefaultAsync(q => q.Id == question.Id)
-            ?? throw new BankRuleException("Автор удалил этот вопрос в боте");
-        var now = QuestionOf(stored);
-        if (!withReview) now = now with { Status = question.Status, Note = question.Note, ReviewedAt = question.ReviewedAt }; // that is written already
-        var isSameTopic = await db.Set<SibotTopic>().AnyAsync(t => t.Id == stored.TopicId && t.Name == topic.Name && t.Language == topic.Lang && t.Difficulty == topic.Round);
-        if (now != question || !isSameTopic) throw new BankRuleException(Changed);
-    }
-
     private static BotQuestion QuestionOf(SibotQuestion q) => new(q.Id, TypeOf(q.Type), q.Difficulty, q.Text, q.Answer,
-        FileOf(q.MediaPath, MultimediaForEnum.Question, q.MediaFileId), FileOf(q.AnswerMediaPath, MultimediaForEnum.Answer, q.AnswerMediaFileId),
-        StatusOf(q.Review), q.Review?.Note, q.Review == null ? null : DateTime.SpecifyKind(q.Review.ReviewedAt, DateTimeKind.Utc));
+        FileOf(q.MediaPath, MultimediaForEnum.Question), FileOf(q.AnswerMediaPath, MultimediaForEnum.Answer), MarkOf(q.Review?.Mark), q.Review?.Note,
+        q.Review?.Correction is { } json ? JsonSerializer.Deserialize<Correction>(json) : null);
 
-    private static SubmissionStatus StatusOf(SibotReview? review) => review?.Status switch
+    private static TopicState StateOf(string status) => status switch
     {
-        SibotReview.Returned => SubmissionStatus.Returned,
-        SibotReview.Approved => SubmissionStatus.Approved,
-        SibotReview.Rejected => SubmissionStatus.Rejected,
-        SibotReview.Waiting when review.Note != null => SubmissionStatus.Fixed,
-        _ => SubmissionStatus.New,
+        SibotTopic.InReview => TopicState.InReview,
+        SibotTopic.Returned => TopicState.Returned,
+        SibotTopic.Accepted => TopicState.Accepted,
+        _ => TopicState.Submitted,
     };
 
-    private static string NameOf(SubmissionStatus status) => status switch
+    private static string NameOf(TopicState state) => state switch
     {
-        SubmissionStatus.Returned => SibotReview.Returned,
-        SubmissionStatus.Approved => SibotReview.Approved,
-        SubmissionStatus.Rejected => SibotReview.Rejected,
-        SubmissionStatus.New => SibotReview.Waiting,
-        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Only the bot says that a question was corrected"),
+        TopicState.Submitted => SibotTopic.Submitted,
+        TopicState.InReview => SibotTopic.InReview,
+        TopicState.Returned => SibotTopic.Returned,
+        _ => SibotTopic.Accepted,
+    };
+
+    private static QuestionMark MarkOf(string? mark) => mark switch
+    {
+        SibotReview.Good => QuestionMark.Good,
+        SibotReview.Fix => QuestionMark.Fix,
+        SibotReview.Fixed => QuestionMark.Fixed,
+        SibotReview.Rejected => QuestionMark.Rejected,
+        _ => QuestionMark.None,
+    };
+
+    private static string NameOf(QuestionMark mark) => mark switch
+    {
+        QuestionMark.Good => SibotReview.Good,
+        QuestionMark.Fix => SibotReview.Fix,
+        QuestionMark.Rejected => SibotReview.Rejected,
+        _ => throw new ArgumentOutOfRangeException(nameof(mark), mark, "Not for the reviewer to say"),
     };
 
     private static string NameOf(SibotUser user) => new[] { user.Fullname, user.Username }.FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))?.Trim() ?? $"Telegram {user.Id}";
@@ -101,11 +119,11 @@ public sealed class SibotSource(IDbContextFactory<SibotDbContext>? dbContextFact
     /// "&lt;id&gt;/Question/question.jpg". Rows from before the bot had S3 begin with "data/multimedia" and have the separators of the machine
     /// that wrote them. The Id is that of the key: in old rows it is not the one of the question.
     /// </summary>
-    private static BotFile? FileOf(string? path, MultimediaForEnum place, string? version)
+    private static BotFile? FileOf(string? path, MultimediaForEnum place)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
         var parts = path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
         // What is no such key is shown as a file that is not there.
-        return parts is [.., var id, _, var name] ? new BotFile(id.ToLowerInvariant(), place, name, version) : new BotFile("", place, path, version);
+        return parts is [.., var id, _, var name] ? new BotFile(id.ToLowerInvariant(), place, name) : new BotFile("", place, path);
     }
 }

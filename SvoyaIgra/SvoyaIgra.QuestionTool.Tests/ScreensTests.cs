@@ -74,9 +74,9 @@ public sealed class ScreensTests
         // Something for every block of the screen: a question that was corrected, with files, one with a problem and one like another.
         var bot = new FakeSubmissions();
         var files = store.Folder("Question/question.bmp", "Answer/answer.mp3");
-        bot.Topic("Кино", FakeSubmissions.Question("Вопрос о кино 1", 1, QuestionType.Picture, first.Answer, files, files, SubmissionStatus.Fixed, "Картинка слишком тёмная"),
+        bot.Topic("Кино", FakeSubmissions.Question("Вопрос о кино 1", 1, QuestionType.Picture, first.Answer, files, files, QuestionMark.Fixed, "Картинка слишком тёмная"),
             FakeSubmissions.Question(null, 2), FakeSubmissions.Question("Ещё вопрос", 3));
-        bot.Topic("Море", FakeSubmissions.Question("Самое солёное море?", 1));
+        bot.Topic("Море", TopicState.Submitted, FakeSubmissions.Question("Самое солёное море?", 1));
         var submissions = new SubmissionsViewModel(bot, new BotMedia(store), new QuestionMedia(store), state, _bank, _errors);
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
             topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions);
@@ -94,7 +94,7 @@ public sealed class ScreensTests
             if (topics.MergeCommand.CanExecute(null)) topics.MergeCommand.Execute(null);
             if (submissions.Topics.Count > 0)
             {
-                submissions.Selected = submissions.Topics[0].Shown[0];
+                submissions.Selected = submissions.Topics[0].Rows[0];
                 Wait(submissions.Loading);
             }
             if (questions.Topics.Count > 0) questions.Topics[0].IsExpanded = true;
@@ -114,7 +114,7 @@ public sealed class ScreensTests
         }
         // The fields of the bot's questions follow the selection and lose nothing on the way.
         Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Submissions)));
-        foreach (var row in submissions.Topics.SelectMany(t => t.Shown).ToList())
+        foreach (var row in submissions.Topics.SelectMany(t => t.Rows).ToList())
         {
             var (target, author, type, level) = (row.Topic.Target, row.Topic.Author, row.Type, row.Level);
             submissions.Selected = row;
