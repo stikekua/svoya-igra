@@ -2,6 +2,14 @@ using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.Dal.Dto;
 
+/// <summary>The sessions GameSmoke plays by itself in the database it is pointed at: nobody heard a question there.</summary>
+internal static class AutomaticGames
+{
+    private const string Name = "Smoke";
+
+    public static bool Has(string? sessionName) => sessionName == Name || sessionName?.StartsWith(Name + " ", StringComparison.Ordinal) == true;
+}
+
 /// <summary>What the games know about the questions of the bank.</summary>
 public sealed record BankGamesDto(IReadOnlyList<BankGameDto> Games, IReadOnlyList<QuestionUseDto> Uses, IReadOnlyList<QuestionRemarkDto> Notes)
 {

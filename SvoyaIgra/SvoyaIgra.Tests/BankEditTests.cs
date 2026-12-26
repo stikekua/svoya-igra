@@ -187,6 +187,24 @@ public abstract class BankEditTests<TDb>(TDb db) : DalTestBase<TDb>(db) where TD
         Assert.Equal((questions[0].Id, "Опечатка"), (Assert.Single(games.Notes).QuestionId, games.Notes[0].Text)); // not the automatic one of the patch
     }
 
+    [Theory]
+    [InlineData("Smoke", false)]
+    [InlineData("Smoke away 0028", false)]
+    [InlineData("Smokey night", true)]
+    [InlineData("Рождество 2026", true)]
+    public async Task Games_of_the_automatic_run_nobody_played_do_not_count(string name, bool counts)
+    {
+        var (a, b) = (await Seed.RoundTopicAsync("A", levels: [1]), await Seed.RoundTopicAsync("B", levels: [1]));
+        var bank = await Dal.Bank.GetBankAsync();
+        await GameAsync(name, (a, bank[0].Questions[0].Id), (b, bank[1].Questions[0].Id));
+
+        var games = await Dal.Bank.GetGamesAsync();
+
+        Assert.Equal((counts, counts), (games.Games.Count == 1, games.Uses.Count == 2));
+        if (counts) await Assert.ThrowsAsync<BankRuleException>(() => Dal.Topics.MergeTopicsAsync(a, b));
+        else await Dal.Topics.MergeTopicsAsync(a, b);
+    }
+
     [Fact]
     public async Task An_import_brings_the_rounds_of_a_new_topic_and_updates_a_question()
     {

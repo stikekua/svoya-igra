@@ -87,7 +87,8 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var cells = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.QuestionId != null).ToListAsync();
         var ids = cells.Select(c => c.SessionId).ToHashSet();
-        var sessions = (await db.Set<GameSession>().AsNoTracking().ToListAsync()).Where(s => ids.Contains(s.Id)).ToList();
+        var sessions = (await db.Set<GameSession>().AsNoTracking().ToListAsync()).Where(s => ids.Contains(s.Id) && !AutomaticGames.Has(s.Name)).ToList();
+        ids = sessions.Select(s => s.Id).ToHashSet();
         var people = await db.Set<Person>().AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name);
         var members = (await db.Set<GameSessionTeamMember>().AsNoTracking().ToListAsync()).ToLookup(m => m.SessionId, m => m.PersonId);
         var notes = await db.Set<GameSessionNote>().AsNoTracking().Where(n => n.QuestionId != null && n.Kind == (int)NoteKind.Host).ToListAsync();
@@ -100,7 +101,7 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                     members[s.Id].Concat(s.HostPersonId is { } host ? [host] : Array.Empty<int>()).Distinct().Where(people.ContainsKey)
                         .Select(id => new GamePersonDto(id, people[id])).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
             }).OrderByDescending(g => g.Date).ToList(),
-            cells.Select(c => new QuestionUseDto(c.SessionId, c.QuestionId!.Value, c.PlayedAt, c.TextOverride, c.AnswerOverride)).ToList(),
+            cells.Where(c => ids.Contains(c.SessionId)).Select(c => new QuestionUseDto(c.SessionId, c.QuestionId!.Value, c.PlayedAt, c.TextOverride, c.AnswerOverride)).ToList(),
             notes.Where(n => ids.Contains(n.SessionId)).OrderBy(n => n.At).ThenBy(n => n.Seq)
                 .Select(n => new QuestionRemarkDto(n.SessionId, n.QuestionId!.Value, n.At, n.Text)).ToList());
     }

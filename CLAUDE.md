@@ -125,11 +125,17 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
   - New Ids are lower-case GUIDs; old ones in the database are upper case, so compare Ids case-insensitively.
 
 ### Question tool
-Design in `docs/plans/2026-12-26-question-tool.md`. Its UI is in Russian. Editing and deleting texts, topics and authors is step 2, not there yet.
+Design in `docs/plans/2026-12-26-question-tool.md` (step 1) and `2026-12-26-question-tool-2.md` (step 2). Its UI is in Russian.
 - Screens are `ScreenViewModel`s (`RunAsync`: busy flag, errors to `ErrorStripViewModel`, never a MessageBox), opened by the menu or through `INavigator`. `BankState` holds the bank all of them show and checks in the background which questions lack a file.
 - A change of media never edits a folder: `MultimediaProvider/Services/QuestionMedia` builds a new folder under a new Id and the question is switched to it, because questions share Ids and a game may be playing from the old one. Old folders stay (`Взять готовую папку…` lists those no question uses).
 - `Shared/Rules/QuestionFiles` says which kind of file each question type shows, `Shared/Rules/QuestionKey` when two questions are the same (text and answer, ignoring case and white space).
 - Import (`ImportCSV/Sets`): `CsvSetReader` reports every error with its line, `ImportPlan` is what the screen shows and what is then written, `SetImporter` copies `media/<Id>/<Question|Answer>/` beside the CSV first and then calls `IQuestionBankService.ImportAsync` (one `SaveChanges`). Questions join an existing topic of the same name, language and kind; known ones are skipped or only get missing media.
+- Editing: `QuestionEditViewModel` keeps what is not saved as a draft per question (a new question has a negative Id until it is stored). After a write `BankState.PutAsync` / `Remove` change the bank in memory and tell the screens. `ConfirmationViewModel` asks before what cannot be taken back. Refusals of the Dal are `BankRuleException`, in Russian; `Shared/Rules/QuestionCheck` says what keeps a question from being stored.
+- A question on the board of a game that is not over can be moved or deleted only after a confirmation; merging topics (`ITopicService.MergeTopicsAsync`) moves the boards along and is refused when both are on one such board.
+- `IQuestionBankService.GetGamesAsync`: where a question was opened (`PlayedAt`), who heard it (players and host), the hosts' notes and the text patches of games, which one click takes into the bank. Sessions named "Smoke" or "Smoke …" (GameSmoke) do not count.
+- `Shared/Rules/SimilarQuestions`: the same answer or nearly the same text in one language.
+- The preview (`PreviewWindow`, `PreviewViewModel`) shows the views of `SvoyaIgra.Game` with the tool's own data context, so the names of its properties are those of `GameViewModel`; renaming what `TextQuestion`, `PictureQuestion`, `OptionsQuestion`, `MusicalQuestion` or `AnswerScreen` bind to breaks it (`ScreensTests` sees it). The Game's content files are not copied beside the tool.
+- Export (`SetExporter`) writes the shown questions as a CSV set with the optional columns `Rounds` and `Key` (`<Id>-<QuestionKey.Fingerprint>`): on import a question whose fingerprint is still the same is updated, any other row is read as a plain one.
 - `IMultimediaStore.ListAsync` asks the server and throws when it cannot be reached; `ListMultimedia` may answer from the cache (for the game).
 
 ### Buzzer buttons: firmware ↔ PC protocol

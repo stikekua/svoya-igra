@@ -127,6 +127,6 @@ public class TopicService : ITopicService
         var games = await db.Set<GameSession>().Where(s => s.FinishedAt == null && db.Set<GameSessionCell>().Any(c => c.SessionId == s.Id
                 && (c.TopicId == topicId || db.Set<Question>().Any(q => q.Id == c.QuestionId && q.TopicId == topicId))))
             .Select(s => new { s.Id, s.Name, s.CreatedAt }).ToListAsync();
-        return games.Select(g => (g.Id, g.Name ?? $"{g.CreatedAt.ToLocalTime():dd.MM.yyyy}")).ToList();
+        return games.Where(g => !AutomaticGames.Has(g.Name)).Select(g => (g.Id, g.Name ?? $"{g.CreatedAt.ToLocalTime():dd.MM.yyyy}")).ToList();
     }
 }
