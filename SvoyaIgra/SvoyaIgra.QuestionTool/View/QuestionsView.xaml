@@ -4,7 +4,128 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:viewModel="clr-namespace:SvoyaIgra.QuestionTool.ViewModel"
+             xmlns:fa="http://schemas.awesome.incremented/wpf/xaml/fontawesome.sharp"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="800" d:DataContext="{d:DesignInstance viewModel:QuestionsViewModel}">
-    <Grid/>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="400" MinWidth="300"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*" MinWidth="400"/>
+        </Grid.ColumnDefinitions>
+        <GridSplitter Grid.Column="1" Width="12" HorizontalAlignment="Center" Background="Transparent"/>
+
+        <DockPanel>
+            <TextBox DockPanel.Dock="Top" Tag="Поиск по теме, вопросу и ответу"
+                     Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}"/>
+            <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,8,-8,0">
+                <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}" DisplayMemberPath="Name" Margin="0,0,8,0"/>
+                <ComboBox ItemsSource="{Binding Authors}" SelectedItem="{Binding Author}" DisplayMemberPath="Name" Margin="0,0,8,0"/>
+                <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Lang}" DisplayMemberPath="Name" Margin="0,0,8,0"/>
+            </UniformGrid>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,8,0,8">
+                <ToggleButton Style="{StaticResource secondaryButton}" IsChecked="{Binding OnlyWithoutMedia}" Content="Без медиа"/>
+                <ToggleButton Style="{StaticResource secondaryButton}" IsChecked="{Binding OnlyIncomplete}" Content="Неполные темы"/>
+            </WrapPanel>
+            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource fieldLabel}" Margin="0,8,0,0"/>
+
+            <TreeView ItemsSource="{Binding Topics}" SelectedItemChanged="OnSelectedItemChanged" Background="Transparent" BorderThickness="0"
+                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <TreeView.Resources>
+                    <HierarchicalDataTemplate DataType="{x:Type viewModel:TopicNode}" ItemsSource="{Binding Questions}">
+                        <DockPanel Height="32" Background="Transparent" MouseLeftButtonUp="OnTopicClick">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Counter}" FontSize="13" VerticalAlignment="Center" Margin="8,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource dimTextColor}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsIncomplete}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource warningColor}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </HierarchicalDataTemplate>
+                    <DataTemplate DataType="{x:Type viewModel:QuestionNode}">
+                        <DockPanel Height="30" ToolTip="{Binding Question.Text}">
+                            <TextBlock Text="{Binding Price}" Width="48" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource dimTextColor}"/>
+                            <fa:IconImage DockPanel.Dock="Right" Icon="{Binding TypeIcon}" Width="15" Height="15" Margin="8,0" ToolTip="{Binding TypeName}"
+                                          Foreground="{StaticResource dimTextColor}"/>
+                            <fa:IconImage DockPanel.Dock="Right" Icon="TriangleExclamation" Width="15" Height="15" ToolTip="Нет файла, который игра может показать"
+                                          Foreground="{StaticResource warningColor}">
+                                <fa:IconImage.Style>
+                                    <Style TargetType="fa:IconImage">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding LacksMedia}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </fa:IconImage.Style>
+                            </fa:IconImage>
+                            <TextBlock Text="{Binding Question.Answer}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </TreeView.Resources>
+                <TreeView.ItemContainerStyle>
+                    <Style TargetType="TreeViewItem">
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded}"/>
+                        <Setter Property="IsSelected" Value="{Binding IsSelected}"/>
+                        <Setter Property="Foreground" Value="{StaticResource textColor}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="TreeViewItem">
+                                    <StackPanel>
+                                        <Border x:Name="row" CornerRadius="4" Background="Transparent">
+                                            <DockPanel>
+                                                <ToggleButton x:Name="arrow" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                                              ClickMode="Press" Width="24" Focusable="False">
+                                                    <ToggleButton.Template>
+                                                        <ControlTemplate TargetType="ToggleButton">
+                                                            <Border Background="Transparent">
+                                                                <Path x:Name="path" Data="M0,0 L4,4 L0,8" Stroke="{StaticResource dimTextColor}" StrokeThickness="1.5"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="path" Property="RenderTransform">
+                                                                        <Setter.Value><RotateTransform Angle="90"/></Setter.Value>
+                                                                    </Setter>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </ToggleButton.Template>
+                                                </ToggleButton>
+                                                <ContentPresenter x:Name="PART_Header" ContentSource="Header"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <ItemsPresenter x:Name="children" Visibility="Collapsed"/>
+                                    </StackPanel>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsExpanded" Value="True">
+                                            <Setter TargetName="children" Property="Visibility" Value="Visible"/>
+                                        </Trigger>
+                                        <Trigger Property="HasItems" Value="False">
+                                            <Setter TargetName="arrow" Property="Visibility" Value="Hidden"/>
+                                        </Trigger>
+                                        <Trigger SourceName="row" Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="row" Property="Background" Value="{StaticResource color1}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="row" Property="Background" Value="{StaticResource secondaryBackBrush}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TreeView.ItemContainerStyle>
+            </TreeView>
+        </DockPanel>
+    </Grid>
 </UserControl>

@@ -14,7 +14,7 @@ public sealed class AuthorsAndTopicsTests
 
     public AuthorsAndTopicsTests()
     {
-        var state = new BankState(_bank);
+        var state = new BankState(_bank, new FakeStore(), _errors);
         _authors = new AuthorsViewModel(state, _bank, _navigator, _errors);
         _topics = new TopicsViewModel(state, _bank, _navigator, _errors);
     }

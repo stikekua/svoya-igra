@@ -1,0 +1,56 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using FontAwesome.Sharp;
+using SvoyaIgra.Dal.Dto;
+using SvoyaIgra.QuestionTool.Services;
+using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.Shared.Rules;
+
+namespace SvoyaIgra.QuestionTool.ViewModel;
+
+public partial class TopicNode(BankTopicDto topic, IReadOnlyList<QuestionNode> questions) : ObservableObject
+{
+    [ObservableProperty]
+    private bool _isExpanded;
+
+    /// <summary>Only for the tree; a topic has no card.</summary>
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public int Id { get; } = topic.Id;
+    public string Name { get; } = topic.Name;
+    public string Counter { get; } = topic.Difficulty == TopicDifficulty.Final
+        ? BankCounts.KindName(topic.Difficulty) : $"{BankCounts.LevelsWithQuestions(topic)} / {BoardRules.LevelsCount}";
+    public bool IsIncomplete { get; } = BankCounts.IsIncomplete(topic);
+
+    /// <summary>Those the filters leave.</summary>
+    public IReadOnlyList<QuestionNode> Questions { get; } = questions;
+}
+
+public partial class QuestionNode(BankQuestionDto question, string topicName) : ObservableObject
+{
+    [ObservableProperty]
+    private bool _lacksMedia;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    /// <summary>Only for the tree.</summary>
+    [ObservableProperty]
+    private bool _isExpanded;
+
+    [ObservableProperty]
+    private BankQuestionDto _question = question;
+
+    public string TopicName { get; } = topicName;
+    public string Price { get; } = BankCounts.PriceOf(question.Difficulty);
+    public string TypeName { get; } = BankCounts.TypeName(question.Type);
+    public IconChar TypeIcon { get; } = question.Type switch
+    {
+        QuestionType.Picture => IconChar.Image,
+        QuestionType.PictureSeries => IconChar.Images,
+        QuestionType.Musical => IconChar.Music,
+        QuestionType.Video => IconChar.Film,
+        QuestionType.Choice => IconChar.ListOl,
+        _ => IconChar.AlignLeft,
+    };
+}

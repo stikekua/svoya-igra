@@ -21,6 +21,8 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private MenuItemViewModel _current;
 
+    private readonly QuestionsViewModel _questions;
+
     public IReadOnlyList<MenuItemViewModel> Menu { get; }
 
     public ErrorStripViewModel Errors { get; }
@@ -29,6 +31,7 @@ public partial class MainViewModel : ObservableObject
         TopicsViewModel topics, AuthorsViewModel authors, ImportViewModel import)
     {
         Errors = errors;
+        _questions = questions;
         Menu =
         [
             new(Screen.Summary, "Сводка", IconChar.Home, summary),
@@ -47,6 +50,7 @@ public partial class MainViewModel : ObservableObject
 
     private Task OpenAsync(Screen screen, QuestionFilter? filter)
     {
+        if (filter != null) _questions.Apply(filter);
         Current = Menu.First(m => m.Screen == screen);
         foreach (var item in Menu) item.IsSelected = item == Current;
         return Current.View.OpenAsync();

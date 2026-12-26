@@ -53,7 +53,8 @@
                             </ToggleButton.Template>
                         </ToggleButton>
                         <ContentPresenter x:Name="selected" Margin="10,7,26,7" VerticalAlignment="Center" IsHitTestVisible="False"
-                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                                          Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"/>
                         <!--A combo box to type in; its hint is in the Tag as in a text box.-->
                         <TextBlock x:Name="hint" Text="{TemplateBinding Tag}" Margin="10,7,26,7" VerticalAlignment="Center" IsHitTestVisible="False"
                                    Foreground="{StaticResource dimTextColor}" Visibility="Collapsed" Panel.ZIndex="1"/>

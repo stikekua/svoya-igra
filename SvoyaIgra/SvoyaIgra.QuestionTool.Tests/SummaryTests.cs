@@ -1,0 +1,103 @@
+using SvoyaIgra.QuestionTool.Services;
+using SvoyaIgra.QuestionTool.ViewModel;
+using SvoyaIgra.Shared.Entities;
+
+namespace SvoyaIgra.QuestionTool.Tests;
+
+public sealed class SummaryTests
+{
+    private readonly FakeBank _bank = new();
+    private readonly FakeStore _store = new();
+    private readonly FakeNavigator _navigator = new();
+    private readonly ErrorStripViewModel _errors = new();
+    private readonly BankState _state;
+    private readonly SummaryViewModel _summary;
+
+    public SummaryTests()
+    {
+        _state = new BankState(_bank, _store, _errors);
+        _summary = new SummaryViewModel(_state, _bank, _navigator, _errors);
+    }
+
+    [Fact]
+    public async Task The_numbers_of_the_bank()
+    {
+        _bank.Topic("Полная", questions: _bank.Levels("q", 1, 2, 3, 4, 5));
+        _bank.Topic("Кино", questions: [_bank.Question("p", type: QuestionType.Picture), _bank.Question("p2", 2, QuestionType.Picture)]);
+        _bank.Topic("Cinema", "en", questions: _bank.Question("v", type: QuestionType.Video, author: "Second"));
+        _bank.Topic("Финал", kind: TopicDifficulty.Final, questions: _bank.Question("f", 6));
+        _bank.Author("Without questions");
+
+        await _summary.OpenAsync();
+        await _state.MediaCheck;
+
+        Assert.Equal((4, "раунд 3 · финал 1"), (_summary.TopicCount, _summary.TopicKinds));
+        Assert.Equal((9, "ru 8 · en 1"), (_summary.QuestionCount, _summary.QuestionLanguages));
+        Assert.Equal((3, "в среднем 3 вопроса"), (_summary.AuthorCount, _summary.AuthorAverage));
+        Assert.Equal((2, "3"), (_summary.IncompleteCount, _summary.WithoutMedia));
+        Assert.Equal([("Текст", 6), ("Картинка", 2), ("Видео", 1)], _summary.Types.Select(t => (t.Name, t.Count)));
+        Assert.Equal(6, _summary.MostOfOneType);
+    }
+
+    [Theory]
+    [InlineData(1, "в среднем 1 вопрос")]
+    [InlineData(4, "в среднем 4 вопроса")]
+    [InlineData(5, "в среднем 5 вопросов")]
+    [InlineData(11, "в среднем 11 вопросов")]
+    [InlineData(21, "в среднем 21 вопрос")]
+    public async Task The_average_is_said_in_Russian(int count, string expected)
+    {
+        _bank.Topic("A", questions: Enumerable.Range(0, count).Select(i => _bank.Question($"{i}")).ToArray());
+
+        await _summary.OpenAsync();
+
+        Assert.Equal(expected, _summary.AuthorAverage);
+    }
+
+    [Fact]
+    public async Task Without_media_is_dots_until_checked_and_a_question_mark_after_a_failure()
+    {
+        var gate = new TaskCompletionSource();
+        _store.Waits = gate.Task;
+        _bank.Topic("A", questions: _bank.Question("1", type: QuestionType.Picture, media: _store.Folder()));
+
+        await _summary.OpenAsync();
+        Assert.Equal(("…", false), (_summary.WithoutMedia, _summary.HasWithoutMedia));
+
+        gate.SetResult();
+        await _state.MediaCheck;
+        Assert.Equal(("1", true), (_summary.WithoutMedia, _summary.HasWithoutMedia));
+
+        _store.Fails = new IOException("no server");
+        await _summary.OpenAsync();
+        await _state.MediaCheck;
+        Assert.Equal("?", _summary.WithoutMedia);
+    }
+
+    [Fact]
+    public async Task An_empty_bank_is_all_zeros()
+    {
+        await _summary.OpenAsync();
+        await _state.MediaCheck;
+
+        Assert.Equal((0, 0, 0, 0, "0"), (_summary.TopicCount, _summary.QuestionCount, _summary.AuthorCount, _summary.IncompleteCount, _summary.WithoutMedia));
+        Assert.Equal(("нет вопросов", "нет вопросов"), (_summary.QuestionLanguages, _summary.AuthorAverage));
+        Assert.Empty(_summary.Types);
+        Assert.Null(_errors.Text);
+    }
+
+    [Fact]
+    public async Task A_tile_opens_its_screen()
+    {
+        foreach (var tile in Enum.GetValues<SummaryTile>()) await _summary.OpenTileCommand.ExecuteAsync(tile);
+
+        Assert.Equal(
+        [
+            (Screen.Topics, null),
+            (Screen.Questions, new QuestionFilter()),
+            (Screen.Authors, null),
+            (Screen.Questions, new QuestionFilter(Incomplete: true)),
+            (Screen.Questions, new QuestionFilter(WithoutMedia: true)),
+        ], _navigator.Opened);
+    }
+}

@@ -45,11 +45,12 @@ public sealed class ScreensTests
 
     private void ShowAll()
     {
-        _bank.Topic("Кино", questions: _bank.Levels("Вопрос о кино", 1, 2, 3));
+        _bank.Topic("Кино", questions: [.. _bank.Levels("Вопрос о кино", 1, 2, 3), .. Enum.GetValues<QuestionType>().Select(t => _bank.Question($"{t}", 4, t))]);
         _bank.Topic("Финал", kind: TopicDifficulty.Final, questions: _bank.Question("Вопрос финала", 6));
-        var state = new BankState(_bank);
+        var state = new BankState(_bank, new FakeStore(), _errors);
         var navigator = new Navigator();
-        var main = new MainViewModel(navigator, _errors, new SummaryViewModel(_errors), new QuestionsViewModel(_errors),
+        var questions = new QuestionsViewModel(state, _errors);
+        var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
             new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors), new ImportViewModel(_errors));
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
@@ -57,8 +58,11 @@ public sealed class ScreensTests
         {
             Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(item));
             Assert.Null(_errors.Text);
+            Wait(state.MediaCheck);
+            if (questions.Topics.Count > 0) questions.Topics[0].IsExpanded = true;
             Picture(window, item.Screen.ToString());
             // Without a template the name of the class would be shown.
+            AssertNoObjectAsText(window);
             Assert.Equal($"{item.Screen}View", Views(window).Single().GetType().Name);
         }
         _errors.ShowError("Ошибка для примера: сервер не отвечает");
@@ -69,6 +73,13 @@ public sealed class ScreensTests
     private static IEnumerable<UserControl> Views(DependencyObject parent) =>
         parent is UserControl view ? [view]
             : Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent)).SelectMany(i => Views(VisualTreeHelper.GetChild(parent, i)));
+
+    /// <summary>What a list or a template without a text shows: the name of a class or a record with its fields.</summary>
+    private static void AssertNoObjectAsText(DependencyObject parent)
+    {
+        if (parent is TextBlock text) Assert.DoesNotMatch(@"SvoyaIgra\.|^\w+ \{ ", text.Text);
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++) AssertNoObjectAsText(VisualTreeHelper.GetChild(parent, i));
+    }
 
     /// <summary>Lays the window out and saves it to %TEMP%\svoyaigra-questiontool, to look at after a change of a view.</summary>
     private static void Picture(Window window, string name)

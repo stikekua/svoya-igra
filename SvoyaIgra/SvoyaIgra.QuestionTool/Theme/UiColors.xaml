@@ -5,6 +5,7 @@
     <Color x:Key="primaryBackColor2">#D3DFE0</Color>
     <Color x:Key="secondaryBackColor1">#B8C9CA</Color>
     <Color x:Key="secondaryBackColor2">#D3DFE0</Color>
+    <SolidColorBrush x:Key="secondaryBackBrush" Color="#B8C9CA"/>
     <!--Window Border Colors-->
     <Color x:Key="winBorderColor1">#497174</Color>
     <Color x:Key="winBorderColor2">#D6E4E5</Color>

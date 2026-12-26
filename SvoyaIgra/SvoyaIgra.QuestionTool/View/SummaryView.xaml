@@ -6,5 +6,124 @@
              xmlns:viewModel="clr-namespace:SvoyaIgra.QuestionTool.ViewModel"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="800" d:DataContext="{d:DesignInstance viewModel:SummaryViewModel}">
-    <Grid/>
+    <UserControl.Resources>
+        <Style x:Key="tile" TargetType="Button">
+            <Setter Property="Width" Value="230"/>
+            <Setter Property="Height" Value="122"/>
+            <Setter Property="Margin" Value="0,0,14,14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="BorderBrush" Value="{StaticResource lineColor}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{StaticResource cardColor}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="18,14">
+                            <ContentPresenter/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource color3}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="tileText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{StaticResource dimTextColor}"/>
+        </Style>
+        <Style x:Key="tileNumber" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="34"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource textColor}"/>
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <WrapPanel>
+                <Button Style="{StaticResource tile}" Command="{Binding OpenTileCommand}" CommandParameter="{x:Static viewModel:SummaryTile.Topics}">
+                    <StackPanel>
+                        <TextBlock Text="Темы" Style="{StaticResource tileText}"/>
+                        <TextBlock Text="{Binding TopicCount}" Style="{StaticResource tileNumber}"/>
+                        <TextBlock Text="{Binding TopicKinds}" Style="{StaticResource tileText}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource tile}" Command="{Binding OpenTileCommand}" CommandParameter="{x:Static viewModel:SummaryTile.Questions}">
+                    <StackPanel>
+                        <TextBlock Text="Вопросы" Style="{StaticResource tileText}"/>
+                        <TextBlock Text="{Binding QuestionCount}" Style="{StaticResource tileNumber}"/>
+                        <TextBlock Text="{Binding QuestionLanguages}" Style="{StaticResource tileText}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource tile}" Command="{Binding OpenTileCommand}" CommandParameter="{x:Static viewModel:SummaryTile.Authors}">
+                    <StackPanel>
+                        <TextBlock Text="Авторы" Style="{StaticResource tileText}"/>
+                        <TextBlock Text="{Binding AuthorCount}" Style="{StaticResource tileNumber}"/>
+                        <TextBlock Text="{Binding AuthorAverage}" Style="{StaticResource tileText}"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+            <TextBlock Text="Требует внимания" Style="{StaticResource blockTitle}" Margin="0,8,0,10"/>
+            <WrapPanel>
+                <Button Style="{StaticResource tile}" Command="{Binding OpenTileCommand}" CommandParameter="{x:Static viewModel:SummaryTile.Incomplete}">
+                    <StackPanel>
+                        <TextBlock Text="Неполные темы" Style="{StaticResource tileText}"/>
+                        <TextBlock Text="{Binding IncompleteCount}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource tileNumber}">
+                                    <Setter Property="Foreground" Value="{StaticResource warningColor}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IncompleteCount}" Value="0">
+                                            <Setter Property="Foreground" Value="{StaticResource textColor}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="есть не все уровни 100–500" Style="{StaticResource tileText}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource tile}" Command="{Binding OpenTileCommand}" CommandParameter="{x:Static viewModel:SummaryTile.WithoutMedia}">
+                    <StackPanel>
+                        <TextBlock Text="Вопросы без медиа" Style="{StaticResource tileText}"/>
+                        <TextBlock Text="{Binding WithoutMedia}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource tileNumber}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasWithoutMedia}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource warningColor}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="нужен файл, а его нет" Style="{StaticResource tileText}"/>
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+            <TextBlock Text="Вопросы по типам" Style="{StaticResource blockTitle}" Margin="0,8,0,8"/>
+            <ItemsControl ItemsSource="{Binding Types}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Height="30">
+                            <TextBlock Text="{Binding Name}" Width="150" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource textColor}"/>
+                            <TextBlock Text="{Binding Count}" Width="44" FontSize="14" VerticalAlignment="Center" TextAlignment="Right" Margin="0,0,14,0"
+                                       Foreground="{StaticResource textColor}"/>
+                            <ProgressBar Width="400" Height="12" Value="{Binding Count, Mode=OneWay}"
+                                         Maximum="{Binding DataContext.MostOfOneType, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                                <ProgressBar.Template>
+                                    <ControlTemplate TargetType="ProgressBar">
+                                        <Grid>
+                                            <Border x:Name="PART_Track"/>
+                                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" MinWidth="3" CornerRadius="3" Background="{StaticResource color3}"/>
+                                        </Grid>
+                                    </ControlTemplate>
+                                </ProgressBar.Template>
+                            </ProgressBar>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
 </UserControl>

@@ -1,28 +1,23 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using SvoyaIgra.QuestionTool.ViewModel;
 
-namespace SvoyaIgra.QuestionTool.View
+namespace SvoyaIgra.QuestionTool.View;
+
+public partial class QuestionsView : UserControl
 {
-    /// <summary>
-    /// Interaction logic for QuestionsView.xaml
-    /// </summary>
-    public partial class QuestionsView : UserControl
+    public QuestionsView() => InitializeComponent();
+
+    /// <summary>A topic has no card: the one of the question that was selected last stays.</summary>
+    private void OnSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        public QuestionsView()
-        {
-            InitializeComponent();
-        }
+        if (e.NewValue is QuestionNode question) ((QuestionsViewModel)DataContext).Selected = question;
+    }
+
+    /// <summary>A click on the name of a topic opens or closes it, not only one on the arrow.</summary>
+    private void OnTopicClick(object sender, MouseButtonEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is TopicNode topic) topic.IsExpanded = !topic.IsExpanded;
     }
 }

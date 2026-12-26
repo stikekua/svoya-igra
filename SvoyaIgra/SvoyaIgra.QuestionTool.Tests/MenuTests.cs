@@ -10,9 +10,11 @@ public sealed class MenuTests
     {
         var bank = new FakeBank();
         bank.Author("Kuanysh");
-        var (navigator, errors, state) = (new Navigator(), new ErrorStripViewModel(), new BankState(bank));
+        var (navigator, errors, store) = (new Navigator(), new ErrorStripViewModel(), new FakeStore());
+        var state = new BankState(bank, store, errors);
         var authors = new AuthorsViewModel(state, bank, navigator, errors);
-        var main = new MainViewModel(navigator, errors, new SummaryViewModel(errors), new QuestionsViewModel(errors),
+        var questions = new QuestionsViewModel(state, errors);
+        var main = new MainViewModel(navigator, errors, new SummaryViewModel(state, bank, navigator, errors), questions,
             new TopicsViewModel(state, bank, navigator, errors), authors, new ImportViewModel(errors));
         Assert.Equal([Screen.Summary], Selected());
 
@@ -21,6 +23,10 @@ public sealed class MenuTests
         Assert.Equal([Screen.Authors], Selected());
         Assert.Same(authors, main.Current.View);
         Assert.Single(authors.Authors); // opening a screen reads it
+
+        await navigator.OpenAsync(Screen.Questions, new QuestionFilter(Topic: "Кино"));
+
+        Assert.Equal("Кино", questions.Search);
 
         IEnumerable<Screen> Selected() => main.Menu.Where(m => m.IsSelected).Select(m => m.Screen);
     }
