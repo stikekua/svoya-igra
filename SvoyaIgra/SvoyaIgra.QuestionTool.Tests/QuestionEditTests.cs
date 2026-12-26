@@ -97,7 +97,7 @@ public sealed class QuestionEditTests : IDisposable
         Edit.ProposeChange(InBank("A1").Id, null, null, "Q1 лучше", null);
 
         Assert.Equal(("Q1 лучше", "A1", true), (Edit.Text, Edit.Answer, Edit.IsDirty));
-        Assert.Contains("«Q1» — «A1»", Edit.Remark);
+        Assert.EndsWith("в базе вопрос «Q1»", Edit.Remark);
         Assert.True(Node("A1").IsFromAgent);
         await Edit.SaveCommand.ExecuteAsync(null);
         await _questions.Card.Loading;
@@ -124,6 +124,73 @@ public sealed class QuestionEditTests : IDisposable
         Assert.True(Node("A2").HasDraft);
         Assert.Empty(Edit.AgentDrafts);
         Assert.Throws<BankRuleException>(() => Edit.ProposeChange(other, null, null, "Ещё", null));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_card_stays_open_under_the_hand_while_an_agent_writes(bool isNew)
+    {
+        await ShowAsync();
+        var topic = InBank("A1").TopicId;
+        if (isNew) Edit.ProposeNew(topic, QuestionType.Text, QuestionDifficulty.Level3, "Новый", "A9");
+        else Edit.ProposeChange(InBank("A2").Id, null, null, "Агент", null);
+        _questions.OnlyFromAgent = true;
+        await SelectAsync(isNew ? "A9" : "A2");
+        Edit.Text = "Пишу"; // theirs now: the filter would hide it
+
+        Edit.ProposeNew(topic, QuestionType.Text, QuestionDifficulty.Level4, "Другой", "A8");
+        Edit.Text += " дальше";
+
+        Assert.True(_questions.Card.HasQuestion);
+        Assert.Equal("Пишу дальше", Edit.Current!.Text);
+        Assert.Equal(2, _questions.Topics.Sum(t => t.Questions.Count));
+    }
+
+    [Fact]
+    public async Task What_the_user_reads_does_not_change_before_the_click()
+    {
+        await ShowAsync();
+        var id = InBank("A2").Id;
+        Edit.ProposeChange(id, null, null, "Прочитано", null);
+        await SelectAsync("A2");
+
+        Assert.Contains("открыт у пользователя", Assert.Throws<BankRuleException>(() => Edit.ProposeChange(id, null, null, "Подменено", null)).Message);
+
+        Assert.Equal("Прочитано", Edit.Text);
+        await SelectAsync("A1");
+        Edit.ProposeChange(id, null, null, "Теперь можно", null);
+    }
+
+    [Fact]
+    public async Task The_remark_names_everything_an_agent_changes()
+    {
+        await ShowAsync();
+        Edit.ProposeChange(InBank("A2").Id, QuestionType.Picture, QuestionDifficulty.Level4, null, null);
+
+        await SelectAsync("A2");
+
+        Assert.EndsWith("в базе цена 200, тип «Текст»", Edit.Remark);
+    }
+
+    [Fact]
+    public async Task A_draft_of_an_agent_does_not_bring_an_old_text_back_unnoticed()
+    {
+        await ShowAsync();
+        var q = InBank("A2");
+        Edit.ProposeChange(q.Id, null, null, null, "Ответ агента");
+        _bank.Topics[0] = _bank.Topics[0] with { Questions = [_bank.Topics[0].Questions[0], q with { Text = "Исправлено импортом" }] };
+        await OpenAsync();
+
+        await SelectAsync("A2");
+        Assert.Contains("вопрос «Исправлено импортом», ответ «A2»", Edit.Remark);
+        Assert.Contains("изменился уже после", Edit.Remark);
+
+        await SelectAsync("A1");
+        var again = Edit.ProposeChange(q.Id, null, null, null, "Новый ответ агента"); // it has read the question again
+        Assert.Equal(("Исправлено импортом", "Новый ответ агента"), (again.Text, again.Answer));
+        await SelectAsync("A2");
+        Assert.EndsWith("в базе ответ «A2»", Edit.Remark);
     }
 
     [Fact]
@@ -564,6 +631,36 @@ public sealed class QuestionEditTests : IDisposable
         }
 
         Assert.Equal(["300", "400", "500"], prices);
+    }
+
+    [Fact]
+    public async Task What_an_agent_writes_for_a_topic_that_goes_away_is_not_left_without_one()
+    {
+        _bank.Topic("Пустая");
+        await ShowAsync();
+        var topics = new TopicsViewModel(_state, _bank, new FakeNavigator(), _errors);
+        await topics.OpenAsync();
+        var (empty, from, into) = (_bank.Topics[0].Id, _bank.Topics[1].Id, _bank.Topics[2].Id);
+
+        topics.Selected = topics.Topics.Single(t => t.Id == empty);
+        topics.DeleteCommand.Execute(null);
+        var draft = Edit.ProposeNew(empty, QuestionType.Text, QuestionDifficulty.Level1, "T", "A"); // the question is on the screen
+        await topics.Confirmation.ConfirmCommand.ExecuteAsync(null);
+        Assert.Contains(_bank.Topics, t => t.Id == empty);
+        Assert.Contains("не сохранён", _errors.Text);
+
+        topics.Selected = topics.Topics.Single(t => t.Id == from);
+        topics.MergeTarget = topics.MergeTargets.Single(t => t.Id == into);
+        topics.MergeCommand.Execute(null);
+        var gate = new TaskCompletionSource();
+        _bank.BankWaits = gate.Task;
+        var merge = topics.Confirmation.ConfirmCommand.ExecuteAsync(null);
+        var late = Edit.ProposeNew(from, QuestionType.Text, QuestionDifficulty.Level4, "Поздний", "B"); // the bank is being read again
+        gate.SetResult();
+        await merge;
+
+        Assert.Equal([empty, into], Edit.NewQuestions.OrderByDescending(q => q.Id).Select(q => q.TopicId));
+        Assert.Equal((draft.Id, late.Id), (Edit.NewQuestions.Max(q => q.Id), Edit.NewQuestions.Min(q => q.Id)));
     }
 
     [Fact]

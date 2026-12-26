@@ -1,5 +1,6 @@
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
+using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.QuestionTool.Services;
@@ -59,8 +60,12 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
 
     public BankQuestionDto[] Levels(string text, params int[] levels) => levels.Select((l, i) => Question($"{text} {i + 1}", l)).ToArray();
 
+    /// <summary>The bank is being read.</summary>
+    public Action? Asked { get; set; }
+
     public async Task<IReadOnlyList<BankTopicDto>> GetBankAsync()
     {
+        Asked?.Invoke();
         Check();
         var topics = Topics.ToList(); // as it was when the database was asked
         await BankWaits;
@@ -248,6 +253,14 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
     public QuestionCardViewModel Card(BankState state, IMultimediaStore store, ErrorStripViewModel errors, FakeDialogs? dialogs = null) =>
         new(state, this, this, store, new QuestionMedia(store), dialogs ?? new FakeDialogs(), new StoreKind(IsS3: false),
             new QuestionEditViewModel(state, this, errors), new GameThemes(Path.Combine(Path.GetTempPath(), "no-theme-here.json")), errors);
+
+    /// <summary>The screen of the agents on a free port, with settings nobody has saved.</summary>
+    public AgentsViewModel Agents(BankState state, IMultimediaStore store, ErrorStripViewModel errors, QuestionEditViewModel? edit = null, IUiThread? ui = null, FakeDialogs? dialogs = null)
+    {
+        ui ??= new SameThread();
+        return new AgentsViewModel(new AgentBank(state, edit ?? new QuestionEditViewModel(state, this, errors), new SetImporter(this, store), ui),
+            new AgentSettingsStore(Path.Combine(Path.GetTempPath(), $"agents-{Guid.NewGuid()}.json")), new AgentPort(0), dialogs ?? new FakeDialogs(), ui, errors);
+    }
 
     Task<QuestionDto?> IQuestionService.GetQuestionAsync(int id) => throw new NotSupportedException();
     Task<IEnumerable<QuestionDto>?> IQuestionService.GetQuestionsByAuthorAsync(int authorId) => throw new NotSupportedException();

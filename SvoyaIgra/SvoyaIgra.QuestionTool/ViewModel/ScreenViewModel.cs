@@ -9,6 +9,10 @@ public abstract partial class ScreenViewModel(ErrorStripViewModel errors) : Obse
     [ObservableProperty]
     private bool _isBusy;
 
+    /// <summary>It works also while another screen is shown: a dot in the menu says so.</summary>
+    [ObservableProperty]
+    private bool _isActive;
+
     partial void OnIsBusyChanged(bool value) => OnBusyChanged();
 
     /// <summary>For the commands that are off while the screen is busy.</summary>

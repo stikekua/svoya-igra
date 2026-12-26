@@ -27,6 +27,9 @@
             <DataTemplate DataType="{x:Type viewModel:SubmissionsViewModel}">
                 <view:SubmissionsView/>
             </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModel:AgentsViewModel}">
+                <view:AgentsView/>
+            </DataTemplate>
 
             <ResourceDictionary.MergedDictionaries>
                 <!-- For the preview: what the screens of the game take from its App. -->

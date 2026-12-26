@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using SvoyaIgra.Agents;
 using SvoyaIgra.Dal;
 using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.MultimediaProvider.Stores;
@@ -50,6 +51,11 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<IToolDialogs, ToolDialogs>();
                 services.AddSingleton(p => new StoreKind(p.GetRequiredService<IOptions<MultimediaStoreOptions>>().Value.Provider == MultimediaStoreProvider.S3));
 
+                services.AddSingleton<IUiThread>(new UiThread(Current.Dispatcher));
+                services.AddSingleton<IAgentBank, AgentBank>();
+                services.AddSingleton(new AgentSettingsStore(config["Agents:Path"] is { Length: > 0 } path ? path : AgentSettingsStore.DefaultPath));
+                services.AddSingleton(new AgentPort(config.GetValue("Agents:Port", AgentPort.Default)));
+
                 // Register all ViewModels.
                 services.AddSingleton<MainViewModel>();
                 services.AddSingleton<SummaryViewModel>();
@@ -61,6 +67,7 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<ImportViewModel>();
                 services.AddSingleton<MediaViewModel>();
                 services.AddSingleton<SubmissionsViewModel>();
+                services.AddSingleton<AgentsViewModel>();
 
                 // Register all the Windows of the applications.
                 services.AddTransient<MainWindow>();
@@ -97,6 +104,7 @@ namespace SvoyaIgra.QuestionTool
                 args.Handled = true;
             };
             await main.Current.View.OpenAsync();
+            await ServiceProvider.GetRequiredService<AgentsViewModel>().ResumeAsync();
         }
 
         protected override async void OnExit(ExitEventArgs e)

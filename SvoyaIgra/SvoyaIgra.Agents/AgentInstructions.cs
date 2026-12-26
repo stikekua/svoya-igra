@@ -12,7 +12,7 @@ public static class AgentInstructions
 
         - A round topic is a row of the board: levels 1-{BoardRules.LevelsCount}, one question each, from easy to hard. A question of level N costs
           {BoardRules.Price(1, 1)} x N in the first round and more in the later ones. A final topic has one question, level {BoardRules.FinalLevel}.
-        - Question types: {string.Join(", ", Enum.GetNames<QuestionType>())}. All but Text and Choice need a file that only the user can add.
+        - Question types: {string.Join(", ", Enum.GetNames<QuestionType>())}. {string.Join(", ", Enum.GetValues<QuestionType>().Where(QuestionFiles.NeedsQuestionFile))} need a file that only the user can add.
         - A Choice question has {ChoiceQuestion.MinOptions} or {ChoiceQuestion.MaxOptions} options as the last lines of its text, "A) …", "B) …"; the answer is the text of the right one.
         - Languages: {string.Join(", ", Language.SupportedLangs)}. Write a question in the language of its topic. Names of topics have at most {DbConstants.StringLength} characters.
         - A CSV set is UTF-8 with ";": Round;TopicNo;Topic;QuestionDifficulty;QuestionType;Question;Answer;MultimediaId;Rounds. Round is 1 for a round topic

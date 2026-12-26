@@ -1,6 +1,6 @@
 namespace SvoyaIgra.QuestionTool.Services;
 
-public enum Screen { Summary, Questions, Topics, Authors, Import, Media, Submissions }
+public enum Screen { Summary, Questions, Topics, Authors, Import, Media, Submissions, Agents }
 
 /// <summary>What the tree of questions shows when another screen opens it.</summary>
 public sealed record QuestionFilter(string? Topic = null, int? AuthorId = null, string? AuthorName = null, bool WithoutMedia = false, bool Incomplete = false,
