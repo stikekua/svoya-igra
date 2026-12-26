@@ -131,5 +131,9 @@ public sealed class AgentServerTests : IAsyncLifetime
 
         public Task<IReadOnlyList<AgentTopic>> GetTopicsAsync(string? lang, bool onlyIncomplete) =>
             Fails != null ? throw Fails : Task.FromResult<IReadOnlyList<AgentTopic>>([new AgentTopic(1, "Кино", "ru", "Round", [], 5, [])]);
+
+        public Task<AgentPage> FindAsync(AgentSearch search) => throw new NotSupportedException();
+        public Task<AgentCheck> CheckAsync(AgentQuestion question, int? questionId) => throw new NotSupportedException();
+        public Task<AgentSetCheck> CheckSetAsync(string csv, string lang) => throw new NotSupportedException();
     }
 }
