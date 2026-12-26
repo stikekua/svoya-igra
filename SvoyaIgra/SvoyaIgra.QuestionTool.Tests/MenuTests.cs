@@ -29,6 +29,13 @@ public sealed class MenuTests
 
         Assert.Equal("Кино", questions.Search);
 
+        var gate = new TaskCompletionSource();
+        bank.BankWaits = gate.Task; // the database does not answer: the menu goes on working
+        var slow = ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu[0]);
+        Assert.True(main.ShowCommand.CanExecute(main.Menu[4]));
+        gate.SetResult();
+        await slow;
+
         IEnumerable<Screen> Selected() => main.Menu.Where(m => m.IsSelected).Select(m => m.Screen);
     }
 }

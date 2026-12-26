@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using SvoyaIgra.GameSmoke;
 using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.QuestionTool.Services;
+using SvoyaIgra.QuestionTool.View;
 using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
 
@@ -84,11 +85,41 @@ public sealed class ScreensTests
             Picture(window, $"Card-{node.Question.Text}");
             AssertNoObjectAsText(window);
         }
-        store.Folder("Question/free.bmp");
+        Click<Button>(window, b => b.ToolTip as string == "Играть", node: questions.Topics[0].Questions.First(q => q.Question.Type == QuestionType.Musical));
+        Assert.Contains(All<MediaPreview>(window), p => p.IsOpen);
+
+        store.Folder("Question/free.bmp", "Answer/free.mp3");
         Wait(((AsyncRelayCommand)questions.Card.ShowFreeFoldersCommand).ExecuteAsync(null));
         questions.Card.SelectedFolder = questions.Card.FreeFolders[0];
         Wait(questions.Card.Loading);
         Picture(window, "FreeFolders");
+        Assert.DoesNotContain(All<MediaPreview>(window), p => p.IsOpen); // the sound of the card does not go on under the list
+        Click<Button>(window, b => b.ToolTip as string == "Играть" && b.IsVisible);
+        var free = All<MediaPreview>(window).Single(p => p.IsOpen);
+        questions.Card.CloseFreeFoldersCommand.Execute(null);
+        Settle();
+        Assert.False(free.IsOpen);
+
+        // The arrow of a topic and its name change the same thing.
+        var topic = questions.Topics[0];
+        var arrow = All<TreeViewItem>(window).First(i => i.DataContext == topic);
+        Assert.True(topic.IsExpanded);
+        arrow.IsExpanded = false;
+        Assert.False(topic.IsExpanded);
+        topic.IsExpanded = true;
+        Assert.True(arrow.IsExpanded);
+
+        // A picture edited under the same name is read again.
+        var path = store.Source("edited.bmp");
+        var preview = new MediaPreview { File = new ShownFile("edited.bmp", path, MediaType.Image) };
+        var before = PixelOf(preview);
+        var bytes = File.ReadAllBytes(path);
+        (bytes[^4], bytes[^2]) = (bytes[^2], bytes[^4]);
+        File.WriteAllBytes(path, bytes);
+        preview.File = null;
+        preview.File = new ShownFile("edited.bmp", path, MediaType.Image);
+        Assert.NotEqual(before, PixelOf(preview));
+
         var csv = Path.Combine(store.Root, "set.csv");
         File.WriteAllText(csv, "Round;Topic;QuestionDifficulty;QuestionType;Question;Answer\r\n1;Кино;1;Text;Новый;A\r\n1;Кино;9;Text;Q;A\r\n1;Музыка;1;Musical;Q;A\r\n");
         Wait(import.LoadAsync(csv));
@@ -99,6 +130,40 @@ public sealed class ScreensTests
         _errors.ShowError("Ошибка для примера: сервер не отвечает");
         Picture(window, "Error");
         window.Close();
+    }
+
+    private static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private static IEnumerable<T> All<T>(DependencyObject parent) where T : DependencyObject =>
+        Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent)).Select(i => VisualTreeHelper.GetChild(parent, i))
+            .SelectMany(c => (c is T found ? new[] { found } : []).Concat(All<T>(c)));
+
+    /// <summary>Clicks a button, first on the card of a question if one is given.</summary>
+    private static void Click<T>(MainWindow window, Func<T, bool> which, QuestionNode? node = null) where T : Button
+    {
+        if (node != null)
+        {
+            var questions = (QuestionsViewModel)((MainViewModel)window.DataContext).Current.View;
+            questions.Selected = node;
+            Wait(questions.Card.Loading);
+            Settle();
+        }
+        All<T>(window).First(which).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    }
+
+    private static string PixelOf(MediaPreview preview)
+    {
+        var picture = new FormatConvertedBitmap((BitmapSource)All<Image>(Laid(preview)).First().Source, PixelFormats.Bgr32, null, 0);
+        var pixel = new byte[4];
+        picture.CopyPixels(new Int32Rect(0, 0, 1, 1), pixel, 4, 0);
+        return Convert.ToHexString(pixel);
+    }
+
+    private static MediaPreview Laid(MediaPreview preview)
+    {
+        preview.Measure(new Size(100, 100));
+        preview.Arrange(new Rect(0, 0, 100, 100));
+        return preview;
     }
 
     private static IEnumerable<UserControl> Views(DependencyObject parent) =>
@@ -115,7 +180,7 @@ public sealed class ScreensTests
     /// <summary>Lays the window out and saves it to %TEMP%\svoyaigra-questiontool, to look at after a change of a view.</summary>
     private static void Picture(Window window, string name)
     {
-        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        Settle();
         var content = (FrameworkElement)window.Content;
         var bitmap = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(content);

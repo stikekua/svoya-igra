@@ -16,8 +16,8 @@ public sealed record FreeFolder(string Id, string Files);
 
 /// <summary>
 /// The selected question with its files. A change builds a new folder (<see cref="QuestionMedia"/>) and switches the question to
-/// it at once. Loading and changing can take a while; the user may have gone to another question by then, so everything that
-/// ends late looks whether the card is still its own.
+/// it at once. Loading and changing can take a while, and the user may go to another question meanwhile and come back: a change
+/// belongs to its question, whatever the card shows, and of several loadings only the last one is shown.
 /// </summary>
 public partial class QuestionCardViewModel : ObservableObject
 {
@@ -29,10 +29,12 @@ public partial class QuestionCardViewModel : ObservableObject
     private readonly IToolDialogs _dialogs;
     private readonly ErrorStripViewModel _errors;
     private readonly Stack<string?> _former = []; // the Ids before the changes made on this card
-    private int _shown;                           // counts the questions shown
+    private readonly HashSet<int> _changing = []; // questions whose files are being changed
+    private readonly HashSet<string> _opened = []; // S3: folders opened here and not uploaded since; they are ahead of the server
+    private int _loading;                         // counts the loadings
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasQuestion), nameof(Title), nameof(Subtitle))]
+    [NotifyPropertyChangedFor(nameof(HasQuestion), nameof(IsCardVisible), nameof(Title), nameof(Subtitle))]
     [NotifyCanExecuteChangedFor(nameof(CopyIdCommand), nameof(UploadFolderCommand))]
     private BankQuestionDto? _question;
 
@@ -41,6 +43,7 @@ public partial class QuestionCardViewModel : ObservableObject
     private bool _isChanging;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCardVisible))]
     private bool _areFreeFoldersOpen;
 
     [ObservableProperty]
@@ -59,6 +62,7 @@ public partial class QuestionCardViewModel : ObservableObject
 
     public bool IsS3 { get; }
     public bool HasQuestion => Question != null;
+    public bool IsCardVisible => HasQuestion && !AreFreeFoldersOpen;
     public string Title => Question is { } q ? $"{_bank.Topics.FirstOrDefault(t => t.Id == q.TopicId)?.Name} · {BankCounts.PriceOf(q.Difficulty)}" : "";
     public string Subtitle => Question is { } q ? $"{BankCounts.TypeName(q.Type)} · {q.AuthorName}" : "";
 
@@ -77,32 +81,58 @@ public partial class QuestionCardViewModel : ObservableObject
     /// <summary>Null: no question is selected. The same question again is read again and keeps its former files.</summary>
     public Task ShowAsync(BankQuestionDto? question)
     {
-        var shown = ++_shown;
         if (question?.Id != Question?.Id)
         {
             _former.Clear();
             AreFreeFoldersOpen = false;
+            QuestionPlace.Clear(question?.Type ?? QuestionType.Text);
+            AnswerPlace.Clear(question?.Type ?? QuestionType.Text);
         }
-        IsChanging = false; // a change that is still running belongs to the question before
         Question = question;
-        UndoCommand.NotifyCanExecuteChanged();
-        QuestionPlace.Clear(question?.Type ?? QuestionType.Text);
-        AnswerPlace.Clear(question?.Type ?? QuestionType.Text);
-        return Loading = question == null ? Task.CompletedTask : LoadFilesAsync(question, shown);
+        UpdateIsChanging();
+        return LoadAsync();
     }
 
-    private async Task LoadFilesAsync(BankQuestionDto question, int shown)
+    private void UpdateIsChanging()
+    {
+        IsChanging = Question is { } question && _changing.Contains(question.Id);
+        UndoCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Reads the files of the question; a loading that is still running is not shown any more.</summary>
+    private Task LoadAsync()
+    {
+        var loading = ++_loading;
+        return Loading = Question is { } question ? LoadFilesAsync(question, loading) : Task.CompletedTask;
+    }
+
+    private async Task LoadFilesAsync(BankQuestionDto question, int loading)
     {
         try
         {
-            var files = await _media.ListAsync(question.MultimediaId);
-            var places = await ReadPlacesAsync(question, files);
-            if (shown == _shown) ShowPlaces(places);
+            var places = await ReadPlacesAsync(question, await ListAsync(question.MultimediaId));
+            if (loading == _loading) ShowPlaces(places);
         }
         catch (Exception e)
         {
-            if (shown == _shown) _errors.Show(e);
+            if (loading != _loading) return;
+            QuestionPlace.Fail();
+            AnswerPlace.Fail();
+            _errors.Show(e);
         }
+    }
+
+    private bool IsOpened(string? multimediaId) => multimediaId != null && _opened.Contains(multimediaId.ToLowerInvariant());
+
+    /// <summary>A folder that is ahead of the server is read as it is here.</summary>
+    private async Task<IReadOnlyList<MediaFile>> ListAsync(string? multimediaId)
+    {
+        if (!IsOpened(multimediaId)) return await _media.ListAsync(multimediaId);
+        var folder = _store.GetFolderPath(multimediaId!)!;
+        return Enum.GetValues<MultimediaForEnum>().Where(place => Directory.Exists(Path.Combine(folder, place.ToString())))
+            .SelectMany(place => new DirectoryInfo(Path.Combine(folder, place.ToString())).GetFiles()
+                .Where(f => !f.Attributes.HasFlag(FileAttributes.Hidden) && f.Extension != ".part")
+                .OrderBy(f => f.Name, StringComparer.Ordinal).Select(f => new MediaFile(place, f.Name, QuestionMedia.KindOf(f.Name)))).ToList();
     }
 
     private sealed record PlaceFiles(IReadOnlyList<ShownFile> Shown, IReadOnlyList<string> NotShown);
@@ -113,53 +143,75 @@ public partial class QuestionCardViewModel : ObservableObject
     }
 
     /// <summary>Off the thread of the window: with S3 the files are fetched here.</summary>
-    private Task<Dictionary<MultimediaForEnum, PlaceFiles>> ReadPlacesAsync(BankQuestionDto question, IReadOnlyList<MediaFile> files) => Task.Run(() =>
-        Enum.GetValues<MultimediaForEnum>().ToDictionary(place => place, place =>
+    private Task<Dictionary<MultimediaForEnum, PlaceFiles>> ReadPlacesAsync(BankQuestionDto question, IReadOnlyList<MediaFile> files)
+    {
+        var isOpened = IsOpened(question.MultimediaId);
+        return Task.Run(() => Enum.GetValues<MultimediaForEnum>().ToDictionary(place => place, place =>
         {
             var here = files.Where(f => f.For == place).ToList();
             var names = QuestionFiles.Shown(question.Type, place, here.Select(f => (f.Name, f.Kind)));
-            return new PlaceFiles(names.Select(n => Located(question.MultimediaId!, here.First(f => f.Name == n))).ToList(),
+            return new PlaceFiles(names.Select(n => Located(question.MultimediaId!, here.First(f => f.Name == n), isOpened)).ToList(),
                 here.Select(f => f.Name).Except(names).ToList());
         }));
+    }
 
-    private ShownFile Located(string id, MediaFile file) => new(file.Name,
-        _store.GetMultimediaPath(id, file.For, file.Name) ?? throw new IOException($"Файл {file.Name} не читается из хранилища"), file.Kind);
+    private ShownFile Located(string id, MediaFile file, bool isOpened) => new(file.Name,
+        isOpened ? Path.Combine(_store.GetFolderPath(id)!, file.For.ToString(), file.Name)
+            : _store.GetMultimediaPath(id, file.For, file.Name) ?? throw new IOException($"Файл {file.Name} не читается из хранилища"), file.Kind);
 
     /// <param name="build">Gets the Id of the question, null if it has none, and returns the new one.</param>
-    /// <returns>The question with its new files; null if nothing was changed.</returns>
-    public async Task<BankQuestionDto?> ChangeAsync(Func<string?, Task<string>> build, bool isUndo = false)
+    /// <returns>False if nothing was changed.</returns>
+    public async Task<bool> ChangeAsync(Func<string?, Task<string>> build) =>
+        Question is { } question && await AloneAsync(question, () => SwitchAsync(question, build));
+
+    /// <summary>One change of a question at a time; an exception goes to the strip.</summary>
+    private async Task<bool> AloneAsync(BankQuestionDto question, Func<Task> action)
     {
-        if (Question is not { } question || IsChanging) return null;
-        var shown = _shown;
-        IsChanging = true;
+        if (!_changing.Add(question.Id)) return false;
+        UpdateIsChanging();
         _errors.Close();
         try
         {
-            var id = await build(question.MultimediaId);
-            var files = await _media.ListAsync(id);
-            if (await _questions.SetQuestionMultimediaIdAsync(question.Id, id) == null)
-                throw new InvalidOperationException("Этого вопроса больше нет в базе");
-            var changed = question with { MultimediaId = MultimediaIds.IsEmpty(id) ? null : id };
-            _bank.SetMedia(changed, files);
-            if (shown == _shown)
-            {
-                if (!isUndo) _former.Push(question.MultimediaId);
-                else _former.Pop();
-                Question = changed;
-                var places = await ReadPlacesAsync(changed, files);
-                if (shown == _shown) ShowPlaces(places);
-            }
-            return changed;
+            await action();
+            return true;
         }
         catch (Exception e)
         {
             _errors.Show(e);
-            return null;
+            return false;
         }
         finally
         {
-            if (shown == _shown) IsChanging = false;
+            _changing.Remove(question.Id);
+            UpdateIsChanging();
         }
+    }
+
+    private async Task<BankQuestionDto> SwitchAsync(BankQuestionDto question, Func<string?, Task<string>> build, bool isUndo = false)
+    {
+        // What was put into the opened folder by hand goes into the new one too.
+        if (IsOpened(question.MultimediaId)) await UploadAsync(question.MultimediaId!);
+        var id = await build(question.MultimediaId);
+        var files = await _media.ListAsync(id);
+        if (await _questions.SetQuestionMultimediaIdAsync(question.Id, id) == null)
+            throw new InvalidOperationException("Этого вопроса больше нет в базе");
+        var changed = question with { MultimediaId = MultimediaIds.IsEmpty(id) ? null : id };
+        _bank.SetMedia(changed, files);
+        if (Question?.Id == question.Id) // also when the user has been away meanwhile
+        {
+            if (isUndo) _former.TryPop(out _);
+            else _former.Push(question.MultimediaId);
+            Question = changed;
+            await LoadAsync();
+        }
+        return changed;
+    }
+
+    private async Task<int> UploadAsync(string multimediaId)
+    {
+        var count = await Task.Run(() => _store.UploadFolderAsync(multimediaId));
+        _opened.Remove(multimediaId.ToLowerInvariant());
+        return count;
     }
 
     private bool CanChange() => !IsChanging;
@@ -167,7 +219,11 @@ public partial class QuestionCardViewModel : ObservableObject
     private bool CanUndo() => _former.Count > 0 && !IsChanging;
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
-    private Task UndoAsync() => ChangeAsync(_ => Task.FromResult(_former.Peek() ?? MultimediaIds.Empty), isUndo: true);
+    private Task UndoAsync()
+    {
+        var (question, former) = (Question!, _former.Peek() ?? MultimediaIds.Empty);
+        return AloneAsync(question, () => SwitchAsync(question, _ => Task.FromResult(former), isUndo: true));
+    }
 
     private bool HasMedia() => Question?.MultimediaId != null;
 
@@ -179,55 +235,49 @@ public partial class QuestionCardViewModel : ObservableObject
     private async Task OpenFolderAsync()
     {
         if (Question is not { } question) return;
-        try
+        await AloneAsync(question, async () =>
         {
             var isShared = question.MultimediaId != null && await _bankService.IsMultimediaSharedAsync(question.Id);
             if (question.MultimediaId == null || isShared)
-            {
-                var changed = await ChangeAsync(id => id == null ? Task.Run(_store.CreateMultimedia) : _media.CopyAsync(id));
-                if (changed == null) return;
-                question = changed;
-            }
+                question = await SwitchAsync(question, own => own == null ? Task.Run(_store.CreateMultimedia) : _media.CopyAsync(own));
+            var (id, isOpened) = (question.MultimediaId!, IsOpened(question.MultimediaId));
             var folder = await Task.Run(async () =>
             {
-                await _store.PrefetchAsync([question.MultimediaId!]); // with S3 the folder is a cache: it has to have the files
-                var path = _store.GetFolderPath(question.MultimediaId!)!;
+                // With S3 the folder is a cache: it has to have the files, but not over those that were changed here.
+                if (!isOpened && (await _store.PrefetchAsync([id])).Failed is { Count: > 0 } failed)
+                    throw new IOException($"Файлы не получены с сервера: {string.Join("; ", failed)}");
+                var path = _store.GetFolderPath(id)!;
                 foreach (var place in Enum.GetNames<MultimediaForEnum>()) Directory.CreateDirectory(Path.Combine(path, place));
                 return path;
             });
+            if (IsS3) _opened.Add(id.ToLowerInvariant());
             _dialogs.OpenFolder(folder);
             if (isShared) _errors.Show("Файлы общие с другим вопросом: открыта своя копия");
-        }
-        catch (Exception e)
-        {
-            _errors.Show(e);
-        }
+            else if (IsS3) _errors.Show("Когда файлы в папке готовы, нажмите «Выгрузить папку»");
+        });
     }
 
     private bool CanUpload() => HasMedia() && CanChange();
 
     /// <summary>Files put into the opened folder by hand, to the S3 bucket.</summary>
     [RelayCommand(CanExecute = nameof(CanUpload))]
-    private async Task UploadFolderAsync()
+    private Task UploadFolderAsync()
     {
         var question = Question!;
-        try
+        return AloneAsync(question, async () =>
         {
-            var count = await Task.Run(() => _store.UploadFolderAsync(question.MultimediaId!));
+            var count = await UploadAsync(question.MultimediaId!);
             _bank.SetMedia(question, await _media.ListAsync(question.MultimediaId));
-            if (Question?.Id == question.Id) await ShowAsync(Question);
+            if (Question?.Id == question.Id) await LoadAsync();
             _errors.Show($"Выгружено файлов: {count}");
-        }
-        catch (Exception e)
-        {
-            _errors.Show(e);
-        }
+        });
     }
 
     /// <summary>Folders of the store no question uses: files prepared by hand, and those a question had before.</summary>
     [RelayCommand]
     private async Task ShowFreeFoldersAsync()
     {
+        var question = Question?.Id;
         try
         {
             var used = await _bankService.GetUsedMultimediaIdsAsync();
@@ -238,6 +288,7 @@ public partial class QuestionCardViewModel : ObservableObject
                     var files = await _store.ListAsync(id, ct);
                     if (files.Count > 0) folders.Add(new FreeFolder(id, string.Join(", ", files.Select(f => f.Name).Distinct())));
                 }));
+            if (Question?.Id != question) return; // the list would cover another question
             FreeFolders = folders.OrderBy(f => f.Files, StringComparer.CurrentCultureIgnoreCase).ThenBy(f => f.Id).ToList();
             SelectedFolder = null;
             AreFreeFoldersOpen = true;
@@ -252,6 +303,12 @@ public partial class QuestionCardViewModel : ObservableObject
     [RelayCommand]
     private void CloseFreeFolders() => AreFreeFoldersOpen = false;
 
+    /// <summary>A closed list plays nothing and holds no file.</summary>
+    partial void OnAreFreeFoldersOpenChanged(bool value)
+    {
+        if (!value) SelectedFolder = null;
+    }
+
     partial void OnSelectedFolderChanged(FreeFolder? value)
     {
         FolderFiles = [];
@@ -263,7 +320,7 @@ public partial class QuestionCardViewModel : ObservableObject
         try
         {
             var files = await _media.ListAsync(folder.Id);
-            var located = await Task.Run(() => files.Select(f => Located(folder.Id, f)).ToList());
+            var located = await Task.Run(() => files.Select(f => Located(folder.Id, f, isOpened: false)).ToList());
             if (SelectedFolder == folder) FolderFiles = located;
         }
         catch (Exception e)
@@ -278,6 +335,6 @@ public partial class QuestionCardViewModel : ObservableObject
     private async Task TakeFolderAsync()
     {
         var folder = SelectedFolder!;
-        if (await ChangeAsync(_ => Task.FromResult(folder.Id)) != null) AreFreeFoldersOpen = false;
+        if (await ChangeAsync(_ => Task.FromResult(folder.Id))) AreFreeFoldersOpen = false;
     }
 }

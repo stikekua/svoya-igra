@@ -337,4 +337,187 @@ public sealed class QuestionCardTests : IDisposable
         await _card.QuestionPlace.RemoveCommand.ExecuteAsync(_card.QuestionPlace.Shown[0]);
         Assert.Equal(["question-1.jpg", "question-2.png"], Names(_card.QuestionPlace));
     }
+
+    [Fact]
+    public async Task Coming_back_while_a_change_runs_shows_its_result_and_builds_on_it()
+    {
+        await ShowAsync(Picture("Question/one.jpg", "Answer/x.jpg"), Picture("Question/two.jpg"));
+        var first = IdInBank();
+        var gate = new TaskCompletionSource();
+        _store.SaveWaits = gate.Task;
+
+        var change = _card.QuestionPlace.DropAsync([_store.Source("new.png")]);
+        await SelectAsync(1);
+        await SelectAsync(0);
+        Assert.True(_card.IsChanging); // still the change of this question
+        gate.SetResult();
+        await change;
+        await _card.Loading;
+
+        Assert.False(_card.IsChanging);
+        Assert.Equal(["question.png"], Names(_card.QuestionPlace));
+        await _card.AnswerPlace.DropAsync([_store.Source("answer.mp3")]);
+        Assert.Equal(["Answer/answer.mp3", "Question/question.png"], _store.FilesOf(IdInBank()!));
+        await _card.UndoCommand.ExecuteAsync(null);
+        await _card.UndoCommand.ExecuteAsync(null);
+        Assert.Equal(first, IdInBank());
+    }
+
+    [Fact]
+    public async Task A_change_that_ends_while_the_bank_is_read_is_not_lost()
+    {
+        await ShowAsync(Picture("Question/one.jpg"));
+        var gate = new TaskCompletionSource();
+        _bank.BankWaits = gate.Task;
+
+        var refresh = _questions.OpenAsync();
+        await _card.QuestionPlace.DropAsync([_store.Source("new.png")]);
+        gate.SetResult();
+        await refresh;
+        await _card.Loading;
+
+        Assert.Equal(IdInBank(), Node().Question.MultimediaId);
+        Assert.Equal(["question.png"], Names(_card.QuestionPlace));
+    }
+
+    [Fact]
+    public async Task Leaving_while_an_undo_runs_is_no_error()
+    {
+        await ShowAsync(Picture("Question/one.jpg"), Picture("Question/two.jpg"));
+        var first = IdInBank();
+        await _card.QuestionPlace.DropAsync([_store.Source("new.png")]);
+        var gate = new TaskCompletionSource();
+        _store.ListWaits[first!] = gate.Task;
+
+        var undo = _card.UndoCommand.ExecuteAsync(null);
+        await SelectAsync(1);
+        _questions.Selected = Node(0);
+        gate.SetResult();
+        await undo;
+        await _card.Loading;
+
+        Assert.Null(_errors.Text);
+        Assert.Equal(first, IdInBank());
+        Assert.Equal(["one.jpg"], Names(_card.QuestionPlace));
+    }
+
+    [Fact]
+    public async Task A_slow_loading_does_not_hide_the_result_of_a_change()
+    {
+        await ShowAsync(Picture("Question/two.jpg"), Picture("Question/one.jpg"));
+        var gate = new TaskCompletionSource();
+        var fetching = new TaskCompletionSource();
+        _store.Fetches = id =>
+        {
+            if (id != IdInBank(1) || fetching.Task.IsCompleted) return;
+            fetching.SetResult();
+            gate.Task.Wait();
+        };
+        _questions.Selected = Node(1);
+        var loading = _card.Loading;
+        await fetching.Task;
+
+        await _card.QuestionPlace.DropAsync([_store.Source("new.png")]);
+        gate.SetResult();
+        await loading;
+
+        Assert.Equal(["question.png"], Names(_card.QuestionPlace));
+    }
+
+    [Fact]
+    public async Task A_place_says_that_it_is_loading_or_could_not_be_read()
+    {
+        var one = Picture("Question/one.jpg");
+        var gate = new TaskCompletionSource();
+        await ShowAsync(Picture("Question/two.jpg"), one);
+        _store.ListWaits[one.MultimediaId!] = gate.Task;
+
+        _questions.Selected = Node(1);
+        Assert.Equal("Загружается…", _card.QuestionPlace.Hint);
+        gate.SetException(new IOException("no server"));
+        await _card.Loading;
+
+        Assert.Equal("Файлы не прочитаны", _card.QuestionPlace.Hint);
+        await SelectAsync(0);
+        await _card.AnswerPlace.DropAsync([]);
+        Assert.StartsWith("Перетащите", _card.AnswerPlace.Hint);
+    }
+
+    [Fact]
+    public async Task Opening_a_folder_belongs_to_the_question_it_was_asked_for()
+    {
+        await ShowAsync(_bank.Question("bare", type: QuestionType.Picture), Picture("Question/two.jpg"));
+        var gate = new TaskCompletionSource();
+        _bank.SharedWaits = gate.Task;
+        await SelectAsync(1);
+        var two = IdInBank(1);
+        var shared = Picture();
+        _bank.Topic("Другая", questions: shared with { MultimediaId = two });
+
+        var open = _card.OpenFolderCommand.ExecuteAsync(null);
+        await SelectAsync(0);
+        gate.SetResult();
+        await open;
+
+        Assert.Null(IdInBank(0));
+        Assert.NotEqual(two, IdInBank(1));
+        Assert.Equal([_store.GetFolderPath(IdInBank(1)!)], _dialogs.OpenedFolders);
+    }
+
+    [Fact]
+    public async Task Free_folders_do_not_open_over_another_question_and_leave_nothing_behind()
+    {
+        _store.Folder("Question/free.mp3");
+        await ShowAsync(Picture("Question/one.jpg"), Picture("Question/two.jpg"));
+        await _card.ShowFreeFoldersCommand.ExecuteAsync(null);
+        _card.SelectedFolder = _card.FreeFolders[0];
+        await _card.Loading;
+        Assert.NotEmpty(_card.FolderFiles);
+
+        _card.CloseFreeFoldersCommand.Execute(null);
+        Assert.Empty(_card.FolderFiles);
+
+        var gate = new TaskCompletionSource();
+        _store.ListWaits[_card.FreeFolders[0].Id] = gate.Task;
+        var show = _card.ShowFreeFoldersCommand.ExecuteAsync(null);
+        await SelectAsync(1);
+        gate.SetResult();
+        await show;
+        Assert.False(_card.AreFreeFoldersOpen);
+    }
+
+    [Fact]
+    public async Task What_was_edited_in_the_opened_folder_is_not_fetched_over_and_goes_into_the_next_change()
+    {
+        await ShowAsync(Picture("Question/a.jpg", "Answer/x.jpg"));
+        var id = IdInBank()!;
+        await _card.OpenFolderCommand.ExecuteAsync(null);
+        var edited = Path.Combine(_store.GetFolderPath(id)!, "Answer", "x.jpg");
+        File.WriteAllText(edited, "edited");
+        File.WriteAllText(Path.Combine(_store.GetFolderPath(id)!, "Question", "b.txt"), "by hand");
+        _store.Fetches = i => { if (i == id && !_store.Uploaded.Contains(id)) File.WriteAllText(edited, "server"); };
+
+        await _questions.OpenAsync();
+        await _card.Loading;
+        await _card.OpenFolderCommand.ExecuteAsync(null);
+        Assert.Equal("edited", File.ReadAllText(edited));
+        Assert.Equal(["b.txt"], _card.QuestionPlace.NotShown); // the folder as it is, not the list of the server
+
+        await _card.QuestionPlace.DropAsync([_store.Source("new.jpg")]);
+
+        Assert.Equal([id], _store.Uploaded);
+        Assert.Equal("edited", File.ReadAllText(Path.Combine(_store.GetFolderPath(IdInBank()!)!, "Answer", "x.jpg")));
+    }
+
+    [Fact]
+    public async Task A_folder_that_could_not_be_fetched_is_not_opened()
+    {
+        await ShowAsync(Picture("Question/a.jpg"));
+        _store.PrefetchFailures = ["a.jpg: no server"];
+
+        await _card.OpenFolderCommand.ExecuteAsync(null);
+
+        Assert.Empty(_dialogs.OpenedFolders);
+        Assert.Contains("no server", _errors.Text);
+    }
 }

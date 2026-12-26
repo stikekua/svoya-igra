@@ -19,6 +19,10 @@ public sealed class TempStore : IMultimediaStore, IDisposable
     public Task SaveWaits { get; set; } = Task.CompletedTask;
     public List<string> Uploaded { get; } = [];
 
+    /// <summary>What S3 does when a file here differs from the server's: it is fetched again, over the one that is here.</summary>
+    public Action<string>? Fetches { get; set; }
+    public IReadOnlyList<string> PrefetchFailures { get; set; } = [];
+
     public TempStore()
     {
         _files = new PhysicalFileProvider(Directory.CreateDirectory(Path.Combine(Root, "store")).FullName);
@@ -76,12 +80,20 @@ public sealed class TempStore : IMultimediaStore, IDisposable
     }
 
     public Stream GetMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => _store.GetMultimedia(multimediaId, multimediaFor, fileName);
-    public string? GetMultimediaPath(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => _store.GetMultimediaPath(multimediaId, multimediaFor, fileName);
+    public string? GetMultimediaPath(string multimediaId, MultimediaForEnum multimediaFor, string fileName)
+    {
+        Fetches?.Invoke(multimediaId);
+        return _store.GetMultimediaPath(multimediaId, multimediaFor, fileName);
+    }
     public string CreateMultimedia() => _store.CreateMultimedia();
     public IEnumerable<(MultimediaForEnum, string)> ListMultimedia(string multimediaId) => _store.ListMultimedia(multimediaId);
     public string? GetFolderPath(string multimediaId) => _store.GetFolderPath(multimediaId);
     public string[] GetMultimedias() => _store.GetMultimedias();
-    public Task<PrefetchReport> PrefetchAsync(IEnumerable<string> multimediaIds, CancellationToken cancellationToken = default) => _store.PrefetchAsync(multimediaIds, cancellationToken);
+    public Task<PrefetchReport> PrefetchAsync(IEnumerable<string> multimediaIds, CancellationToken cancellationToken = default)
+    {
+        foreach (var id in multimediaIds) Fetches?.Invoke(id);
+        return Task.FromResult(new PrefetchReport(0, 0, [], PrefetchFailures));
+    }
 }
 
 public sealed class FakeDialogs : IToolDialogs

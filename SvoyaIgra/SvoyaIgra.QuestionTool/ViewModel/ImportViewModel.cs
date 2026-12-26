@@ -136,13 +136,18 @@ public partial class ImportViewModel(BankState bank, IAuthorService authors, Set
         var (plan, author, media) = (_plan!, Author.Trim(), SetImporter.MediaFolderOf(FilePath));
         var result = await Task.Run(() => importer.RunAsync(plan, author, media));
         _importedBy = author;
-        Result = $"Добавлено {result.Added}, пропущено {plan.Topics.Sum(t => t.Existing) + result.Skipped}, медиа добавлено {result.MediaAdded}";
+        // Files put where an Id had none are nothing the bank knows of: it counts such a question as skipped.
+        var skipped = plan.Topics.Sum(t => t.Existing) + result.Skipped + result.MediaAdded - plan.MediaAdded;
+        Result = $"Добавлено {result.Added}, пропущено {skipped}, медиа добавлено {plan.MediaAdded}";
+        var path = FilePath;
+        _files = await Task.Run(() => importer.ListFilesAsync(_set!, SetImporter.MediaFolderOf(path))); // the store has them now
         await LoadBankAsync();
     });
 
     [RelayCommand]
     private Task ShowInQuestionsAsync() => navigator.OpenAsync(Screen.Questions,
-        new QuestionFilter(AuthorId: bank.Questions.FirstOrDefault(q => _importedBy != null && SameName(q.AuthorName, _importedBy))?.AuthorId));
+        bank.Questions.FirstOrDefault(q => _importedBy != null && SameName(q.AuthorName, _importedBy)) is { } own
+            ? new QuestionFilter(AuthorId: own.AuthorId, AuthorName: own.AuthorName) : new QuestionFilter());
 
     protected override void OnBusyChanged()
     {

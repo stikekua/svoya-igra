@@ -6,8 +6,11 @@ using SvoyaIgra.Shared.Rules;
 namespace SvoyaIgra.ImportCSV.Sets;
 
 /// <summary>The files of each Id (in lower case), those beside the CSV and those in the store together.</summary>
-public sealed record SetFiles(IReadOnlyDictionary<string, IReadOnlyList<MediaFile>> ById)
+/// <param name="NotStored">Ids with files beside the CSV for a place that is empty in the store.</param>
+public sealed record SetFiles(IReadOnlyDictionary<string, IReadOnlyList<MediaFile>> ById, IReadOnlySet<string>? NotStored = null)
 {
+    public bool IsNotStored(string multimediaId) => NotStored?.Contains(multimediaId.ToLowerInvariant()) == true;
+
     public IReadOnlyList<MediaFile> Of(string? multimediaId) =>
         multimediaId != null && ById.TryGetValue(multimediaId.ToLowerInvariant(), out var files) ? files : [];
 }
@@ -77,12 +80,14 @@ public sealed class ImportPlan
             {
                 var question = new BankImportQuestion(row.Type, row.Level, row.Text, row.Answer, row.MultimediaId);
                 var key = QuestionKey.Of(row.Text, row.Answer);
-                if (known.HasMedia.TryGetValue(key, out var hasMedia))
+                if (known.MediaOf.TryGetValue(key, out var own))
                 {
+                    // An Id without its files, from an import before the files were there, is no media either.
+                    var hasMedia = own != null && !(own.Equals(row.MultimediaId, StringComparison.OrdinalIgnoreCase) && files.IsNotStored(own));
                     if (!hasMedia && files.Of(row.MultimediaId).Count > 0)
                     {
                         media.Add(question);
-                        known.HasMedia[key] = true;
+                        known.MediaOf[key] = Added;
                     }
                     else existing++;
                     continue;
@@ -90,7 +95,7 @@ public sealed class ImportPlan
                 // Questions with files often share their text ("Name the toy"): that says nothing.
                 if (!known.Texts.Add(QuestionKey.OfText(row.Text)) && !QuestionFiles.NeedsQuestionFile(row.Type))
                     problems.Add(new ImportProblem(row.Line, false, "такой вопрос уже есть с другим ответом", name));
-                known.HasMedia[key] = true; // a repeat in the file adds nothing to it
+                known.MediaOf[key] = Added; // a repeat in the file adds nothing to it
                 known.Levels.Add(row.Level);
                 problems.AddRange(FileProblems(row, files.Of(row.MultimediaId)).Select(m => new ImportProblem(row.Line, false, m, name)));
                 added.Add(question);
@@ -120,11 +125,14 @@ public sealed class ImportPlan
             yield return $"файл {file.Name} не того вида, игра его не покажет";
     }
 
+    /// <summary>In place of an Id: the file has given the question its media already.</summary>
+    private const string Added = "";
+
     /// <summary>What a topic has, with what the file adds to it.</summary>
     private sealed class TopicContent(IReadOnlyList<BankQuestionDto> questions)
     {
-        public Dictionary<string, bool> HasMedia { get; } =
-            questions.GroupBy(q => QuestionKey.Of(q.Text, q.Answer)).ToDictionary(g => g.Key, g => g.First().MultimediaId != null);
+        public Dictionary<string, string?> MediaOf { get; } =
+            questions.GroupBy(q => QuestionKey.Of(q.Text, q.Answer)).ToDictionary(g => g.Key, g => g.First().MultimediaId);
         public HashSet<string> Texts { get; } = questions.Select(q => QuestionKey.OfText(q.Text)).ToHashSet();
         public HashSet<QuestionDifficulty> Levels { get; } = questions.Select(q => q.Difficulty).ToHashSet();
     }

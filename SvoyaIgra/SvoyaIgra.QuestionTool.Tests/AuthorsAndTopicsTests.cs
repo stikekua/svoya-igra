@@ -123,7 +123,7 @@ public sealed class AuthorsAndTopicsTests
         await _authors.OpenQuestionsCommand.ExecuteAsync(_authors.Authors[0]);
         await _topics.OpenQuestionsCommand.ExecuteAsync(_topics.Topics[0]);
 
-        Assert.Equal([(Screen.Questions, new QuestionFilter(AuthorId: author)), (Screen.Questions, new QuestionFilter(Topic: "Кино"))], _navigator.Opened);
+        Assert.Equal([(Screen.Questions, new QuestionFilter(AuthorId: author, AuthorName: "Kuanysh")), (Screen.Questions, new QuestionFilter(Topic: "Кино"))], _navigator.Opened);
     }
 
     [Fact]

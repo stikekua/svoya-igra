@@ -51,5 +51,5 @@ public partial class AuthorsViewModel(BankState bank, IAuthorService authors, IN
     });
 
     [RelayCommand]
-    private Task OpenQuestionsAsync(AuthorRow author) => navigator.OpenAsync(Screen.Questions, new QuestionFilter(AuthorId: author.Id));
+    private Task OpenQuestionsAsync(AuthorRow author) => navigator.OpenAsync(Screen.Questions, new QuestionFilter(AuthorId: author.Id, AuthorName: author.Name));
 }

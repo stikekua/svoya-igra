@@ -13,6 +13,7 @@ namespace SvoyaIgra.QuestionTool.Services;
 public sealed class BankState(IQuestionBankService bank, IMultimediaStore store, ErrorStripViewModel errors)
 {
     private int _check;
+    private readonly Dictionary<int, BankQuestionDto> _switched = []; // questions changed since the bank was asked for
     private readonly Dictionary<int, bool> _changed = []; // questions changed while a check runs: does it lack media now
 
     public IReadOnlyList<BankTopicDto> Topics { get; private set; } = [];
@@ -36,9 +37,11 @@ public sealed class BankState(IQuestionBankService bank, IMultimediaStore store,
     /// <summary>Reads the bank and starts the check of its media.</summary>
     public async Task LoadAsync()
     {
-        Topics = await bank.GetBankAsync();
-        WithoutMedia = null;
         _changed.Clear();
+        _switched.Clear();
+        Topics = await bank.GetBankAsync();
+        foreach (var question in _switched.Values.ToList()) Replace(question); // changed after it was read
+        WithoutMedia = null;
         MediaCheckFailed = false;
         MediaCheck = CheckMediaAsync(++_check, Questions.Where(q => QuestionFiles.NeedsQuestionFile(q.Type)).ToList());
     }
@@ -50,9 +53,13 @@ public sealed class BankState(IQuestionBankService bank, IMultimediaStore store,
             files.Where(f => f.For == MultimediaForEnum.Question).Select(f => (f.Name, f.Kind))).Count == 0;
         _changed[question.Id] = lacks;
         if (WithoutMedia != null) WithoutMedia = WithoutMedia.Where(id => id != question.Id).Concat(lacks ? [question.Id] : Array.Empty<int>()).ToHashSet();
-        Topics = Topics.Select(t => t.Id != question.TopicId ? t : t with { Questions = t.Questions.Select(q => q.Id == question.Id ? question : q).ToList() }).ToList();
+        _switched[question.Id] = question;
+        Replace(question);
         QuestionChanged?.Invoke(question);
     }
+
+    private void Replace(BankQuestionDto question) => Topics = Topics.Select(t => t.Id != question.TopicId ? t
+        : t with { Questions = t.Questions.Select(q => q.Id == question.Id ? q with { MultimediaId = question.MultimediaId } : q).ToList() }).ToList();
 
     private async Task CheckMediaAsync(int check, IReadOnlyList<BankQuestionDto> questions)
     {

@@ -14,6 +14,7 @@ public sealed record ShownFile(string Name, string Path, MediaType Kind);
 public partial class MediaPlaceViewModel(MultimediaForEnum place, QuestionCardViewModel card, QuestionMedia media, IToolDialogs dialogs) : ObservableObject
 {
     private QuestionType _type;
+    private string _invitation = "";
 
     /// <summary>A question of this type has a file here.</summary>
     [ObservableProperty]
@@ -46,18 +47,26 @@ public partial class MediaPlaceViewModel(MultimediaForEnum place, QuestionCardVi
         _type = type;
         IsAvailable = QuestionFiles.MaxFiles(type, Place) > 0;
         Title = Place == MultimediaForEnum.Answer ? "Файл ответа" : IsSeries ? "Картинки вопроса" : "Файл вопроса";
-        Hint = "Перетащите сюда " + (Place == MultimediaForEnum.Answer ? "картинку, звук или видео" : QuestionFiles.QuestionKind(type) switch
+        _invitation = "Перетащите сюда " + (Place == MultimediaForEnum.Answer ? "картинку, звук или видео" : QuestionFiles.QuestionKind(type) switch
         {
             MediaType.Audio => "звук",
             MediaType.Video => "видео",
             _ => IsSeries ? "картинки, до четырёх" : "картинку",
         });
         Show([], []);
+        Hint = "Загружается…";
+    }
+
+    /// <summary>What is here is not known: that must not look like an empty place.</summary>
+    public void Fail()
+    {
+        Show([], []);
+        Hint = "Файлы не прочитаны";
     }
 
     public void Show(IReadOnlyList<ShownFile> shown, IReadOnlyList<string> notShown)
     {
-        (Shown, NotShown) = (shown, notShown);
+        (Shown, NotShown, Hint) = (shown, notShown, _invitation);
         ReplaceLabel = IsSeries ? "Добавить" : shown.Count == 0 ? "Выбрать" : "Заменить";
     }
 

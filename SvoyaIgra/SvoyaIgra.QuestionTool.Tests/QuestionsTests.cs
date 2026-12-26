@@ -113,6 +113,20 @@ public sealed class QuestionsTests
     }
 
     [Fact]
+    public async Task An_author_without_questions_shows_none_and_not_everybodys()
+    {
+        _bank.Topic("Кино", questions: _bank.Question("1", author: "A"));
+        var id = _bank.Author("Новый");
+
+        _questions.Apply(new QuestionFilter(AuthorId: id, AuthorName: "Новый"));
+        await OpenAsync();
+
+        Assert.Empty(_questions.Topics);
+        Assert.Equal("Новый", _questions.Author?.Name);
+        Assert.Contains(_questions.Author, _questions.Authors);
+    }
+
+    [Fact]
     public async Task Questions_without_the_file_they_need_are_marked()
     {
         _bank.Topic("A", questions:

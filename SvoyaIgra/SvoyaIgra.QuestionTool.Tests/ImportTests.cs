@@ -148,7 +148,7 @@ public sealed class ImportTests : IDisposable
         Assert.Contains("Me", _import.AuthorNames);
 
         await _import.ShowInQuestionsCommand.ExecuteAsync(null);
-        Assert.Equal((Screen.Questions, new QuestionFilter(AuthorId: _bank.Authors.Single(a => a.Name == "Me").Id)), _navigator.Opened.Single());
+        Assert.Equal((Screen.Questions, new QuestionFilter(AuthorId: _bank.Authors.Single(a => a.Name == "Me").Id, AuthorName: "Me")), _navigator.Opened.Single());
 
         await _import.PickCommand.ExecuteAsync(null); // another file, another result
         Assert.False(_import.HasResult);
@@ -167,6 +167,26 @@ public sealed class ImportTests : IDisposable
         await _import.ImportCommand.ExecuteAsync(null);
 
         Assert.Equal(["Question/a.jpg"], _store.FilesOf(id));
+    }
+
+    [Fact]
+    public async Task Media_forgotten_at_the_first_import_are_added_by_the_second()
+    {
+        var id = Guid.NewGuid().ToString();
+        await PickAsync($"2;1;Финал;6;Picture;Q;A;{id}");
+        _import.Author = "Me";
+        await _import.ImportCommand.ExecuteAsync(null);
+        Directory.CreateDirectory(Path.Combine(_store.Root, "media", id, "Question"));
+        File.Copy(_store.Source("a.jpg"), Path.Combine(_store.Root, "media", id, "Question", "a.jpg"));
+
+        await _import.ReloadCommand.ExecuteAsync(null);
+        Assert.Equal("Добавить медиа: 1", _import.ImportLabel);
+        await _import.ImportCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Question/a.jpg"], _store.FilesOf(id));
+        Assert.Equal("Добавлено 0, пропущено 0, медиа добавлено 1", _import.Result);
+        Assert.Single(_bank.Topics.SelectMany(t => t.Questions));
+        Assert.Equal("Всё из этого файла уже есть в базе", _import.WhyNot);
     }
 
     [Fact]

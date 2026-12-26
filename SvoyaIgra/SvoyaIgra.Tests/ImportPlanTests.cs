@@ -121,6 +121,18 @@ public sealed class ImportPlanTests
     }
 
     [Fact]
+    public void An_Id_without_files_is_no_media_but_another_Id_is_kept()
+    {
+        var bank = Topic(1, "A", questions: [("1", Id1.ToUpperInvariant()), ("2", Id2), ("3", null), ("4", null), ("5", null)]);
+        var files = Files((Id1, Question, "a.jpg"), (Id2, Question, "b.jpg")) with { NotStored = new HashSet<string> { Id1 } };
+
+        var plan = Plan([Row("A", "1", media: Id1), Row("A", "1", media: Id1), Row("A", "2", media: Id1)], [bank], files);
+
+        Assert.Equal((0, 2, 1), (plan.Topics[0].New, plan.Topics[0].Existing, plan.Topics[0].MediaAdded));
+        Assert.Equal([Id1], plan.MediaIds);
+    }
+
+    [Fact]
     public void Missing_and_wrong_files_are_warnings()
     {
         var plan = Plan(

@@ -45,7 +45,8 @@ public partial class MainViewModel : ObservableObject
         navigator.Handler = OpenAsync;
     }
 
-    [RelayCommand]
+    // The other screens can be opened while one still waits for the database.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ShowAsync(MenuItemViewModel item) => OpenAsync(item.Screen, null);
 
     private Task OpenAsync(Screen screen, QuestionFilter? filter)

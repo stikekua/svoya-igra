@@ -3,7 +3,7 @@ namespace SvoyaIgra.QuestionTool.Services;
 public enum Screen { Summary, Questions, Topics, Authors, Import }
 
 /// <summary>What the tree of questions shows when another screen opens it.</summary>
-public sealed record QuestionFilter(string? Topic = null, int? AuthorId = null, bool WithoutMedia = false, bool Incomplete = false);
+public sealed record QuestionFilter(string? Topic = null, int? AuthorId = null, string? AuthorName = null, bool WithoutMedia = false, bool Incomplete = false);
 
 /// <summary>Opens a screen from another one.</summary>
 public interface INavigator

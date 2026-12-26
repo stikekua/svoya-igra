@@ -72,7 +72,7 @@
             </TextBlock.Style>
         </TextBlock>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasQuestion, Converter={StaticResource ToVisibility}}">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsCardVisible, Converter={StaticResource ToVisibility}}">
             <StackPanel>
                 <TextBlock Text="{Binding Title}" FontSize="20" Foreground="{StaticResource textColor}" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding Subtitle}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,2,0,14"/>

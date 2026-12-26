@@ -16,10 +16,16 @@ public sealed class SetImporter(IQuestionBankService bank, IMultimediaStore stor
     {
         var files = new ConcurrentDictionary<string, IReadOnlyList<MediaFile>>();
         var ids = set.Rows.Select(r => r.MultimediaId?.ToLowerInvariant()).OfType<string>().Distinct();
+        var notStored = new ConcurrentDictionary<string, bool>();
         await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = cancellationToken }, async (id, ct) =>
-            files[id] = (await store.ListAsync(id, ct)).Concat(FilesOf(mediaFolder, id).Select(f => (f.For, Name: Path.GetFileName(f.Path))))
-                .DistinctBy(f => (f.For, f.Name.ToLowerInvariant())).Select(f => new MediaFile(f.For, f.Name, QuestionMedia.KindOf(f.Name))).ToList());
-        return new SetFiles(files);
+        {
+            var stored = await store.ListAsync(id, ct);
+            var beside = FilesOf(mediaFolder, id);
+            if (beside.Any(f => stored.All(s => s.For != f.For))) notStored[id] = true;
+            files[id] = stored.Concat(beside.Select(f => (f.For, Name: Path.GetFileName(f.Path))))
+                .DistinctBy(f => (f.For, f.Name.ToLowerInvariant())).Select(f => new MediaFile(f.For, f.Name, QuestionMedia.KindOf(f.Name))).ToList();
+        });
+        return new SetFiles(files, notStored.Keys.ToHashSet());
     }
 
     /// <summary>

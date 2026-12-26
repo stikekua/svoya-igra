@@ -20,7 +20,18 @@ public partial class MediaPreview : UserControl
 
     private MediaElement? _player;
 
-    public MediaPreview() => InitializeComponent();
+    /// <summary>A sound or a video was started and its file is open.</summary>
+    public bool IsOpen => _player != null;
+
+    public MediaPreview()
+    {
+        InitializeComponent();
+        // Something that is only covered is not unloaded, but must be silent too.
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is false) ClosePlayer();
+        };
+    }
 
     private void ShowFile()
     {
@@ -36,6 +47,7 @@ public partial class MediaPreview : UserControl
                 {
                     var bitmap = new BitmapImage();
                     bitmap.BeginInit();
+                    bitmap.CreateOptions = BitmapCreateOptions.IgnoreImageCache; // the file may have been edited under its name
                     bitmap.CacheOption = BitmapCacheOption.OnLoad; // the file is free at once
                     bitmap.UriSource = new Uri(file.Path);
                     bitmap.EndInit();

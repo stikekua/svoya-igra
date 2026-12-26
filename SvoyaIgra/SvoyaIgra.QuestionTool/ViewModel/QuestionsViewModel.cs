@@ -69,11 +69,14 @@ public partial class QuestionsViewModel : ScreenViewModel
     public override Task OpenAsync() => RunAsync(async () =>
     {
         await _bank.LoadAsync();
-        var author = Author?.Value;
-        Authors = [AllAuthors, .. _bank.Questions.DistinctBy(q => q.AuthorId).OrderBy(q => q.AuthorName, StringComparer.CurrentCultureIgnoreCase)
-            .Select(q => new FilterOption<int?>(q.AuthorId, q.AuthorName))];
+        var author = Author ?? AllAuthors;
+        List<FilterOption<int?>> authors = [AllAuthors, .. _bank.Questions.DistinctBy(q => q.AuthorId)
+            .OrderBy(q => q.AuthorName, StringComparer.CurrentCultureIgnoreCase).Select(q => new FilterOption<int?>(q.AuthorId, q.AuthorName))];
+        // An author without questions stays the filter: everybody's questions would be a wrong answer.
+        if (authors.All(a => a.Value != author.Value)) authors.Add(author);
         _isApplying = true;
-        Author = Authors.FirstOrDefault(a => a.Value == author, AllAuthors);
+        Authors = authors;
+        Author = authors.First(a => a.Value == author.Value);
         _isApplying = false;
         Refresh();
         _ = Card.ShowAsync(Selected?.Question); // the files may have changed too
@@ -86,7 +89,7 @@ public partial class QuestionsViewModel : ScreenViewModel
         Search = filter.Topic ?? "";
         (Kind, Lang) = (Kinds[0], Languages[0]);
         Author = filter.AuthorId is { } id
-            ? Authors.FirstOrDefault(a => a.Value == id) ?? new FilterOption<int?>(id, "") // the bank is read afterwards
+            ? Authors.FirstOrDefault(a => a.Value == id) ?? new FilterOption<int?>(id, filter.AuthorName ?? "") // the bank is read afterwards
             : AllAuthors;
         (OnlyWithoutMedia, OnlyIncomplete) = (filter.WithoutMedia, filter.Incomplete);
         _isApplying = false;

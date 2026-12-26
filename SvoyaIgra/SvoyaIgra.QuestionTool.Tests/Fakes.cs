@@ -21,6 +21,10 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
     /// <summary>An import waits for it.</summary>
     public Task ImportWaits { get; set; } = Task.CompletedTask;
 
+    /// <summary>The question whether media are shared waits for it, reading the bank for the other one.</summary>
+    public Task SharedWaits { get; set; } = Task.CompletedTask;
+    public Task BankWaits { get; set; } = Task.CompletedTask;
+
     private int _id = 1000;
 
     private void Check()
@@ -52,10 +56,12 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
 
     public BankQuestionDto[] Levels(string text, params int[] levels) => levels.Select((l, i) => Question($"{text} {i + 1}", l)).ToArray();
 
-    public Task<IReadOnlyList<BankTopicDto>> GetBankAsync()
+    public async Task<IReadOnlyList<BankTopicDto>> GetBankAsync()
     {
         Check();
-        return Task.FromResult<IReadOnlyList<BankTopicDto>>(Topics.ToList());
+        var topics = Topics.ToList(); // as it was when the database was asked
+        await BankWaits;
+        return topics;
     }
 
     public async Task<BankImportResult> ImportAsync(BankImport import)
@@ -63,19 +69,27 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         Imports.Add(import);
         await ImportWaits;
         Check();
+        var (added, skipped) = (0, 0);
         foreach (var topic in import.Topics)
-            Topic(topic.Name, import.Lang, topic.Difficulty, topic.Questions.Select(q => Question(q.Text, (int)q.Difficulty, q.Type, q.MultimediaId, import.AuthorName, q.Answer)).ToArray());
-        return new BankImportResult(import.Topics.Sum(t => t.Questions.Count), 0, 0, import.Topics.Count);
+        {
+            var known = Topics.Where(t => t.Name == topic.Name).SelectMany(t => t.Questions).Select(q => (q.Text, q.Answer)).ToHashSet();
+            var questions = topic.Questions.Where(q => !known.Contains((q.Text, q.Answer)))
+                .Select(q => Question(q.Text, (int)q.Difficulty, q.Type, q.MultimediaId, import.AuthorName, q.Answer)).ToArray();
+            (added, skipped) = (added + questions.Length, skipped + topic.Questions.Count - questions.Length);
+            if (questions.Length > 0) Topic(topic.Name, import.Lang, topic.Difficulty, questions);
+        }
+        return new BankImportResult(added, skipped, 0, import.Topics.Count);
     }
 
     public Task<IReadOnlySet<string>> GetUsedMultimediaIdsAsync() =>
         Task.FromResult<IReadOnlySet<string>>(Topics.SelectMany(t => t.Questions).Select(q => q.MultimediaId?.ToLowerInvariant()).OfType<string>().ToHashSet());
 
-    public Task<bool> IsMultimediaSharedAsync(int questionId)
+    public async Task<bool> IsMultimediaSharedAsync(int questionId)
     {
+        await SharedWaits;
         var all = Topics.SelectMany(t => t.Questions).ToList();
         var id = all.Single(q => q.Id == questionId).MultimediaId;
-        return Task.FromResult(id != null && all.Any(q => q.Id != questionId && string.Equals(q.MultimediaId, id, StringComparison.OrdinalIgnoreCase)));
+        return id != null && all.Any(q => q.Id != questionId && string.Equals(q.MultimediaId, id, StringComparison.OrdinalIgnoreCase));
     }
 
     public Task<IEnumerable<AuthorDto>> GetAllAuthorsAsync() => Task.FromResult<IEnumerable<AuthorDto>>(Authors.ToList());
