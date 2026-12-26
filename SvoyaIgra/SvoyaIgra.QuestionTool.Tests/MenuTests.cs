@@ -1,4 +1,5 @@
 using SvoyaIgra.ImportCSV.Sets;
+using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 
@@ -17,7 +18,8 @@ public sealed class MenuTests
         var questions = new QuestionsViewModel(state, bank.Card(state, store, errors), new SetExporter(store), new FakeDialogs(), errors);
         var main = new MainViewModel(navigator, errors, new SummaryViewModel(state, bank, navigator, errors), questions,
             new TopicsViewModel(state, bank, navigator, errors), authors, new ImportViewModel(state, bank, new SetImporter(bank, store), navigator, new FakeDialogs(), errors),
-            new MediaViewModel(bank, store, new FakeDialogs(), new StoreKind(false), errors));
+            new MediaViewModel(bank, store, new FakeDialogs(), new StoreKind(false), errors),
+            new SubmissionsViewModel(new FakeSubmissions(bank), new BotMedia(store), new QuestionMedia(store), state, navigator, errors));
         Assert.Equal([Screen.Summary], Selected());
 
         await navigator.OpenAsync(Screen.Authors);

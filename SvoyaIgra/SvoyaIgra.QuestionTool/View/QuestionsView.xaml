@@ -43,7 +43,7 @@
                 <TextBlock Text="{Binding Status}" Style="{StaticResource fieldLabel}" Margin="0" VerticalAlignment="Center"/>
             </DockPanel>
 
-            <TreeView ItemsSource="{Binding Topics}" SelectedItemChanged="OnSelectedItemChanged" Background="Transparent" BorderThickness="0"
+            <TreeView ItemsSource="{Binding Topics}" ItemContainerStyle="{StaticResource treeRow}" SelectedItemChanged="OnSelectedItemChanged" Background="Transparent" BorderThickness="0"
                       VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <TreeView.Resources>
@@ -113,59 +113,6 @@
                         </DockPanel>
                     </DataTemplate>
                 </TreeView.Resources>
-                <TreeView.ItemContainerStyle>
-                    <Style TargetType="TreeViewItem">
-                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
-                        <Setter Property="IsSelected" Value="{Binding IsSelected}"/>
-                        <Setter Property="Foreground" Value="{StaticResource textColor}"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="TreeViewItem">
-                                    <StackPanel>
-                                        <Border x:Name="row" CornerRadius="4" Background="Transparent">
-                                            <DockPanel>
-                                                <ToggleButton x:Name="arrow" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
-                                                              ClickMode="Press" Width="24" Focusable="False">
-                                                    <ToggleButton.Template>
-                                                        <ControlTemplate TargetType="ToggleButton">
-                                                            <Border Background="Transparent">
-                                                                <Path x:Name="path" Data="M0,0 L4,4 L0,8" Stroke="{StaticResource dimTextColor}" StrokeThickness="1.5"
-                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
-                                                            </Border>
-                                                            <ControlTemplate.Triggers>
-                                                                <Trigger Property="IsChecked" Value="True">
-                                                                    <Setter TargetName="path" Property="RenderTransform">
-                                                                        <Setter.Value><RotateTransform Angle="90"/></Setter.Value>
-                                                                    </Setter>
-                                                                </Trigger>
-                                                            </ControlTemplate.Triggers>
-                                                        </ControlTemplate>
-                                                    </ToggleButton.Template>
-                                                </ToggleButton>
-                                                <ContentPresenter x:Name="PART_Header" ContentSource="Header"/>
-                                            </DockPanel>
-                                        </Border>
-                                        <ItemsPresenter x:Name="children" Visibility="Collapsed"/>
-                                    </StackPanel>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsExpanded" Value="True">
-                                            <Setter TargetName="children" Property="Visibility" Value="Visible"/>
-                                        </Trigger>
-                                        <Trigger Property="HasItems" Value="False">
-                                            <Setter TargetName="arrow" Property="Visibility" Value="Hidden"/>
-                                        </Trigger>
-                                        <Trigger SourceName="row" Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="row" Property="Background" Value="{StaticResource color1}"/>
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="row" Property="Background" Value="{StaticResource secondaryBackBrush}"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </TreeView.ItemContainerStyle>
             </TreeView>
         </DockPanel>
 

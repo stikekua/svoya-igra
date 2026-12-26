@@ -24,6 +24,9 @@
             <DataTemplate DataType="{x:Type viewModel:MediaViewModel}">
                 <view:MediaView/>
             </DataTemplate>
+            <DataTemplate DataType="{x:Type viewModel:SubmissionsViewModel}">
+                <view:SubmissionsView/>
+            </DataTemplate>
 
             <ResourceDictionary.MergedDictionaries>
                 <!-- For the preview: what the screens of the game take from its App. -->
@@ -36,6 +39,7 @@
                 <ResourceDictionary Source="Theme/ButtonsTheme.xaml"/>
                 <ResourceDictionary Source="Theme/DataGridTheme.xaml"/>
                 <ResourceDictionary Source="Theme/InputsTheme.xaml"/>
+                <ResourceDictionary Source="Theme/TreeTheme.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

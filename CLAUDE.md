@@ -64,7 +64,7 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
 
 ### Database: one DB, two schemas, provider chosen by config
 - `SvoyaIgra.Dal` holds entities (`Bo/`), DTOs, services, and the one `SvoyaIgraDbContext` (both schemas).
-- The model is defined only in `ModelBuilderExtensions`: `AddQBankModel()` creates the `QBank` schema (Author, Topic, Question, and Person: a host, player or author, linked to at most one Author) and `AddGameModel()` creates the `Game` schema (GameSessions; the preparation of a game: GameSessionTeams, GameSessionTeamMembers, GameSessionCells (the board per cell) and GameSessionNotes; the results of played games: GameSessionPlayers and GameScoreEvents, keyed by session and Seq; all deleted with their session). Ids from `Game` into `QBank` (people, topics, questions) have no foreign key: the two schemas migrate separately.
+- The model is defined only in `ModelBuilderExtensions`: `AddQBankModel()` creates the `QBank` schema (Author, Topic, Question, Person: a host, player or author, linked to at most one Author, and SibotReview: what was decided about a question of the Telegram bot) and `AddGameModel()` creates the `Game` schema (GameSessions; the preparation of a game: GameSessionTeams, GameSessionTeamMembers, GameSessionCells (the board per cell) and GameSessionNotes; the results of played games: GameSessionPlayers and GameScoreEvents, keyed by session and Seq; all deleted with their session). Ids from `Game` into `QBank` (people, topics, questions) have no foreign key: the two schemas migrate separately.
 - Every app calls `services.AddSvoyaIgraDb(config)` (`Dal/DatabaseConfiguration.cs`). It reads `Database:Provider` (`SqlServer` default, or `PostgreSql`; see `docs/plans/2026-10-27-p2-postgresql.md`) and the `SvoyaIgraDbContext` connection string. Table and column names are PascalCase on both providers (quoted in PostgreSQL: `"QBank"."Question"`). It registers `IDbContextFactory<SvoyaIgraDbContext>` and the eight Dal services as singletons (`IQuestionBankService` reads the whole bank and writes an import, see Question tool below; `IGameResultsService` stores a results file; saving it again adds only new events; `ISessionSetupService` holds every preparation rule, see Question setup below; `IAwayService` freezes a session for an away game and imports what it wrote, see Away games below).
 - Services open a short-lived context per call (`await using var db = await _dbContextFactory.CreateDbContextAsync()`) and return materialized results, never an `IQueryable`, because the ViewModels that hold them are singletons.
 - Queries must behave the same on every provider: keep `OrderBy(x => Guid.NewGuid())` for random order (`EF.Functions.Random()` is `RAND()` on SQL Server, evaluated once per query), compare names with `ToLower()` on both sides, and store times as `DateTime.UtcNow`.
@@ -125,7 +125,7 @@ Firmware is built and flashed with the Arduino IDE (ESP8266 core). Each `Buttons
   - New Ids are lower-case GUIDs; old ones in the database are upper case, so compare Ids case-insensitively.
 
 ### Question tool
-Design in `docs/plans/2026-12-26-question-tool.md` (step 1) and `2026-12-26-question-tool-2.md` (step 2). Its UI is in Russian.
+Design in `docs/plans/2026-12-26-question-tool.md` (step 1), `2026-12-26-question-tool-2.md` (step 2) and `2026-12-26-question-tool-3.md` (step 3: clean-up of media, questions of the bot). Its UI is in Russian.
 - Screens are `ScreenViewModel`s (`RunAsync`: busy flag, errors to `ErrorStripViewModel`, never a MessageBox), opened by the menu or through `INavigator`. `BankState` holds the bank all of them show and checks in the background which questions lack a file.
 - A change of media never edits a folder: `MultimediaProvider/Services/QuestionMedia` builds a new folder under a new Id and the question is switched to it, because questions share Ids and a game may be playing from the old one. Old folders stay (`Взять готовую папку…` lists those no question uses).
 - `Shared/Rules/QuestionFiles` says which kind of file each question type shows, `Shared/Rules/QuestionKey` when two questions are the same (text and answer, ignoring case and white space).
@@ -136,6 +136,12 @@ Design in `docs/plans/2026-12-26-question-tool.md` (step 1) and `2026-12-26-ques
 - `Shared/Rules/SimilarQuestions`: the same answer or nearly the same text in one language.
 - The preview (`PreviewWindow`, `PreviewViewModel`) shows the views of `SvoyaIgra.Game` with the tool's own data context, so the names of its properties are those of `GameViewModel`; renaming what `TextQuestion`, `PictureQuestion`, `OptionsQuestion`, `MusicalQuestion` or `AnswerScreen` bind to breaks it (`ScreensTests` sees it). The Game's content files are not copied beside the tool.
 - Export (`SetExporter`) writes the shown questions as a CSV set with the optional columns `Rounds` and `Key` (`<Id>-<QuestionKey.Fingerprint>`): on import a question untouched in the bank is updated, one changed on both sides waits for the user (`takeConflicts`), a copied row is a new question (`CsvSetReader.CheckKeys`).
+- «На проверку» (`SubmissionsViewModel`, `ISubmissionService`) shows what authors sent to sibot. The bot is only read, by `Dal/Sibot` (its own `SibotDbContext`, always PostgreSQL, no migrations here) and by a second `IMultimediaStore` (`BotMedia`):
+  - Configuration: `ConnectionStrings:SibotDbContext` (without it the one of the bank, if that is on PostgreSQL) and the section `SibotMedia` with the fields of `MultimediaStore`. Neither set: the screen says what to set.
+  - `QBank.SibotReview` holds only decisions with the hash of what was decided about; "new" is a question without one, "changed" one with another hash or with a file newer than the decision (a replaced file keeps its key). `Author.ExternalId` is the Telegram Id.
+  - Approving copies the files into a new folder, then writes author, topic, question and decision in one `SaveChanges`. A changed question updates texts, type and new files of the same question; its topic, price and author stay as the bank has them.
+- «Медиа» (`MediaViewModel`) deletes folders no question of this database uses: a local one goes to the recycle bin, one on S3 is gone for good. The used Ids are asked for again right before.
+- `NoteKind.Bank` marks a text patch the user does not want in the bank.
 - `IMultimediaStore.ListAsync` asks the server and throws when it cannot be reached; `ListMultimedia` may answer from the cache (for the game).
 
 ### Buzzer buttons: firmware ↔ PC protocol
@@ -160,7 +166,7 @@ Design in `docs/plans/2026-12-26-question-tool.md` (step 1) and `2026-12-26-ques
 
 ### Related project outside this repo: sibot
 - Part of the Svoya Igra project: a Python Telegram bot where authors submit questions. It lives in its own **private** repo, with its own PostgreSQL database and MinIO bucket.
-- It has no direct link to this repo: no shared code, and a different database from the SQL Server one these apps use.
+- No shared code. The Question tool reads its database and media, and never writes there (see Question tool); a change of its tables or media keys must be followed in `Dal/Sibot`.
 - Changes to sibot belong in its own repo, not here.
 - Local paths, hosting and infrastructure details are in the gitignored `CLAUDE.local.md`. Don't copy them into tracked files.
 

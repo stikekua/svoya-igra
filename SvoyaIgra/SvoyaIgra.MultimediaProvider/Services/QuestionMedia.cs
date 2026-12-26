@@ -86,6 +86,22 @@ public sealed partial class QuestionMedia(IMultimediaStore store)
         await BuildAsync((await ListAsync(multimediaId, cancellationToken)).Select(f => new Part(f.For, f.Name, Stored(multimediaId, f.For, f.Name))).ToList(),
             cancellationToken);
 
+    /// <summary>Files of another store in a new folder of this one. A question that shows no file does not get one.</summary>
+    /// <returns><see cref="MultimediaIds.Empty"/> when there is none.</returns>
+    public async Task<string> CopyFromAsync(IMultimediaStore source, QuestionType type, IReadOnlyList<(string MultimediaId, MultimediaForEnum For, string Name)> files,
+        CancellationToken cancellationToken = default)
+    {
+        var parts = new List<Part>();
+        foreach (var (id, place, name) in files.Where(f => QuestionFiles.MaxFiles(type, f.For) > 0))
+        {
+            if (!QuestionFiles.Accepts(type, place, KindOf(name))) throw new MediaRefusedException($"{name}: сюда нужен файл другого вида ({Expected(type, place)})");
+            await source.ListAsync(id, cancellationToken); // a cached copy of an earlier file must not be taken for this one
+            parts.AddRange(Named(type, place, [(name, () => source.GetMultimediaPath(id, place, name) is { } path && File.Exists(path) ? File.OpenRead(path)
+                : throw new IOException($"Файл {name} не читается из хранилища бота"))]));
+        }
+        return await BuildAsync(parts, cancellationToken);
+    }
+
     private static IReadOnlyList<string> Shown(QuestionType type, MultimediaForEnum place, IEnumerable<MediaFile> files) =>
         QuestionFiles.Shown(type, place, files.Where(f => f.For == place).Select(f => (f.Name, f.Kind)));
 

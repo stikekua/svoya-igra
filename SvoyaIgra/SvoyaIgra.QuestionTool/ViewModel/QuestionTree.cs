@@ -51,7 +51,9 @@ public partial class QuestionNode(BankQuestionDto question, string topicName) : 
     public string TopicName { get; } = topicName;
     public string Price { get; } = BankCounts.PriceOf(question.Difficulty);
     public string TypeName { get; } = BankCounts.TypeName(question.Type);
-    public IconChar TypeIcon { get; } = question.Type switch
+    public IconChar TypeIcon { get; } = IconOf(question.Type);
+
+    public static IconChar IconOf(QuestionType type) => type switch
     {
         QuestionType.Picture => IconChar.Image,
         QuestionType.PictureSeries => IconChar.Images,

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SvoyaIgra.Dal.Services;
+using SvoyaIgra.Dal.Sibot;
 using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.Dal;
@@ -34,6 +35,26 @@ public static class DatabaseConfiguration
         services.AddSingleton<IQuestionBankService, QuestionBankService>();
 
         return services;
+    }
+
+    public const string BotConnectionStringName = "SibotDbContext";
+
+    /// <summary>
+    /// The questions of the Telegram bot. It lives on PostgreSQL, whatever the bank is on: a connection string of its own, or the one
+    /// of the bank when that is on PostgreSQL. Without either <see cref="ISubmissionService.IsConfigured"/> is false.
+    /// </summary>
+    public static IServiceCollection AddSubmissions(this IServiceCollection services, IConfiguration config)
+    {
+        var connectionString = config.GetConnectionString(BotConnectionStringName);
+        if (string.IsNullOrWhiteSpace(connectionString) && GetDatabaseProvider(config) == DatabaseProvider.PostgreSql)
+            connectionString = config.GetConnectionString(ConnectionStringName);
+        if (!string.IsNullOrWhiteSpace(connectionString))
+        {
+            services.AddDbContextFactory<SibotDbContext>(options => options.UseNpgsql(connectionString));
+            services.AddSingleton<IBotSource, SibotSource>();
+        }
+        return services.AddSingleton<ISubmissionService>(p =>
+            new SubmissionService(p.GetRequiredService<IDbContextFactory<SvoyaIgraDbContext>>(), p.GetService<IBotSource>()));
     }
 
     public static DatabaseProvider GetDatabaseProvider(IConfiguration config)

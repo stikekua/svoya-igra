@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.GameSmoke;
 using SvoyaIgra.ImportCSV.Sets;
+using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.View;
 using SvoyaIgra.QuestionTool.ViewModel;
@@ -44,7 +45,7 @@ public sealed class ScreensTests
         Assert.True(thread.Join(TimeSpan.FromMinutes(1)), "the screens hang");
 
         if (failure != null) Assert.Fail(failure.ToString());
-        Assert.Empty(WpfTrace.Messages());
+        Assert.True(WpfTrace.Messages().Count == 0, string.Join("\n", WpfTrace.Messages()));
     }
 
     private void ShowAll()
@@ -70,8 +71,15 @@ public sealed class ScreensTests
         var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors), new SetExporter(store), new FakeDialogs(), _errors);
         var import = new ImportViewModel(state, _bank, new SetImporter(_bank, store), navigator, new FakeDialogs(), _errors);
         var (topics, authors) = (new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors));
+        // Something for every block of the screen: a changed question with a file, one with a problem and one like another.
+        var bot = new FakeSubmissions(_bank);
+        var changed = FakeSubmissions.Question("Вопрос о кино 1", 1, QuestionType.Picture, first.Answer, store.Folder("Question/question.bmp", "Answer/answer.mp3"));
+        bot.Topic("Кино", changed, FakeSubmissions.Question(null, 2), FakeSubmissions.Question("Ещё вопрос", 3));
+        bot.Topic("Море", FakeSubmissions.Question("Самое солёное море?", 1));
+        bot.Set(changed.Id, q => q with { Status = SubmissionStatus.Changed, BankQuestionId = first.Id, ReviewedAt = DateTime.UtcNow.AddDays(-1) });
+        var submissions = new SubmissionsViewModel(bot, new BotMedia(store), new QuestionMedia(store), state, navigator, _errors);
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
-            topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors));
+            topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions);
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
         foreach (var item in main.Menu)
@@ -84,6 +92,11 @@ public sealed class ScreensTests
             authors.Selected = authors.Authors.FirstOrDefault();
             topics.MergeTarget = topics.MergeTargets.FirstOrDefault();
             if (topics.MergeCommand.CanExecute(null)) topics.MergeCommand.Execute(null);
+            if (submissions.Topics.Count > 0)
+            {
+                submissions.Selected = submissions.Topics[0].Shown[0];
+                Wait(submissions.Loading);
+            }
             if (questions.Topics.Count > 0) questions.Topics[0].IsExpanded = true;
             Picture(window, item.Screen.ToString());
             // Without a template the name of the class would be shown.
@@ -99,6 +112,18 @@ public sealed class ScreensTests
             Picture(window, $"Card-{node.Question.Text}");
             AssertNoObjectAsText(window);
         }
+        // The fields of the bot's questions follow the selection and lose nothing on the way.
+        Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Submissions)));
+        foreach (var row in submissions.Topics.SelectMany(t => t.Shown).ToList())
+        {
+            var (target, author, type, level) = (row.Topic.Target, row.Topic.Author, row.Type, row.Level);
+            submissions.Selected = row;
+            Wait(submissions.Loading);
+            Picture(window, $"Submission-{row.Topic.Name}-{row.Price}");
+            Assert.Equal((target, author, type, level), (row.Topic.Target, row.Topic.Author, row.Type, row.Level));
+            Assert.Equal(new object[] { submissions.Show, target, author, level, type }, All<ComboBox>(window).Where(c => c.IsVisible).Select(c => c.SelectedItem));
+        }
+        Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Questions)));
         Click<Button>(window, b => b.ToolTip as string == "Играть", node: questions.Topics[0].Questions.First(q => q.Question.Type == QuestionType.Musical));
         Assert.Contains(All<MediaPreview>(window), p => p.IsOpen);
 

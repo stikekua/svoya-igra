@@ -34,6 +34,8 @@ namespace SvoyaIgra.QuestionTool
             return Host.CreateDefaultBuilder().ConfigureServices((_, services) =>
             {
                 services.AddSvoyaIgraDb(config);
+                services.AddSubmissions(config);
+                services.AddSingleton(_ => new BotMedia(MultimediaStoreServiceExtension.CreateStore(config, "SibotMedia")));
 
                 services.ConfigureAppOptions(config);
                 services.AddDiRegistration(config);
@@ -58,6 +60,7 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<AuthorsViewModel>();
                 services.AddSingleton<ImportViewModel>();
                 services.AddSingleton<MediaViewModel>();
+                services.AddSingleton<SubmissionsViewModel>();
 
                 // Register all the Windows of the applications.
                 services.AddTransient<MainWindow>();

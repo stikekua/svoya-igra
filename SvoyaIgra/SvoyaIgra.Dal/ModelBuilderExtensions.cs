@@ -11,6 +11,7 @@ namespace SvoyaIgra.Dal
         {
             modelBuilder.Entity<Author>().ToTable("Author", DbConstants.SchemaQBank).HasKey(x => x.Id);
             modelBuilder.Entity<Author>().Property(x => x.Name).IsRequired().HasMaxLength(DbConstants.StringLength);
+            modelBuilder.Entity<Author>().HasIndex(x => x.ExternalId).IsUnique();
 
             modelBuilder.Entity<Topic>().ToTable("Topic", DbConstants.SchemaQBank).HasKey(x => x.Id);
             modelBuilder.Entity<Topic>().Property(x => x.Name).IsRequired().HasMaxLength(DbConstants.StringLength);
@@ -21,6 +22,14 @@ namespace SvoyaIgra.Dal
             modelBuilder.Entity<Question>().HasOne(q => q.Topic).WithMany(t => t.Questions).HasForeignKey(q => q.TopicId);
             modelBuilder.Entity<Question>().HasOne(q => q.Author).WithMany(a => a.Questions).HasForeignKey(q => q.AuthorId);
             modelBuilder.Entity<Question>().Property(q => q.MultimediaId).IsRequired().HasMaxLength(DbConstants.GuidLength).IsFixedLength();
+
+            // Decisions about the questions of the Telegram bot; one deleted from the bank stays decided.
+            var review = modelBuilder.Entity<SibotReview>();
+            review.ToTable("SibotReview", DbConstants.SchemaQBank).HasKey(x => x.SibotQuestionId);
+            review.Property(x => x.SibotQuestionId).ValueGeneratedNever();
+            review.Property(x => x.ContentHash).IsRequired().HasMaxLength(DbConstants.HashLength);
+            review.Property(x => x.Note).HasMaxLength(DbConstants.LongLongStringLength);
+            review.HasOne(x => x.Question).WithMany().HasForeignKey(x => x.QuestionId).OnDelete(DeleteBehavior.SetNull);
 
             // A person who hosts, plays or writes; one person per author (SQL Server filters out NULLs itself).
             var person = modelBuilder.Entity<Person>();

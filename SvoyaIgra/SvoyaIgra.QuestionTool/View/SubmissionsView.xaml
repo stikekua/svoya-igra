@@ -1,0 +1,197 @@
+<UserControl x:Class="SvoyaIgra.QuestionTool.View.SubmissionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:fa="http://schemas.awesome.incremented/wpf/xaml/fontawesome.sharp"
+             xmlns:view="clr-namespace:SvoyaIgra.QuestionTool.View"
+             xmlns:viewModel="clr-namespace:SvoyaIgra.QuestionTool.ViewModel">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="ToVisibility"/>
+    </UserControl.Resources>
+    <Grid>
+        <TextBlock Text="{Binding Hint}" FontSize="15" Foreground="{StaticResource dimTextColor}" TextWrapping="Wrap" MaxWidth="620" VerticalAlignment="Center"/>
+        <Grid Visibility="{Binding IsConfigured, Converter={StaticResource ToVisibility}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="400" MinWidth="300"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*" MinWidth="400"/>
+            </Grid.ColumnDefinitions>
+            <GridSplitter Grid.Column="1" Width="12" HorizontalAlignment="Center" Background="Transparent"/>
+
+            <DockPanel>
+                <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Filters}" SelectedItem="{Binding Show}" DisplayMemberPath="Name" Margin="0,0,0,8"/>
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Result}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource textColor}"/>
+                    <TextBlock Text="{Binding Status}" Style="{StaticResource fieldLabel}" Margin="0" VerticalAlignment="Center"/>
+                </DockPanel>
+                <TreeView ItemsSource="{Binding Topics}" ItemContainerStyle="{StaticResource treeRow}" SelectedItemChanged="OnSelectedItemChanged" Background="Transparent"
+                          BorderThickness="0" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <TreeView.Resources>
+                        <HierarchicalDataTemplate DataType="{x:Type viewModel:SubmissionTopic}" ItemsSource="{Binding Shown}">
+                            <DockPanel Height="32" Background="Transparent" MouseLeftButtonUp="OnTopicClick">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Counter}" FontSize="13" VerticalAlignment="Center" Margin="8,0" MaxWidth="170" TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource dimTextColor}"/>
+                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </HierarchicalDataTemplate>
+                        <DataTemplate DataType="{x:Type viewModel:SubmissionRow}">
+                            <DockPanel Height="30" ToolTip="{Binding Text}">
+                                <TextBlock Text="{Binding Price}" Width="48" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource dimTextColor}"/>
+                                <fa:IconImage DockPanel.Dock="Right" Icon="{Binding TypeIcon}" Width="15" Height="15" Margin="8,0" Foreground="{StaticResource dimTextColor}"/>
+                                <fa:IconImage DockPanel.Dock="Right" Icon="TriangleExclamation" Width="15" Height="15" ToolTip="{Binding Problems}" Foreground="{StaticResource warningColor}">
+                                    <fa:IconImage.Style>
+                                        <Style TargetType="fa:IconImage">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Problems}" Value="">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </fa:IconImage.Style>
+                                </fa:IconImage>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding StatusName}" FontSize="12" Margin="8,0" MaxWidth="110" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                           Foreground="{StaticResource dimTextColor}"/>
+                                <TextBlock Text="{Binding Answer}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </TreeView.Resources>
+                </TreeView>
+            </DockPanel>
+
+            <TextBlock Grid.Column="2" Text="Выберите вопрос слева" FontSize="15" Foreground="{StaticResource dimTextColor}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasSelected}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+            </TextBlock>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Visibility="{Binding HasSelected, Converter={StaticResource ToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Current.Name}" FontSize="20" Foreground="{StaticResource textColor}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Current.Subtitle}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,2,0,10" TextWrapping="Wrap"/>
+                    <Grid DataContext="{Binding Current}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Тема в банке" Style="{StaticResource fieldLabel}"/>
+                            <ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target}" DisplayMemberPath="Name"/>
+                            <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" Tag="Имя новой темы" Margin="0,8,0,0"
+                                     Visibility="{Binding IsNewTopic, Converter={StaticResource ToVisibility}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,2,0">
+                            <TextBlock Text="Автор в банке" Style="{StaticResource fieldLabel}"/>
+                            <ComboBox ItemsSource="{Binding Authors}" SelectedItem="{Binding Author}" DisplayMemberPath="Name"/>
+                            <TextBox Text="{Binding NewAuthorName, UpdateSourceTrigger=PropertyChanged}" Tag="Имя нового автора" Margin="0,8,0,0"
+                                     Visibility="{Binding IsNewAuthor, Converter={StaticResource ToVisibility}}"/>
+                        </StackPanel>
+                    </Grid>
+                    <DockPanel Margin="0,8,0,16">
+                        <Button DockPanel.Dock="Left" Content="{Binding ApproveTopicLabel}" Command="{Binding ApproveTopicCommand}" Style="{StaticResource secondaryButton}"
+                                ToolTip="Все вопросы темы без замечаний"/>
+                        <TextBlock Text="{Binding Current.Problem}" FontSize="13" Foreground="{StaticResource warningColor}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    </DockPanel>
+
+                    <WrapPanel>
+                        <ComboBox Width="90" Margin="0,0,8,8" ItemsSource="{Binding Levels}" SelectedItem="{Binding Selected.Level}" DisplayMemberPath="Name" ToolTip="Цена в первом раунде">
+                            <ComboBox.Style>
+                                <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Selected.IsUpdate}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ComboBox.Style>
+                        </ComboBox>
+                        <ComboBox Width="150" Margin="0,0,8,8" ItemsSource="{Binding Types}" SelectedItem="{Binding Selected.Type}" DisplayMemberPath="Name" ToolTip="Тип"/>
+                        <TextBlock Text="{Binding Selected.StatusName}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,8,0,0"/>
+                    </WrapPanel>
+                    <TextBlock Text="Вопрос" Style="{StaticResource fieldLabel}"/>
+                    <TextBox Text="{Binding Selected.Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="58" MaxHeight="200"
+                             VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10"/>
+                    <TextBlock Text="Ответ" Style="{StaticResource fieldLabel}"/>
+                    <TextBox Text="{Binding Selected.Answer, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock Text="{Binding Selected.BankVersion}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource dimTextColor}" Margin="0,0,0,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Selected.BankVersion}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding Selected.Problems}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource warningColor}" Margin="0,0,0,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Selected.Problems}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                    </TextBlock>
+                    <TextBlock Text="{Binding Selected.Files.AnswerProblem}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource warningColor}" Margin="0,0,0,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Selected.Files.AnswerProblem}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                    </TextBlock>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Left" Content="Одобрить" Command="{Binding ApproveCommand}" Style="{StaticResource primaryButton}" Margin="0,0,8,0"/>
+                        <Button DockPanel.Dock="Left" Content="Отклонить" Command="{Binding RejectCommand}" Style="{StaticResource secondaryButton}"/>
+                        <Button DockPanel.Dock="Right" Content="В Вопросах" Command="{Binding ShowInQuestionsCommand}" Style="{StaticResource secondaryButton}" Margin="8,0,2,0"/>
+                        <Button DockPanel.Dock="Right" Content="Вернуть" Command="{Binding ReopenCommand}" Style="{StaticResource secondaryButton}" Margin="8,0,0,0" ToolTip="Снова на проверку"/>
+                        <TextBox Text="{Binding Selected.Note, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000" Tag="Причина отказа, если нужна"/>
+                    </DockPanel>
+                    <view:ConfirmationBar DataContext="{Binding Confirmation}"/>
+
+                    <ItemsControl ItemsSource="{Binding Files}" Margin="0,16,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,12,12">
+                                    <view:MediaPreview File="{Binding}" MaxHeight="260"/>
+                                    <TextBlock Text="{Binding Name}" Foreground="{StaticResource dimTextColor}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="Похожие" Margin="0,8,0,4">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource blockTitle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Selected.Similar.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ItemsControl ItemsSource="{Binding Selected.Similar}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Mode=OneWay}" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource textColor}" Margin="0,0,0,6"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>
