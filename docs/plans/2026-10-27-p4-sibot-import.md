@@ -82,7 +82,7 @@
 |---|---|
 | `Topics.Name` (≤256) | `Topic.Name` (≤50), правка в UI |
 | `Topics.Language` ru/en | `Topic.Lang` |
-| `Topics.Difficulty` 1-3 | `TopicDifficulty.Round` (номер раунда в игре не хранится) |
+| `Topics.Difficulty` 1-3 | `TopicDifficulty.Round` и то же число в `Topic.Rounds` ([раунды темы](2026-12-26-topic-rounds.md)) |
 | `Questions.Difficulty` 1-5 | `QuestionDifficulty.Level1..Level5` |
 | `Type` text/picture/video | `QuestionType.Text` / `Picture` / `Video` |
 | `Text`, `Answer` | `Text`, `Answer` |

@@ -71,6 +71,11 @@ the import before anything is written, with the name of the topic. An existing t
 
 `CLAUDE.md`, the mapping in `2026-10-27-p4-sibot-import.md` (`Topics.Difficulty` 1 to 3 becomes the same number in `Rounds`), one full run.
 
+## Done (2026-12-26)
+
+All steps. The random fill is compared with every possible board on 300 made-up banks: none can be fuller. The import had no tests; it has them
+now. The box of the rounds does not follow the mouse wheel while it is closed: scrolling the list would change the bank.
+
 ## Before the new version is started
 
 The database needs the new column, or the setup cannot read the topics. Once per database, from `SvoyaIgra/SvoyaIgra.DbMigrations`:
