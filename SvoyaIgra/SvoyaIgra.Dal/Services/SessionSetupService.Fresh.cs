@@ -32,7 +32,7 @@ public partial class SessionSetupService : IFreshBoardService
         var hearings = (await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.PlayedAt != null && c.QuestionId != null)
                 .Select(c => new { c.SessionId, QuestionId = c.QuestionId!.Value, At = c.PlayedAt!.Value }).ToListAsync())
             .Where(c => sessions.ContainsKey(c.SessionId))
-            .Select(c => new Hearing(c.QuestionId, c.At, sessions[c.SessionId].HostPersonId is { } host ? [.. members[c.SessionId], host] : members[c.SessionId].ToList())).ToList();
+            .Select(c => new Hearing(c.QuestionId, c.At, sessions[c.SessionId].HostPersonId is { } host ? [.. members[c.SessionId], host] : members[c.SessionId].ToList(), c.SessionId)).ToList();
         var people = await db.Set<Person>().AsNoTracking().ToListAsync();
         return new StockSource(topics, hearings, people.ToDictionary(p => p.Id, p => p.Name), people.Where(p => p.AuthorId != null).ToDictionary(p => p.Id, p => p.AuthorId!.Value));
     }
@@ -74,6 +74,7 @@ public partial class SessionSetupService : IFreshBoardService
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var session = await WritableSessionAsync(db, sessionId);
         EnsureNotStarted(session);
+        await using var transaction = await db.Database.BeginTransactionAsync(); // rather the old board than half of the new one
         var (stock, _) = await StockAsync(db, session, unwantedAuthors);
         var topics = stock.Topics.ToDictionary(t => t.Id);
         var cells = await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId).ToListAsync();
@@ -86,32 +87,43 @@ public partial class SessionSetupService : IFreshBoardService
         // Topics of the board, and those the Cats take their questions from.
         var topicOf = topics.Values.SelectMany(t => t.Questions.Select(q => (q.Id, Topic: t.Id))).ToDictionary(q => q.Id, q => q.Topic);
         HashSet<int> Used() => [.. cells.Select(c => c.TopicId), .. cells.Where(c => c.Special == (int)SpecialKind.Cat && c.QuestionId != null).Select(c => topicOf.GetValueOrDefault(c.QuestionId!.Value))];
-        bool IsKnown(GameSessionCell c) => c.QuestionId is { } id && (stock.IsHeard(id) || topicOf.TryGetValue(id, out var t) && !stock.IsWanted(topics[t].Questions.First(q => q.Id == id)));
+        bool IsCat(GameSessionCell c) => c.Special == (int)SpecialKind.Cat;
+        bool IsByPlayer(int topicId) => topics.TryGetValue(topicId, out var t) && stock.IsByPlayer(t);
+        // To be replaced: heard, not wanted, or of a topic that is not for these players.
+        bool IsKnown(GameSessionCell c) => (!IsCat(c) && IsByPlayer(c.TopicId)) || (c.QuestionId is { } id
+            && (stock.IsHeard(id) || (topicOf.TryGetValue(id, out var t) && ((IsCat(c) && IsByPlayer(t)) || !stock.IsWanted(topics[t].Questions.First(q => q.Id == id))))));
+        // A question that was deleted from the bank leaves its Id behind.
+        foreach (var cell in cells.Where(c => c.QuestionId is { } id && !topicOf.ContainsKey(id))) cell.QuestionId = null;
 
         if (fill == FreshFill.Heard)
         {
             foreach (var cell in cells.Where(IsKnown).ToList())
             {
-                var question = cell.Special == (int)SpecialKind.Cat ? FreshCat(stock, Used()) : topics.TryGetValue(cell.TopicId, out var topic) ? stock.Pick(topic, cell.Level, onlyFresh: true) : null;
+                var question = IsCat(cell) ? stock.PickCat(Used(), onlyFresh: true)
+                    : topics.TryGetValue(cell.TopicId, out var topic) && !stock.IsByPlayer(topic) ? stock.Pick(topic, cell.Level, onlyFresh: true) : null;
                 if (question != null) (cell.QuestionId, cell.TextOverride, cell.AnswerOverride) = (question.Id, null, null);
             }
             // A topic without another question for some price goes as a whole, if there is one to come.
-            var known = cells.Where(c => c.Special != (int)SpecialKind.Cat && IsKnown(c)).Select(c => (c.Round, c.TopicOrder)).Distinct().ToList();
+            var known = cells.Where(c => !IsCat(c) && IsKnown(c)).Select(c => (c.Round, c.TopicOrder)).Distinct().ToList();
             await PlaceAsync(known, stock.Topics.Where(stock.IsFresh), onlyFresh: true);
         }
         else
         {
-            foreach (var cell in cells.Where(c => c.QuestionId == null && c.Special != (int)SpecialKind.Cat))
-                cell.QuestionId = topics.TryGetValue(cell.TopicId, out var topic) ? stock.Pick(topic, cell.Level, onlyFresh: fill != FreshFill.EmptyWithHeard)?.Id : null;
+            var isFresh = fill != FreshFill.EmptyWithHeard;
+            foreach (var cell in cells.Where(c => c.QuestionId == null).ToList())
+            {
+                cell.QuestionId = IsCat(cell) ? stock.PickCat(Used(), isFresh)?.Id : topics.TryGetValue(cell.TopicId, out var topic) ? stock.Pick(topic, cell.Level, isFresh)?.Id : null;
+                (cell.TextOverride, cell.AnswerOverride) = (null, null);
+            }
             var finals = await db.Set<GameSessionTeam>().CountAsync(t => t.SessionId == sessionId) + 1;
             var empty = RoundRows().Concat(Enumerable.Range(0, finals).Select(o => (Round: BoardRules.FinalRound, TopicOrder: o)))
                 .Where(r => !cells.Any(c => c.Round == r.Round && c.TopicOrder == r.TopicOrder)).ToList();
-            var isFresh = fill != FreshFill.EmptyWithHeard;
             await PlaceAsync(empty, isFresh ? stock.Topics.Where(stock.IsFresh) : stock.Topics.Where(stock.IsPossible).OrderBy(stock.Known), isFresh);
         }
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
-        // Topics into rows, what is in a row goes; a row for which none is left stays as it is.
+        // Topics into rows, what is in a row goes, but its Cats, Auctions and Daily Doubles stay; a row for which none is left stays as it is.
         async Task PlaceAsync(IReadOnlyList<(int Round, int TopicOrder)> rows, IEnumerable<StockTopic> from, bool onlyFresh)
         {
             var used = Used();
@@ -130,7 +142,14 @@ public partial class SessionSetupService : IFreshBoardService
                         cells.RemoveAll(old.Contains);
                         await db.SaveChangesAsync();
                     }
-                    cells.AddRange(RowOf(db, sessionId, row.Round, row.TopicOrder, stock, choice[i], onlyFresh));
+                    var placed = RowOf(db, sessionId, row.Round, row.TopicOrder, stock, choice[i], onlyFresh);
+                    foreach (var was in old.Where(c => c.Special != (int)SpecialKind.None))
+                    {
+                        if (placed.Find(c => c.Level == was.Level) is not { } cell) continue;
+                        (cell.Special, cell.CatPrice) = (was.Special, was.CatPrice);
+                        if (IsCat(was)) (cell.QuestionId, cell.TextOverride, cell.AnswerOverride) = (was.QuestionId, was.TextOverride, was.AnswerOverride);
+                    }
+                    cells.AddRange(placed);
                 }
             }
         }
@@ -142,12 +161,9 @@ public partial class SessionSetupService : IFreshBoardService
             SessionId = sessionId, Round = round, TopicOrder = topicOrder, Level = level, TopicId = topic.Id, QuestionId = stock.Pick(topic, level, onlyFresh)?.Id,
         })).ToList();
 
-    /// <summary>Any price: a Cat has its own.</summary>
-    private static StockQuestion? FreshCat(Stock stock, IReadOnlySet<int> used) => stock.Topics.Where(t => !t.IsFinal && !used.Contains(t.Id) && !stock.IsByPlayer(t))
-        .SelectMany(t => t.Questions).FirstOrDefault(q => stock.IsWanted(q) && !stock.IsHeard(q.Id));
-
-    private static IReadOnlyList<HeardDto> Told(IEnumerable<Hearing> hearings, StockSource source) => hearings.GroupBy(h => h.At.Date).OrderByDescending(g => g.Key)
-        .Select(g => new HeardDto(g.Max(h => h.At), g.SelectMany(h => h.People).Distinct().Select(p => source.People.GetValueOrDefault(p, "?")).Order().ToList())).ToList();
+    /// <summary>By game: one may go on past midnight.</summary>
+    private static IReadOnlyList<HeardDto> Told(IEnumerable<Hearing> hearings, StockSource source) => hearings.GroupBy(h => h.Game).OrderByDescending(g => g.Min(h => h.At))
+        .Select(g => new HeardDto(g.Min(h => h.At), g.SelectMany(h => h.People).Distinct().Select(p => source.People.GetValueOrDefault(p, "?")).Order().ToList())).ToList();
 
     public async Task<IReadOnlyList<HeardCellDto>> GetHeardAsync(Guid sessionId, IReadOnlyCollection<int> unwantedAuthors)
     {
@@ -176,13 +192,16 @@ public partial class SessionSetupService : IFreshBoardService
 
     public async Task ReplaceTopicAsync(Guid sessionId, int round, int topicOrder, int topicId, IReadOnlyCollection<int> unwantedAuthors)
     {
-        await ReplaceTopicAsync(sessionId, round, topicOrder, topicId); // with all its rules; the questions are random
         await using var db = await dbContextFactory.CreateDbContextAsync();
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var (stock, _) = await StockAsync(db, await WritableSessionAsync(db, sessionId), unwantedAuthors);
-        var topic = stock.Topics.Single(t => t.Id == topicId);
-        foreach (var cell in await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == round && c.TopicOrder == topicOrder).ToListAsync())
-            cell.QuestionId = stock.Pick(topic, cell.Level)?.Id;
-        await db.SaveChangesAsync();
+        await ReplaceTopicAsync(db, sessionId, round, topicOrder, topicId, cells =>
+        {
+            var topic = stock.Topics.Single(t => t.Id == topicId);
+            foreach (var cell in cells) cell.QuestionId = stock.Pick(topic, cell.Level)?.Id;
+            return Task.CompletedTask;
+        });
+        await transaction.CommitAsync();
     }
 
     public async Task<IReadOnlyList<FreshQuestionDto>> GetQuestionOptionsAsync(Guid sessionId, CellKey cell, IReadOnlyCollection<int> unwantedAuthors)
@@ -198,7 +217,7 @@ public partial class SessionSetupService : IFreshBoardService
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var (stock, _) = await StockAsync(db, await SessionAsync(db, sessionId), unwantedAuthors);
-        if (FreshCat(stock, (await BoardTopicIds(db, sessionId).ToListAsync()).ToHashSet()) is not { } cat) return null;
+        if (stock.PickCat((await BoardTopicIds(db, sessionId).ToListAsync()).ToHashSet(), onlyFresh: true) is not { } cat) return null;
         return (await db.Set<Question>().AsNoTracking().FirstOrDefaultAsync(q => q.Id == cat.Id))?.ToDto();
     }
 }

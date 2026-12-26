@@ -10,7 +10,7 @@ public enum FreshFill
     Empty,
     /// <summary>What is empty, with what they know least.</summary>
     EmptyWithHeard,
-    /// <summary>What they have heard: another question of the topic, or another topic. Without a fresh one it stays.</summary>
+    /// <summary>What they have heard, what is not wanted and topics by a player: another question of the topic, or another topic. Without a fresh one it stays.</summary>
     Heard,
 }
 

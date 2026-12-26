@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:fa="http://schemas.awesome.incremented/wpf/xaml/fontawesome.sharp"
              xmlns:entities="clr-namespace:SvoyaIgra.Shared.Entities;assembly=SvoyaIgra.Shared"
-             xmlns:view="clr-namespace:SvoyaIgra.QuestionTool.View">
+             xmlns:view="clr-namespace:SvoyaIgra.QuestionTool.View"
+             PreviewMouseWheel="OnPreviewMouseWheel">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="ToVisibility"/>
         <Style x:Key="text" TargetType="TextBlock">
@@ -231,7 +232,7 @@
 
             <view:ConfirmationBar DockPanel.Dock="Bottom" DataContext="{Binding Confirmation}"/>
 
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="Page" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,0,6,0">
                     <TextBlock Text="{Binding Title}" FontSize="18" Foreground="{StaticResource textColor}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
 
@@ -351,14 +352,14 @@
                                 <Button Content="Заполнить пустое" Command="{Binding FillEmptyCommand}" Style="{StaticResource secondaryButton}" Margin="0,0,8,8"
                                         Visibility="{Binding HasEmpty, Converter={StaticResource ToVisibility}}" ToolTip="Пустые ряды и клетки — несыгранным"/>
                                 <Button Content="Добить сыгранным" Command="{Binding FillWithHeardCommand}" Style="{StaticResource secondaryButton}" Margin="0,0,8,8"
-                                        Visibility="{Binding HasEmpty, Converter={StaticResource ToVisibility}}" ToolTip="Пустые ряды — темами, которые слышало меньше игроков и раньше всего"/>
+                                        Visibility="{Binding CanFillUp, Converter={StaticResource ToVisibility}}" ToolTip="Пустые ряды — темами, которые слышало меньше игроков и раньше всего"/>
                                 <Button Content="Заменить сыгранное" Command="{Binding ReplaceHeardCommand}" Style="{StaticResource secondaryButton}" Margin="0,0,8,8"
-                                        Visibility="{Binding HasHeard, Converter={StaticResource ToVisibility}}" ToolTip="Помеченные вопросы — другими; чему замены нет, останется"/>
+                                        Visibility="{Binding HasHeard, Converter={StaticResource ToVisibility}}" ToolTip="Помеченные вопросы и темы — другими. Коты, аукционы и дейли-даблы остаются на своих местах; чему замены нет, останется"/>
                                 <Button Content="Проверить" Command="{Binding CheckCommand}" Style="{StaticResource secondaryButton}" Margin="0,0,8,8"
                                         Visibility="{Binding HasBoard, Converter={StaticResource ToVisibility}}"/>
                             </WrapPanel>
                             <StackPanel Visibility="{Binding IsChecked, Converter={StaticResource ToVisibility}}" Margin="0,0,0,8">
-                                <TextBlock Text="Замечаний нет: игру можно загружать в Game" Foreground="{StaticResource color3}">
+                                <TextBlock Text="Замечаний нет: игру можно загружать в Game. Если она там уже загружена, загрузите ещё раз" Foreground="{StaticResource color3}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock" BasedOn="{StaticResource text}">
                                             <Setter Property="Visibility" Value="Collapsed"/>

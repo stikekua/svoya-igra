@@ -173,6 +173,88 @@ public abstract class FreshBoardTests<TDb>(TDb db) : DalTestBase<TDb>(db) where 
     }
 
     [Fact]
+    public async Task Specials_stay_when_their_row_gets_another_topic()
+    {
+        var (anna, boris) = (await Seed.PersonAsync("Анна"), await Seed.PersonAsync("Борис"));
+        await Seed.RoundTopicsAsync(22);
+        var game = await GameAsync("Новая", null, anna);
+        await Dal.Fresh.FillAsync(game, FreshFill.New, Nobody);
+        await Dal.Setup.SetSpecialAsync(game, new CellKey(1, 0, 3), SpecialKind.Auction);
+        await Dal.Setup.SetSpecialAsync(game, new CellKey(1, 0, 4), SpecialKind.Cat, (await Dal.Fresh.GetCatQuestionAsync(game, Nobody))!.Id, 200);
+        var before = await Dal.Setup.GetBoardAsync(game);
+        await PlayAsync(await GameAsync("Борис", null, boris), Day(2025), [before.Single(c => c.Key == new CellKey(1, 0, 1)).TopicId], levels: [1, 3]);
+        await Dal.Setup.SetTeamMembersAsync(game, 1, [boris]);
+
+        await Dal.Fresh.FillAsync(game, FreshFill.Heard, Nobody);
+
+        var (was, now) = (before.Where(c => c.Key is { Round: 1, TopicOrder: 0 }).ToList(), (await Dal.Setup.GetBoardAsync(game)).Where(c => c.Key is { Round: 1, TopicOrder: 0 }).ToList());
+        Assert.NotEqual(was[0].TopicId, now[0].TopicId);
+        Assert.Equal(was.Select(c => (c.Special, c.CatPrice)), now.Select(c => (c.Special, c.CatPrice)));
+        Assert.Equal(was[3].Question!.Id, now[3].Question!.Id); // the Cat was not heard
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(game), p => p.IsError && p.Kind != SetupProblemKind.NoFinal);
+    }
+
+    [Fact]
+    public async Task A_topic_by_somebody_who_comes_in_is_replaced()
+    {
+        var writer = await Seed.AuthorAsync("Автор");
+        var (anna, author) = (await Seed.PersonAsync("Анна"), await Seed.PersonAsync("Автор", writer));
+        await Seed.RoundTopicsAsync(17);
+        var own = await Seed.RoundTopicByAsync("Его тема", writer);
+        var game = await GameAsync("Новая", null, anna);
+        await Dal.Fresh.FillAsync(game, FreshFill.New, Nobody);
+        await Dal.Setup.SetTeamMembersAsync(game, 1, [author]);
+        var other = await Seed.RoundTopicAsync("Другая");
+
+        await Dal.Fresh.FillAsync(game, FreshFill.Heard, Nobody);
+
+        var topics = (await Dal.Setup.GetBoardAsync(game)).Select(c => c.TopicId).Distinct().ToList();
+        Assert.Contains(other, topics);
+        Assert.DoesNotContain(own, topics);
+    }
+
+    [Fact]
+    public async Task A_question_deleted_from_the_bank_leaves_a_cell_to_fill()
+    {
+        var anna = await Seed.PersonAsync("Анна");
+        var author = await Seed.AuthorAsync("Второй");
+        await Seed.RoundTopicsAsync(20);
+        var game = await GameAsync("Новая", null, anna);
+        await Dal.Fresh.FillAsync(game, FreshFill.New, Nobody);
+        await Dal.Setup.SetSpecialAsync(game, new CellKey(2, 1, 1), SpecialKind.Cat, (await Dal.Fresh.GetCatQuestionAsync(game, Nobody))!.Id, 200);
+        var board = await Dal.Setup.GetBoardAsync(game);
+        var (regular, cat) = (board.Single(c => c.Key == new CellKey(1, 0, 2)), board.Single(c => c.Key == new CellKey(2, 1, 1)));
+        var second = await Seed.QuestionAsync(regular.TopicId, 2, author, "Другой за 200");
+        await Dal.Questions.DeleteQuestionAsync(regular.Question!.Id);
+        await Dal.Questions.DeleteQuestionAsync(cat.Question!.Id);
+
+        await Dal.Fresh.FillAsync(game, FreshFill.Empty, Nobody);
+
+        var after = await Dal.Setup.GetBoardAsync(game);
+        Assert.Equal(second, after.Single(c => c.Key == regular.Key).Question!.Id);
+        Assert.Equal((SpecialKind.Cat, 200, true), after.Single(c => c.Key == cat.Key) is var now ? (now.Special, now.CatPrice!.Value, now.Question != null) : default);
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(game), p => p is { IsError: true, Kind: SetupProblemKind.DeletedQuestion or SetupProblemKind.EmptyCell });
+    }
+
+    [Fact]
+    public async Task A_game_past_midnight_is_told_once()
+    {
+        var anna = await Seed.PersonAsync("Анна");
+        var topic = await Seed.RoundTopicAsync("Кино");
+        var old = await GameAsync("Новогодняя", null, anna);
+        await PlayAsync(old, new DateTime(2025, 12, 31, 23, 30, 0, DateTimeKind.Utc), [topic]);
+        await Dal.Setup.GetBoardAsync(old);
+        await using (var ctx = Db.CreateContext())
+        {
+            foreach (var cell in await ctx.Set<GameSessionCell>().Where(c => c.SessionId == old && c.Level > 2).ToListAsync()) cell.PlayedAt = new DateTime(2026, 1, 1, 0, 30, 0, DateTimeKind.Utc);
+            await ctx.SaveChangesAsync();
+        }
+
+        var heard = Assert.Single(await Dal.Fresh.GetTopicOptionsAsync(await GameAsync("Новая", null, anna), 1, 0, Nobody)).Heard;
+        Assert.Equal(new DateTime(2025, 12, 31, 23, 30, 0), Assert.Single(heard).At);
+    }
+
+    [Fact]
     public async Task Topics_keep_to_their_rounds_and_the_stock_says_how_many_rows_that_makes()
     {
         var anna = await Seed.PersonAsync("Анна");

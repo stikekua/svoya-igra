@@ -3,7 +3,7 @@ using SvoyaIgra.Shared.Entities;
 namespace SvoyaIgra.Dal.Dto;
 
 /// <summary>The sessions GameSmoke plays by itself in the database it is pointed at: nobody heard a question there.</summary>
-internal static class AutomaticGames
+public static class AutomaticGames
 {
     private const string Name = "Smoke";
 

@@ -249,6 +249,11 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
     public async Task ReplaceTopicAsync(Guid sessionId, int round, int topicOrder, int topicId)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
+        await ReplaceTopicAsync(db, sessionId, round, topicOrder, topicId, cells => FillQuestionsAsync(db, cells));
+    }
+
+    private static async Task ReplaceTopicAsync(SvoyaIgraDbContext db, Guid sessionId, int round, int topicOrder, int topicId, Func<List<GameSessionCell>, Task> fill)
+    {
         var session = await WritableSessionAsync(db, sessionId);
         EnsureNotStarted(session);
         var final = round == BoardRules.FinalRound;
@@ -265,7 +270,7 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
         {
             SessionId = sessionId, Round = round, TopicOrder = topicOrder, Level = l, TopicId = topicId, IsChosen = final && wasChosen,
         })).ToList();
-        await FillQuestionsAsync(db, cells);
+        await fill(cells);
         await db.SaveChangesAsync();
     }
 

@@ -57,11 +57,15 @@ public partial class BoardCell(BoardCellDto cell, HeardCellDto? heard) : Observa
 
     public BoardCellDto Cell { get; } = cell;
     public string Price { get; } = cell.Key.IsFinal ? BankCounts.PriceOf(QuestionDifficulty.LevelFinal) : BoardRules.Price(cell.Key.Round, cell.Key.Level).ToString();
-    public string Heard { get; } = heard == null ? "" : GameWords.Heard(heard.Heard, heard.IsUnwanted);
-    /// <summary>Needs a look: empty, heard, or by an author who is not wanted.</summary>
-    public bool IsMarked { get; } = cell.Question == null || heard != null;
+    /// <summary>Why it is not for these players.</summary>
+    public string Heard { get; } = Remark(cell, heard);
+    /// <summary>Needs a look: empty, heard, by an author who is not wanted, or of a topic a player has written for.</summary>
+    public bool IsMarked { get; } = cell.Question == null || heard != null || cell.AuthorPlays;
     public string Mark { get; } = cell.Special switch { SpecialKind.Cat => "Кот", SpecialKind.Auction => "Аук", SpecialKind.DailyDouble => "ДД", _ => "" };
-    public string Tip { get; } = cell.Question == null ? "Вопроса нет" : $"{cell.TextOverride ?? cell.Question.Text}\n— {cell.AnswerOverride ?? cell.Question.Answer}" + (heard == null ? "" : $"\n{GameWords.Heard(heard.Heard, heard.IsUnwanted)}");
+    public string Tip { get; } = cell.Question == null ? "Вопроса нет" : $"{cell.TextOverride ?? cell.Question.Text}\n— {cell.AnswerOverride ?? cell.Question.Answer}" + (Remark(cell, heard) is { Length: > 0 } remark ? $"\n{remark}" : "");
+
+    private static string Remark(BoardCellDto cell, HeardCellDto? heard) =>
+        string.Join("; ", new[] { cell.AuthorPlays ? "вопрос темы написал игрок" : "", heard == null ? "" : GameWords.Heard(heard.Heard, heard.IsUnwanted) }.Where(r => r.Length > 0));
 }
 
 /// <summary>A row of the board; without cells it is still to be filled.</summary>
@@ -76,8 +80,7 @@ public partial class BoardRow(int round, int topicOrder, IReadOnlyList<BoardCell
     public bool IsEmpty => Cells.Count == 0;
     public string Name { get; } = cells.Count == 0 ? "пусто: выберите тему" : cells[0].Cell.TopicName;
     public string Heard { get; } = cells.Where(c => c.Heard.Length > 0).Select(c => c.Heard).Distinct().ToList() is { Count: > 0 } heard ? string.Join("; ", heard) : "";
-    /// <summary>As <see cref="BoardCell.IsMarked"/>, or a player has written a question of it.</summary>
-    public bool IsMarked { get; } = cells.Count == 0 || cells.Any(c => c.IsMarked || c.Cell.AuthorPlays);
+    public bool IsMarked { get; } = cells.Count == 0 || cells.Any(c => c.IsMarked);
 }
 
 public sealed record BoardRound(string Name, IReadOnlyList<BoardRow> Rows);
@@ -127,7 +130,8 @@ public static class GameWords
         SetupRuleException { Refusal: SetupRefusal.TopicNotFree } => "Эту тему сюда не поставить: она уже на доске, неполная, на другом языке, или в ней вопрос игрока",
         SetupRuleException { Refusal: SetupRefusal.AuthorPlays } => "В этой теме вопрос написал игрок",
         SetupRuleException { Refusal: SetupRefusal.QuestionGone } => "Этого вопроса в банке уже нет",
-        _ => e.Message,
+        BankRuleException => e.Message,
+        _ => "Не получилось: игра тем временем изменилась в другом окне. Показано, как сейчас",
     };
 
     /// <param name="nameOf">The name of the cell's topic.</param>

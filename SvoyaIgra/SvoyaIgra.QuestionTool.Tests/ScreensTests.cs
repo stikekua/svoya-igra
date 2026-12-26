@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -98,8 +99,8 @@ public sealed class ScreensTests
             topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions, agents, games);
         // A game with every mark a board can have.
         var (anna, boris) = (prepared.Person("Анна"), prepared.Person("Борис"));
-        prepared.Person("Самат");
-        var game = prepared.Game("Новый год", host: prepared.Person("Ведущий"), teams: [[anna], [boris]]);
+        var game = prepared.Game("Новый год", host: prepared.Person("Ведущий"), teams: [[anna], [boris], [prepared.Person("Самат")]]);
+        prepared.Person("Дина");
         for (var i = 0; i < 6; i++) prepared.Row(game, 1, i, i == 2 ? "Тема с очень длинным именем, которое не помещается в свой ряд доски целиком" : $"Тема {i + 1}", without: i == 3 ? 4 : null);
         prepared.Row(game, 4, 0, "Тема финала");
         prepared.Heard.Add(new HeardCellDto(new CellKey(1, 1, 3), [new HeardDto(new DateTime(2024, 10, 31), ["Анна", "Борис"])], false));
@@ -169,7 +170,24 @@ public sealed class ScreensTests
         Picture(window, "Games-people");
         // The lists show who is chosen, and showing them changes nothing.
         Assert.Contains(All<ComboBox>(window), c => c.IsVisible && c.SelectedItem is PersonDto { Name: "Ведущий" });
-        Assert.Contains(All<ComboBox>(window), c => c.IsVisible && c.SelectedItem is 2);
+        Assert.Contains(All<ComboBox>(window), c => c.IsVisible && c.SelectedItem is 3);
+        Assert.Empty(prepared.Calls);
+        // Somebody would have to leave: the list shows the old number until that is confirmed.
+        var count = All<ComboBox>(window).Single(c => c.SelectedItem is 3);
+        count.SelectedItem = 2;
+        Settle();
+        Assert.Equal((true, 3), (games.Confirmation.IsOpen, (int)count.SelectedItem));
+        games.Confirmation.CancelCommand.Execute(null);
+        // The wheel over a closed list scrolls and chooses nothing.
+        count.Focus();
+        var page = All<ScrollViewer>(Views(window).Single()).First(s => s.ScrollableHeight > 0);
+        var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = UIElement.PreviewMouseWheelEvent };
+        page.ScrollToVerticalOffset(60);
+        Settle();
+        count.RaiseEvent(wheel);
+        Settle();
+        Assert.Equal((true, 3), (wheel.Handled, (int)count.SelectedItem));
+        Assert.True(page.VerticalOffset < 60);
         Assert.Empty(prepared.Calls);
         Wait(games.OpenRowCommand.ExecuteAsync(games.Rounds[0].Rows[1]));
         Picture(window, "Games-row");
@@ -179,9 +197,9 @@ public sealed class ScreensTests
         Picture(window, "Games-cat");
         Assert.Contains(All<ComboBox>(window), c => c.IsVisible && c.SelectedItem is 300);
         Wait(games.CheckCommand.ExecuteAsync(null));
-        Wait(games.GoToCommand.ExecuteAsync(new GameProblem("", true, new CellKey(4, 2, 6))));
+        Wait(games.GoToCommand.ExecuteAsync(new GameProblem("", true, new CellKey(4, 3, 6))));
         Picture(window, "Games-check");
-        AssertInSight(games.Rounds[3].Rows[2]);
+        AssertInSight(games.Rounds[3].Rows[3]);
         AssertNoObjectAsText(window);
         // Somebody is chosen in the list of a team, as with the mouse.
         All<ScrollViewer>(Views(window).Single()).First(s => s.ScrollableHeight > 0).ScrollToTop();
@@ -189,7 +207,7 @@ public sealed class ScreensTests
         All<ComboBox>(window).First(c => c.DataContext is GameTeam).SelectedItem = games.Teams[0].Free[0];
         Wait(games.Loading);
         Settle();
-        Assert.Equal("team 0: 1,3", prepared.Calls[^1]);
+        Assert.Equal("team 0: 1,5", prepared.Calls[^1]);
 
         void AssertInSight(BoardRow row)
         {

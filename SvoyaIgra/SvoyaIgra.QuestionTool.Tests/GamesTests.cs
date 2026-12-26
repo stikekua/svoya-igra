@@ -42,13 +42,14 @@ public sealed class GamesTests
         _games.Game("Готовлю");
         _games.Game("В отъезде", isAway: true);
         _games.Game(null, SessionStatus.Played);
+        _games.Game("Smoke 3");
 
         await _screen.OpenAsync();
         Assert.Equal(["Рождество", "Готовлю"], _screen.Games.Select(g => g.Name));
 
         _screen.ShowAll = true;
-        Assert.Equal(["Рождество", "Готовлю", "В отъезде", "Игра 20.12.2026"], _screen.Games.Select(g => g.Name));
-        Assert.Equal([false, true, false, false], _screen.Games.Select(g => g.CanChange));
+        Assert.Equal(["Рождество", "Готовлю", "В отъезде", "Игра 20.12.2026", "Smoke 3"], _screen.Games.Select(g => g.Name));
+        Assert.Equal([false, true, false, false, true], _screen.Games.Select(g => g.CanChange));
         Assert.Contains("в отъезде", _screen.Games[2].State);
     }
 
@@ -77,6 +78,41 @@ public sealed class GamesTests
 
         await _screen.RemoveMemberCommand.ExecuteAsync(_screen.Teams[2].Members[0]);
         Assert.Equal([_boris], _screen.Teams[0].Free);
+    }
+
+    [Fact]
+    public async Task What_is_chosen_while_another_choice_is_saved_is_not_lost()
+    {
+        var game = _games.Game("Пятница", teams: [[], []]);
+        await OpenAsync(game);
+        var gate = new TaskCompletionSource();
+        _games.BoardWaits = gate.Task;
+
+        _screen.Teams[0].Chosen = _anna;
+        var first = _screen.Loading;
+        _screen.Teams[0].Chosen = _boris; // the people are shown already, the board is not
+        _screen.Host = _host;
+        gate.SetResult();
+        await first;
+        await _screen.Loading;
+
+        Assert.Equal([$"team 0: {_anna.Id}", $"team 0: {_anna.Id},{_boris.Id}", $"host {_host.Id}"], _games.Calls); // in the order they were made
+    }
+
+    [Fact]
+    public async Task A_row_a_player_has_written_for_says_so_and_the_check_leads_to_it()
+    {
+        var game = _games.Game("Пятница", teams: [[_anna]]);
+        _games.Row(game, 1, 0, "Море");
+        _games.Boards[game] = _games.Boards[game].Select(c => c with { AuthorPlays = true }).ToList();
+        _games.Found.Add(new(new CellKey(1, 0, 1), true, "x", SetupProblemKind.AuthorPlays));
+        await OpenAsync(game);
+
+        Assert.True(_screen.HasHeard && RowOf(1, 0).IsMarked);
+        Assert.Equal("вопрос темы написал игрок", RowOf(1, 0).Heard);
+        await _screen.CheckCommand.ExecuteAsync(null);
+        await _screen.GoToCommand.ExecuteAsync(Assert.Single(_screen.Problems));
+        Assert.True(_screen is { HasRow: true, HasCell: false }); // the topic is to be replaced, not a question
     }
 
     [Fact]
@@ -140,7 +176,8 @@ public sealed class GamesTests
         Assert.False(_screen.HasEmpty); // there is no board to go on with
         await _screen.FillNewCommand.ExecuteAsync(null);
         Assert.Equal("fill New", _games.Calls[^1]);
-        Assert.True(_screen.HasBoard && _screen.HasEmpty);
+        Assert.True(_screen.HasBoard && _screen.HasEmpty && _screen.CanFillUp);
+        Assert.Equal(("Несыгранного не хватило, пустых рядов: 20. Их можно добить сыгранным", false), (_errors.Text, _errors.IsError));
 
         await _screen.FillNewCommand.ExecuteAsync(null);
         Assert.True(_screen.Confirmation.IsOpen);
@@ -150,6 +187,17 @@ public sealed class GamesTests
         await _screen.FillWithHeardCommand.ExecuteAsync(null);
         await _screen.ReplaceHeardCommand.ExecuteAsync(null);
         Assert.Equal(["fill New", "fill New", "fill Empty", "fill EmptyWithHeard", "fill Heard"], _games.Calls[1..]);
+    }
+
+    [Fact]
+    public async Task Players_who_have_heard_everything_get_a_board_too()
+    {
+        await OpenAsync(_games.Game("Пятница", teams: [[_anna]]));
+        Assert.False(_screen.CanFillUp); // there is enough
+
+        _games.Stock = _games.Stock with { Rows = 0, RoundFresh = 0 };
+        await _screen.OpenAsync();
+        Assert.Equal((false, false, true), (_screen.HasBoard, _screen.HasEmpty, _screen.CanFillUp));
     }
 
     [Fact]
@@ -232,6 +280,10 @@ public sealed class GamesTests
         await _screen.SetSpecialCommand.ExecuteAsync(SpecialKind.Auction);
         Assert.Contains("не больше двух в раунде", _errors.Text);
 
+        _games.Refuses = new InvalidOperationException("Cell CellKey { } of session x does not exist.");
+        await _screen.SetSpecialCommand.ExecuteAsync(SpecialKind.Auction);
+        Assert.Contains("тем временем изменилась", _errors.Text);
+
         _games.Refuses = new SetupLockedException("The game has started");
         await _screen.FillEmptyCommand.ExecuteAsync(null);
         Assert.Contains("уже началась", _errors.Text);
@@ -259,6 +311,24 @@ public sealed class GamesTests
 
         await _screen.FillEmptyCommand.ExecuteAsync(null);
         Assert.Equal((false, 0), (_screen.IsChecked, _screen.Problems.Count)); // that was another board
+    }
+
+    [Fact]
+    public async Task The_check_says_once_what_is_the_same_for_several_prices()
+    {
+        var game = _games.Game("Пятница", teams: [[_anna], [_boris]]);
+        _games.Row(game, 1, 0, "Море");
+        _games.Row(game, 1, 1, "Кино");
+        _games.Row(game, 4, 0, "Финал");
+        HeardDto[] heard = [new(new DateTime(2024, 10, 31), ["Анна"])];
+        _games.Heard.AddRange(Enumerable.Range(1, 5).Select(l => new HeardCellDto(new CellKey(1, 0, l), heard, false)));
+        _games.Heard.AddRange([new(new CellKey(1, 1, 2), heard, false), new(new CellKey(1, 1, 4), heard, false), new(new CellKey(4, 0, 6), heard, false)]);
+        await OpenAsync(game);
+
+        await _screen.CheckCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Раунд 1, Море: слышали 31.10.2024: Анна", "Раунд 1, Кино, 200, 400: слышали 31.10.2024: Анна", "Финал, Финал: слышали 31.10.2024: Анна"], _screen.Problems.Select(p => p.Text));
+        Assert.Equal([0, 0, 6], _screen.Problems.Select(p => p.Cell!.Level));
     }
 
     [Fact]
@@ -326,9 +396,12 @@ public sealed class GamesTests
             Assert.Equal([test], _games.Unwanted);
             Assert.Equal(["Самат"], screen.WantedAuthors);
 
+            await screen.CheckCommand.ExecuteAsync(null);
+            Assert.True(screen.IsChecked);
             screen.ChosenUnwanted = "Самат";
             await screen.Loading;
             Assert.Equal([test, other], _games.Unwanted.Order());
+            Assert.False(screen.IsChecked); // for other authors
             await screen.WantCommand.ExecuteAsync("Test");
             Assert.Equal([other], _games.Unwanted);
 

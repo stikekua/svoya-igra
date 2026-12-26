@@ -8,7 +8,7 @@ public sealed record StockTopic(int Id, string Name, bool IsFinal, TopicRounds R
 
 /// <summary>A question was opened in a game.</summary>
 /// <param name="People">Who played or hosted there; empty: nobody knows.</param>
-public sealed record Hearing(int QuestionId, DateTime At, IReadOnlyCollection<int> People);
+public sealed record Hearing(int QuestionId, DateTime At, IReadOnlyCollection<int> People, Guid Game = default);
 
 /// <summary>
 /// What is left of the bank for these players: a question is fresh when none of them has heard it, and a topic when it has a
@@ -33,6 +33,8 @@ public sealed class Stock(IReadOnlyList<StockTopic> topics, IEnumerable<Hearing>
 
     public bool IsWanted(StockQuestion question) => !unwantedAuthors.Contains(question.AuthorId);
 
+    private bool IsFresh(StockQuestion question) => IsWanted(question) && !IsHeard(question.Id);
+
     public bool IsByPlayer(StockTopic topic) => topic.Questions.Any(q => playerAuthors.Contains(q.AuthorId));
 
     public static IReadOnlyList<int> LevelsOf(StockTopic topic) => topic.IsFinal ? [BoardRules.FinalLevel] : Enumerable.Range(1, BoardRules.LevelsCount).ToList();
@@ -47,7 +49,14 @@ public sealed class Stock(IReadOnlyList<StockTopic> topics, IEnumerable<Hearing>
     public StockQuestion? Pick(StockTopic topic, int level, bool onlyFresh = false)
     {
         var questions = topic.Questions.Where(q => q.Level == level);
-        return onlyFresh ? questions.FirstOrDefault(q => IsWanted(q) && !IsHeard(q.Id)) : questions.OrderBy(q => IsWanted(q) ? 0 : 1).ThenBy(q => Known([q.Id])).FirstOrDefault();
+        return onlyFresh ? questions.FirstOrDefault(IsFresh) : questions.OrderBy(q => IsWanted(q) ? 0 : 1).ThenBy(q => Known([q.Id])).FirstOrDefault();
+    }
+
+    /// <summary>A question for a Cat: from a round topic that is not used, of any price, because a Cat has its own.</summary>
+    public StockQuestion? PickCat(IReadOnlySet<int> usedTopics, bool onlyFresh)
+    {
+        var questions = Topics.Where(t => !t.IsFinal && !usedTopics.Contains(t.Id) && !IsByPlayer(t)).SelectMany(t => t.Questions).Where(IsWanted);
+        return onlyFresh ? questions.FirstOrDefault(IsFresh) : questions.OrderBy(q => Known([q.Id])).FirstOrDefault();
     }
 
     /// <summary>How well the players know the topic as it would be on the board; the least known first.</summary>
