@@ -13,7 +13,7 @@ Package versions are central: `SvoyaIgra/Directory.Packages.props` holds every v
 ```bash
 dotnet build SvoyaIgra/SvoyaIgra.sln
 dotnet run --project SvoyaIgra/SvoyaIgra.Game            # main game (host cockpit + play screen)
-dotnet run --project SvoyaIgra/SvoyaIgra.QuestionTool    # the question bank: summary, questions with their media, topics, authors, CSV import
+dotnet run --project SvoyaIgra/SvoyaIgra.QuestionTool    # the question bank: summary, questions with their media, topics, authors, CSV import, access for agents
 dotnet run --project SvoyaIgra/SvoyaIgra.Btn.WSTestServer  # fake button server on ws://localhost:81
 
 dotnet test SvoyaIgra/SvoyaIgra.Tests                    # Dal tests on LocalDB and PostgreSQL (Docker needed)
@@ -143,6 +143,11 @@ Design in `docs/plans/2026-12-26-question-tool.md` (step 1), `2026-12-26-questio
   - Every write goes through `SibotSource.WithTopicAsync`: it locks the topic and refuses one whose state or `StatusAt` is not as it was read. Accepting copies the files into new folders, then `IQuestionBankService.ImportAsync` (all questions in one `SaveChanges`), then the state is final. If the bot fails at the end, accepting again links the questions the topic has already. Files come by `IMultimediaStore.FetchAsync`, which throws rather than give an old copy.
 - «Медиа» (`MediaViewModel`) deletes folders no question of this database uses: a local one goes to the recycle bin, one on S3 is gone for good. The used Ids are asked for again right before.
 - `NoteKind.Bank` marks a text patch the user does not want in the bank.
+- «Агенты» (`AgentsViewModel`; design in `docs/plans/2026-12-26-question-tool-agents.md`): an MCP server for agents on this PC while the tool is open, off until the user turns it on.
+  - `SvoyaIgra.Agents` (no WPF) has the server (`AgentServer`: Kestrel on 127.0.0.1 only, a key in every request, no `Origin`, reads no configuration of its own), the commands (`BankTools`), what an agent is told (`AgentInstructions`, numbers taken from the rules) and `IAgentBank`. It decides nothing: `AgentBank` in the tool answers from `BankState` and `Shared/Rules`, on the thread of the window (`IUiThread`).
+  - An agent never writes to the bank. `QuestionEditViewModel.ProposeNew` / `ProposeChange` leave a draft (`IsFromAgent`, filter «От агента»); once the user touches it, it is theirs. A new command that writes goes the same way.
+  - No names of people, notes, paths or bot questions in an answer (`AgentToolsTests` looks for them): it leaves the PC with the agent's model.
+  - `Agents:Port` (5391) in `appsettings.json`; on / off and the key in `Agents:Path`, by default a file in `%LOCALAPPDATA%\SvoyaIgra`. `ModelContextProtocol.AspNetCore` stays at 2.4 until `Microsoft.Extensions.*` go to 11.
 - `IMultimediaStore.ListAsync` asks the server and throws when it cannot be reached; `ListMultimedia` may answer from the cache (for the game).
 
 ### Buzzer buttons: firmware ↔ PC protocol
@@ -172,7 +177,7 @@ Design in `docs/plans/2026-12-26-question-tool.md` (step 1), `2026-12-26-questio
 - Local paths, hosting and infrastructure details are in the gitignored `CLAUDE.local.md`. Don't copy them into tracked files.
 
 ## Configuration
-- Each app has its own `appsettings.json`, copied to the output folder, with `ConnectionStrings:SvoyaIgraDbContext`. The Game and QuestionTool also have `MultimediaStore:RootPath` (and optionally `Provider` and `S3`); the Game also `GameResults:Path`, `Theme:Path` and `Offline:Enabled` / `Offline:Folder` (an away PC needs no connection string). The Game's intro videos and sounds are copied next to the exe (`Resources/`). The committed default is LocalDB (`(localDb)\MSSQLLocalDB`, database `SvoyaIgra`).
+- Each app has its own `appsettings.json`, copied to the output folder, with `ConnectionStrings:SvoyaIgraDbContext`. The Game and QuestionTool also have `MultimediaStore:RootPath` (and optionally `Provider` and `S3`); the QuestionTool also `Agents:Port` / `Agents:Path`; the Game also `GameResults:Path`, `Theme:Path` and `Offline:Enabled` / `Offline:Folder` (an away PC needs no connection string). The Game's intro videos and sounds are copied next to the exe (`Resources/`). The committed default is LocalDB (`(localDb)\MSSQLLocalDB`, database `SvoyaIgra`).
 - Secrets live in a gitignored `.env` at the repo root (template: `.env.example`).
   - All five config sites (the Game, QuestionTool, TestClient and both migration factories) call `DotNetEnv.Env.NoClobber().TraversePath().Load()`, then `.AddEnvironmentVariables()` after `appsettings.json`.
   - So `ConnectionStrings__SvoyaIgraDbContext` and `Database__Provider` from `.env` override `appsettings.json`. With no `.env`, the apps fall back to LocalDB.
