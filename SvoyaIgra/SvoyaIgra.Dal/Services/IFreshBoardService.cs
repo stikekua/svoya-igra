@@ -12,9 +12,6 @@ public interface IFreshBoardService
     /// <param name="unwantedAuthors">Whose questions are not to be used; so in every method here.</param>
     Task<StockDto> GetStockAsync(Guid sessionId, IReadOnlyCollection<int> unwantedAuthors);
 
-    /// <summary>The same for a language and nobody in particular: what no game has opened.</summary>
-    Task<StockDto> GetStockAsync(string lang, IReadOnlyCollection<int> unwantedAuthors);
-
     Task FillAsync(Guid sessionId, FreshFill fill, IReadOnlyCollection<int> unwantedAuthors);
 
     /// <summary>The cells whose question the players have heard, or that is not wanted.</summary>

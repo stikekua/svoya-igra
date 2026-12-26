@@ -16,7 +16,7 @@ public sealed class SummaryTests
     public SummaryTests()
     {
         _state = new BankState(_bank, _bank, _store, _errors);
-        _summary = new SummaryViewModel(_state, _bank, _navigator, _errors);
+        _summary = new SummaryViewModel(_state, _bank, _navigator, FakeGames.NoSettings(), _errors);
     }
 
     [Fact]
@@ -89,6 +89,23 @@ public sealed class SummaryTests
     }
 
     [Fact]
+    public async Task What_no_game_has_opened_is_counted_without_the_test_topics()
+    {
+        var (played, onBoard) = (_bank.Levels("played", 1, 2, 3, 4, 5), _bank.Levels("on a board", 1, 2, 3, 4, 5));
+        _bank.Topic("Сыграна", questions: played);
+        _bank.Topic("Была на доске", questions: onBoard);
+        _bank.Topic("Тема1", questions: Enumerable.Range(1, 5).Select(l => _bank.Question($"t{l}", l, author: "Test")).ToArray());
+        _bank.Topic("Cinema", "en", questions: _bank.Levels("en", 1, 2, 3, 4, 5));
+        _bank.Topic("Финал", kind: TopicDifficulty.Final, questions: _bank.Question("f", 6));
+        _bank.Game("Пятница", isFinished: true, [(played[0], true), .. onBoard.Select(q => (q, false))]);
+
+        await _summary.OpenAsync();
+
+        Assert.Equal((2, "темы · финал 1 · вопросов 15"), (_summary.FreshCount, _summary.FreshOthers));
+        Assert.Equal("ru: тем раунда 1, финал 1, вопросов 10\nen: тем раунда 1, финал 0, вопросов 5\nБез авторов: Test", _summary.FreshTip);
+    }
+
+    [Fact]
     public async Task An_empty_bank_is_all_zeros()
     {
         await _summary.OpenAsync();
@@ -114,6 +131,7 @@ public sealed class SummaryTests
             (Screen.Questions, new QuestionFilter(WithoutMedia: true)),
             (Screen.Questions, new QuestionFilter(Similar: true)),
             (Screen.Questions, new QuestionFilter(Patched: true)),
+            (Screen.Questions, new QuestionFilter(Fresh: true)),
         ], _navigator.Opened);
     }
 }

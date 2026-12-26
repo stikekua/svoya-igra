@@ -62,6 +62,13 @@
                         <TextBlock Text="{Binding AuthorAverage}" Style="{StaticResource tileText}"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource tile}" Command="{Binding OpenTileCommand}" CommandParameter="{x:Static viewModel:SummaryTile.Fresh}" ToolTip="{Binding FreshTip}">
+                    <StackPanel>
+                        <TextBlock Text="Ещё никто не играл" Style="{StaticResource tileText}"/>
+                        <TextBlock Text="{Binding FreshCount}" Style="{StaticResource tileNumber}"/>
+                        <TextBlock Text="{Binding FreshOthers}" Style="{StaticResource tileText}" FontSize="12"/>
+                    </StackPanel>
+                </Button>
             </WrapPanel>
             <TextBlock Text="Требует внимания" Style="{StaticResource blockTitle}" Margin="0,8,0,10"/>
             <WrapPanel>

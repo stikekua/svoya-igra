@@ -59,7 +59,7 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
         await using var db = await dbContextFactory.CreateDbContextAsync();
         if (string.IsNullOrWhiteSpace(name)) throw new SetupRuleException("A person needs a name.");
         if (authorId != null && await db.Set<Person>().AnyAsync(p => p.AuthorId == authorId))
-            throw new SetupRuleException("This author is already linked to another person.");
+            throw new SetupRuleException("This author is already linked to another person.", SetupRefusal.AuthorTaken);
         var person = new Person { Name = name.Trim(), AuthorId = authorId };
         db.Add(person);
         await db.SaveChangesAsync();
@@ -72,7 +72,7 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
         var session = await WritableSessionAsync(db, sessionId);
         if (personId != null &&
             await db.Set<GameSessionTeamMember>().AnyAsync(m => m.SessionId == sessionId && m.PersonId == personId))
-            throw new SetupRuleException("The host cannot play in a team.");
+            throw new SetupRuleException("The host cannot play in a team.", SetupRefusal.HostPlays);
         session.HostPersonId = personId;
         await db.SaveChangesAsync();
     }
@@ -84,9 +84,9 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
         if (session.StartedAt != null) throw new SetupLockedException("The game has started: teams cannot change.");
         var ids = personIds.Distinct().ToList();
         if (session.HostPersonId is { } host && ids.Contains(host))
-            throw new SetupRuleException("The host cannot play in a team.");
+            throw new SetupRuleException("The host cannot play in a team.", SetupRefusal.HostPlays);
         if (await db.Set<GameSessionTeamMember>().AnyAsync(m => m.SessionId == sessionId && m.Index != index && ids.Contains(m.PersonId)))
-            throw new SetupRuleException("A person can play in one team only.");
+            throw new SetupRuleException("A person can play in one team only.", SetupRefusal.PlaysTwice);
 
         await db.Set<GameSessionTeamMember>().Where(m => m.SessionId == sessionId && m.Index == index).ExecuteDeleteAsync();
         db.AddRange(ids.Select(p => new GameSessionTeamMember { SessionId = sessionId, Index = index, PersonId = p }));
@@ -214,11 +214,11 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
         if (cell.PlayedAt != null) throw new SetupLockedException("This question was played: it cannot be replaced.");
         var topicId = await QuestionTopicOfCell(db, cell);
         var question = await db.Set<Question>().AsNoTracking().FirstOrDefaultAsync(q => q.Id == questionId)
-                       ?? throw new SetupRuleException("This question no longer exists.");
+                       ?? throw new SetupRuleException("This question no longer exists.", SetupRefusal.QuestionGone);
         if (question.TopicId != topicId || (cell.Special != (int)SpecialKind.Cat && (int)question.Difficulty != key.Level))
             throw new SetupRuleException("The question must be of the same topic and level.");
         if (await ExcludedTopics(db, sessionId).AnyAsync(t => t == topicId))
-            throw new SetupRuleException("A person who plays today has a question in this topic.");
+            throw new SetupRuleException("A person who plays today has a question in this topic.", SetupRefusal.AuthorPlays);
 
         var old = cell.QuestionId;
         cell.QuestionId = questionId;
@@ -254,7 +254,7 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
         var final = round == BoardRules.FinalRound;
         var used = await BoardTopicIds(db, sessionId).ToListAsync();
         if (!await FreeTopics(db, sessionId, LangOf(session), final, used).AnyAsync(t => t.Id == topicId))
-            throw new SetupRuleException("This topic cannot be used here: it is on the board, incomplete, of another language, or its author plays today.");
+            throw new SetupRuleException("This topic cannot be used here: it is on the board, incomplete, of another language, or its author plays today.", SetupRefusal.TopicNotFree);
 
         var row = await db.Set<GameSessionCell>().Where(c => c.SessionId == sessionId && c.Round == round && c.TopicOrder == topicOrder).ToListAsync();
         var wasChosen = row.Any(c => c.IsChosen);
@@ -328,9 +328,9 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
             var name = kind switch { SpecialKind.Cat => "Cats in a bag", SpecialKind.Auction => "Auctions", _ => "Daily Doubles" };
             var marked = cells.Where(c => c.Special == (int)kind && c.Round <= BoardRules.RoundsCount).ToList();
             if (marked.GroupBy(c => c.Round).FirstOrDefault(g => g.Count() > MaxSpecialsPerRound) is { } round)
-                throw new SetupRuleException($"Round {round.Key} would have more than {MaxSpecialsPerRound} {name} (at most {MaxSpecialsPerRound} per round).");
+                throw new SetupRuleException($"Round {round.Key} would have more than {MaxSpecialsPerRound} {name} (at most {MaxSpecialsPerRound} per round).", SetupRefusal.SpecialLimit);
             if (marked.GroupBy(c => (c.Round, c.TopicOrder)).Any(g => g.Count() > MaxSpecialsPerTopic))
-                throw new SetupRuleException($"A topic can have at most {MaxSpecialsPerTopic} of the {name}.");
+                throw new SetupRuleException($"A topic can have at most {MaxSpecialsPerTopic} of the {name}.", SetupRefusal.SpecialLimit);
         }
     }
 
@@ -353,11 +353,11 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
             if (catPrice is not > 0) throw new SetupRuleException("A Cat in a bag needs a price.");
             if (catQuestionId == null) throw new SetupRuleException("A Cat in a bag needs a question from another topic.");
             var question = await db.Set<Question>().AsNoTracking().FirstOrDefaultAsync(q => q.Id == catQuestionId)
-                           ?? throw new SetupRuleException("This question no longer exists.");
+                           ?? throw new SetupRuleException("This question no longer exists.", SetupRefusal.QuestionGone);
             var ownSource = wasCat ? await QuestionTopicOfCell(db, cell) : (int?)null;
             var used = (await BoardTopicIds(db, sessionId).ToListAsync()).Where(t => t != ownSource).ToList();
             if (!await FreeCatTopics(db, sessionId, LangOf(session), used).AnyAsync(t => t.Id == question.TopicId))
-                throw new SetupRuleException("A Cat's question must come from a round topic of this language that is not on the board and whose author does not play today.");
+                throw new SetupRuleException("A Cat's question must come from a round topic of this language that is not on the board and whose author does not play today.", SetupRefusal.TopicNotFree);
             cell.QuestionId = question.Id;
             cell.CatPrice = catPrice;
         }
@@ -619,50 +619,50 @@ public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> d
         var topicIds = cells.Select(c => c.TopicId).Distinct().ToList();
         var topicRounds = await db.Set<Topic>().Where(t => topicIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Rounds);
         var problems = new List<SetupProblemDto>();
-        void Error(CellKey? key, string text) => problems.Add(new SetupProblemDto(key, true, text));
-        void Warning(CellKey? key, string text) => problems.Add(new SetupProblemDto(key, false, text));
+        void Error(SetupProblemKind kind, CellKey? key, string text) => problems.Add(new SetupProblemDto(key, true, text, kind));
+        void Warning(SetupProblemKind kind, CellKey? key, string text, int? team = null) => problems.Add(new SetupProblemDto(key, false, text, kind, team));
         string Label(BoardCellDto c) => BoardRules.CellName(c.Key.Round, c.Key.Level, c.TopicName);
 
         foreach (var row in board.GroupBy(c => (c.Key.Round, c.Key.TopicOrder)))
         {
             var first = row.First();
             if (excluded.Contains(first.TopicId))
-                Error(first.Key, $"{first.TopicName}: a person who plays today has a question in this topic.");
+                Error(SetupProblemKind.AuthorPlays, first.Key, $"{first.TopicName}: a person who plays today has a question in this topic.");
             if (!first.Key.IsFinal && topicRounds.GetValueOrDefault(first.TopicId) is var rounds && !TopicRoundRules.Fits(rounds, first.Key.Round))
-                Warning(first.Key, $"{first.TopicName} is for round {TopicRoundRules.Text(rounds)}, not {first.Key.Round}.");
+                Warning(SetupProblemKind.OtherRounds, first.Key, $"{first.TopicName} is for round {TopicRoundRules.Text(rounds)}, not {first.Key.Round}.");
             foreach (var c in row)
             {
                 var stored = cells.Single(x => x.Round == c.Key.Round && x.TopicOrder == c.Key.TopicOrder && x.Level == c.Key.Level);
-                if (stored.QuestionId == null) Error(c.Key, $"{Label(c)}: the cell is empty.");
-                else if (c.Question == null) Error(c.Key, $"{Label(c)}: its question was deleted from the bank.");
+                if (stored.QuestionId == null) Error(SetupProblemKind.EmptyCell, c.Key, $"{Label(c)}: the cell is empty.");
+                else if (c.Question == null) Error(SetupProblemKind.DeletedQuestion, c.Key, $"{Label(c)}: its question was deleted from the bank.");
                 if (c.Question != null && ChoiceQuestion.ProblemOf(c.Question.Type, c.TextOverride ?? c.Question.Text, c.AnswerOverride ?? c.Question.Answer) is { } problem)
-                    Error(c.Key, $"{Label(c)}: a question with options: {problem}.");
+                    Error(SetupProblemKind.BadOptions, c.Key, $"{Label(c)}: a question with options: {problem}.");
                 if (c.Special == SpecialKind.Cat)
                 {
-                    if (c.CatPrice is not > 0) Error(c.Key, $"{Label(c)}: the Cat in a bag has no price.");
+                    if (c.CatPrice is not > 0) Error(SetupProblemKind.CatWithoutPrice, c.Key, $"{Label(c)}: the Cat in a bag has no price.");
                     if (c.Question != null && excluded.Contains(c.Question.TopicId))
-                        Error(c.Key, $"{Label(c)}: the Cat's topic has a question by a person who plays today.");
+                        Error(SetupProblemKind.CatAuthorPlays, c.Key, $"{Label(c)}: the Cat's topic has a question by a person who plays today.");
                 }
                 if (c.PlayedBefore.Count > 0 && c.PlayedAt == null)
-                    Warning(c.Key, $"{Label(c)}: the question was played on {c.PlayedBefore[0].StartedAt.ToLocalTime():d} ({string.Join(", ", c.PlayedBefore[0].People)}).");
+                    Warning(SetupProblemKind.PlayedBefore, c.Key, $"{Label(c)}: the question was played on {c.PlayedBefore[0].StartedAt.ToLocalTime():d} ({string.Join(", ", c.PlayedBefore[0].People)}).");
             }
         }
         // A row the fill could not place (too few free topics in the bank) leaves the round short of a topic.
         foreach (var (round, order) in RoundRows().Where(r => !cells.Any(c => c.Round == r.Round && c.TopicOrder == r.TopicOrder)))
-            Error(new CellKey(round, order, 1), $"Round {round}, topic {order + 1}: no topic. Fill empty cells, or the bank has too few free topics for this round.");
+            Error(SetupProblemKind.MissingTopic, new CellKey(round, order, 1), $"Round {round}, topic {order + 1}: no topic. Fill empty cells, or the bank has too few free topics for this round.");
         try { CheckSpecialLimits(cells); }
-        catch (SetupRuleException e) { Error(null, e.Message); }
+        catch (SetupRuleException e) { Error(SetupProblemKind.TooManySpecials, null, e.Message); }
 
         var final = board.Where(c => c.Key.IsFinal).ToList();
         var finalNeeded = session.Teams.Count + 1;
-        if (final.Count == 0) Error(null, "The final has no topic.");
-        else if (final.Count != finalNeeded) Warning(null, $"The final should have {finalNeeded} topics (one more than teams), it has {final.Count}.");
+        if (final.Count == 0) Error(SetupProblemKind.NoFinal, null, "The final has no topic.");
+        else if (final.Count != finalNeeded) Warning(SetupProblemKind.FinalCount, null, $"The final should have {finalNeeded} topics (one more than teams), it has {final.Count}.");
 
-        if (session.Host == null) Warning(null, "No host is set.");
+        if (session.Host == null) Warning(SetupProblemKind.NoHost, null, "No host is set.");
         foreach (var team in session.Teams)
         {
-            if (string.IsNullOrWhiteSpace(team.Name)) Warning(null, $"Team {team.Index + 1} has no name.");
-            if (team.Members.Count == 0) Warning(null, $"Team {team.Name} has no players.");
+            if (string.IsNullOrWhiteSpace(team.Name)) Warning(SetupProblemKind.TeamWithoutName, null, $"Team {team.Index + 1} has no name.", team.Index);
+            if (team.Members.Count == 0) Warning(SetupProblemKind.TeamWithoutPlayers, null, $"Team {team.Name} has no players.", team.Index);
         }
 
         return problems.OrderBy(p => p.IsError ? 0 : 1)

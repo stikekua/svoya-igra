@@ -52,6 +52,8 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<IToolDialogs, ToolDialogs>();
                 services.AddSingleton(p => new StoreKind(p.GetRequiredService<IOptions<MultimediaStoreOptions>>().Value.Provider == MultimediaStoreProvider.S3));
 
+                services.AddSingleton(new BuilderSettings(config["GameBuilder:Path"] is { Length: > 0 } builder ? builder : BuilderSettings.DefaultPath));
+
                 services.AddSingleton<IUiThread>(new UiThread(Current.Dispatcher));
                 services.AddSingleton<IAgentBank, AgentBank>();
                 services.AddSingleton<SubmissionReader>();
@@ -73,6 +75,7 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<MediaViewModel>();
                 services.AddSingleton<SubmissionsViewModel>();
                 services.AddSingleton<AgentsViewModel>();
+                services.AddSingleton<GamesViewModel>();
 
                 // Register all the Windows of the applications.
                 services.AddTransient<MainWindow>();

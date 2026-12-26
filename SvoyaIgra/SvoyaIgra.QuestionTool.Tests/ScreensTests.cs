@@ -91,9 +91,21 @@ public sealed class ScreensTests
         Advise(bot.Topics[0].Questions[2], AdviceVerdict.Fix, "Уточните вопрос, пожалуйста", "Источники спорят о дате", new Correction(QuestionType.Text, QuestionDifficulty.Level4, "Ещё вопрос, но понятнее?", bot.Topics[0].Questions[2].Answer));
         var submissions = new SubmissionsViewModel(bot, new BotMedia(store), new QuestionMedia(store), state, _bank, advices, new FakeDialogs(), _errors);
         var dialogs = new FakeDialogs();
+        var prepared = new FakeGames();
+        var games = prepared.Screen(state, _errors);
         var agents = _bank.Agents(state, store, _errors, questions.Card.Edit, new UiThread(Dispatcher.CurrentDispatcher), dialogs, drafts);
-        var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
-            topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions, agents);
+        var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, FakeGames.NoSettings(), _errors), questions,
+            topics, authors, import, new MediaViewModel(_bank, store, new FakeDialogs(), new StoreKind(false), _errors), submissions, agents, games);
+        // A game with every mark a board can have.
+        var (anna, boris) = (prepared.Person("Анна"), prepared.Person("Борис"));
+        prepared.Person("Самат");
+        var game = prepared.Game("Новый год", host: prepared.Person("Ведущий"), teams: [[anna], [boris]]);
+        for (var i = 0; i < 6; i++) prepared.Row(game, 1, i, i == 2 ? "Тема с очень длинным именем, которое не помещается в свой ряд доски целиком" : $"Тема {i + 1}", without: i == 3 ? 4 : null);
+        prepared.Row(game, 4, 0, "Тема финала");
+        prepared.Heard.Add(new HeardCellDto(new CellKey(1, 1, 3), [new HeardDto(new DateTime(2024, 10, 31), ["Анна", "Борис"])], false));
+        prepared.Topics.AddRange([new FreshTopicDto(5, "Свежая", TopicRounds.Any, true, [], false), new FreshTopicDto(6, "Старая", TopicRounds.Third, false, [new HeardDto(new DateTime(2024, 10, 31), ["Анна"])], true)]);
+        prepared.Stock = new StockDto(19, 55, 16, 18, 1, 3, 3, 100, 333, [new StockWithoutDto(boris.Id, "Борис", 30), new StockWithoutDto(anna.Id, "Анна", 19)]);
+        prepared.Found.AddRange([new(new CellKey(1, 3, 4), true, "", SetupProblemKind.EmptyCell), new(null, false, "", SetupProblemKind.FinalCount)]);
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
         // An agent works while the window is open: its calls come from other threads.
@@ -150,6 +162,43 @@ public sealed class ScreensTests
             Assert.Equal((target, author, type, level), (row.Topic.Target, row.Topic.Author, row.Type, row.Level));
             Assert.Equal(new object[] { submissions.Show, target, author, level, type }, All<ComboBox>(window).Where(c => c.IsVisible).Select(c => c.SelectedItem));
         }
+        // A game is put together: people, a row, a cell, a Cat, the check.
+        Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Games)));
+        games.Selected = games.Games.Single();
+        Wait(games.Loading);
+        Picture(window, "Games-people");
+        // The lists show who is chosen, and showing them changes nothing.
+        Assert.Contains(All<ComboBox>(window), c => c.IsVisible && c.SelectedItem is PersonDto { Name: "Ведущий" });
+        Assert.Contains(All<ComboBox>(window), c => c.IsVisible && c.SelectedItem is 2);
+        Assert.Empty(prepared.Calls);
+        Wait(games.OpenRowCommand.ExecuteAsync(games.Rounds[0].Rows[1]));
+        Picture(window, "Games-row");
+        AssertInSight(games.Rounds[0].Rows[1]);
+        Wait(games.OpenCellCommand.ExecuteAsync(games.Rounds[0].Rows[1].Cells[2]));
+        Wait(games.SetSpecialCommand.ExecuteAsync(SpecialKind.Cat));
+        Picture(window, "Games-cat");
+        Assert.Contains(All<ComboBox>(window), c => c.IsVisible && c.SelectedItem is 300);
+        Wait(games.CheckCommand.ExecuteAsync(null));
+        Wait(games.GoToCommand.ExecuteAsync(new GameProblem("", true, new CellKey(4, 2, 6))));
+        Picture(window, "Games-check");
+        AssertInSight(games.Rounds[3].Rows[2]);
+        AssertNoObjectAsText(window);
+        // Somebody is chosen in the list of a team, as with the mouse.
+        All<ScrollViewer>(Views(window).Single()).First(s => s.ScrollableHeight > 0).ScrollToTop();
+        Settle();
+        All<ComboBox>(window).First(c => c.DataContext is GameTeam).SelectedItem = games.Teams[0].Free[0];
+        Wait(games.Loading);
+        Settle();
+        Assert.Equal("team 0: 1,3", prepared.Calls[^1]);
+
+        void AssertInSight(BoardRow row)
+        {
+            var (button, board) = (All<Button>(window).First(b => b.DataContext == row), All<ScrollViewer>(Views(window).Single()).First(s => s.ScrollableHeight > 0));
+            var top = button.TransformToAncestor(board).Transform(new Point()).Y;
+            Assert.InRange(top, 0, board.ViewportHeight - button.ActualHeight);
+        }
+        Assert.Null(_errors.Text);
+        Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Submissions)));
         // The buttons act on the topic that is highlighted, also when its name was clicked.
         submissions.Selected = submissions.Topics[0].Rows[1];
         Settle();

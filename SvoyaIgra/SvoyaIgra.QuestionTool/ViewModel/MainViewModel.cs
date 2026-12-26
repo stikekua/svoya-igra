@@ -29,7 +29,7 @@ public partial class MainViewModel : ObservableObject
     public ErrorStripViewModel Errors { get; }
 
     public MainViewModel(Navigator navigator, ErrorStripViewModel errors, SummaryViewModel summary, QuestionsViewModel questions,
-        TopicsViewModel topics, AuthorsViewModel authors, ImportViewModel import, MediaViewModel media, SubmissionsViewModel submissions, AgentsViewModel agents)
+        TopicsViewModel topics, AuthorsViewModel authors, ImportViewModel import, MediaViewModel media, SubmissionsViewModel submissions, AgentsViewModel agents, GamesViewModel games)
     {
         Errors = errors;
         (_questions, _submissions) = (questions, submissions);
@@ -39,6 +39,7 @@ public partial class MainViewModel : ObservableObject
             new(Screen.Questions, "Вопросы", IconChar.QuestionCircle, questions),
             new(Screen.Topics, "Темы", IconChar.Folder, topics),
             new(Screen.Authors, "Авторы", IconChar.User, authors),
+            new(Screen.Games, "Игры", IconChar.Trophy, games),
             new(Screen.Submissions, "На проверку", IconChar.PaperPlane, submissions),
             new(Screen.Import, "Импорт", IconChar.FileImport, import),
             new(Screen.Media, "Медиа", IconChar.PhotoFilm, media),

@@ -215,18 +215,6 @@ public abstract class FreshBoardTests<TDb>(TDb db) : DalTestBase<TDb>(db) where 
     }
 
     [Fact]
-    public async Task For_nobody_in_particular_a_game_without_people_counts_too()
-    {
-        var topics = await Seed.RoundTopicsAsync(5);
-        await PlayAsync(await GameAsync("Неизвестно с кем", null), Day(2024), topics.Take(2));
-
-        var stock = await Dal.Fresh.GetStockAsync("ru", Nobody);
-
-        Assert.Equal((3, 5, 15, 25), (stock.RoundFresh, stock.RoundAll, stock.Questions, stock.QuestionsAll));
-        Assert.Equal(0, (await Dal.Fresh.GetStockAsync("en", Nobody)).RoundAll);
-    }
-
-    [Fact]
     public async Task A_game_that_has_started_or_is_away_is_not_filled()
     {
         await Seed.RoundTopicsAsync(18);

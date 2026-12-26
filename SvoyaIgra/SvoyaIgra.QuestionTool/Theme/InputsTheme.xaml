@@ -56,7 +56,7 @@
                         <ContentPresenter x:Name="selected" Margin="10,7,26,7" VerticalAlignment="Center" IsHitTestVisible="False"
                                           Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"/>
-                        <!--A combo box to type in; its hint is in the Tag as in a text box.-->
+                        <!--What to choose or to type, while there is nothing: in the Tag as in a text box.-->
                         <TextBlock x:Name="hint" Text="{TemplateBinding Tag}" Margin="10,7,26,7" VerticalAlignment="Center" IsHitTestVisible="False"
                                    Foreground="{StaticResource dimTextColor}" Visibility="Collapsed" Panel.ZIndex="1"/>
                         <TextBox x:Name="PART_EditableTextBox" Margin="1,1,24,1" BorderThickness="0" BorderBrush="Transparent" Visibility="Collapsed"
@@ -77,13 +77,9 @@
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
                             <Setter TargetName="selected" Property="Visibility" Value="Collapsed"/>
                         </Trigger>
-                        <MultiTrigger>
-                            <MultiTrigger.Conditions>
-                                <Condition Property="IsEditable" Value="True"/>
-                                <Condition Property="Text" Value=""/>
-                            </MultiTrigger.Conditions>
+                        <Trigger Property="Text" Value="">
                             <Setter TargetName="hint" Property="Visibility" Value="Visible"/>
-                        </MultiTrigger>
+                        </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.5"/>
                         </Trigger>

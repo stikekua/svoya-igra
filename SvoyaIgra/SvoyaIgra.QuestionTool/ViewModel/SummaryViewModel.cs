@@ -6,7 +6,7 @@ using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
-public enum SummaryTile { Topics, Questions, Authors, Incomplete, WithoutMedia, Similar, Patched }
+public enum SummaryTile { Topics, Questions, Authors, Incomplete, WithoutMedia, Similar, Patched, Fresh }
 
 public sealed record TypeCount(string Name, int Count);
 
@@ -18,6 +18,7 @@ public partial class SummaryViewModel : ScreenViewModel
     private readonly BankState _bank;
     private readonly IAuthorService _authors;
     private readonly INavigator _navigator;
+    private readonly BuilderSettings _builder;
 
     [ObservableProperty] private int _topicCount;
     [ObservableProperty] private string _topicKinds = "";
@@ -31,13 +32,17 @@ public partial class SummaryViewModel : ScreenViewModel
     [ObservableProperty] private bool _hasWithoutMedia;
     [ObservableProperty] private int _similarCount;
     [ObservableProperty] private int _patchedCount;
+    /// <summary>Round topics no game has opened a question of, or enough others in them.</summary>
+    [ObservableProperty] private int _freshCount;
+    [ObservableProperty] private string _freshOthers = "";
+    [ObservableProperty] private string _freshTip = "";
     [ObservableProperty] private IReadOnlyList<TypeCount> _types = [];
     /// <summary>The longest bar.</summary>
     [ObservableProperty] private int _mostOfOneType = 1;
 
-    public SummaryViewModel(BankState bank, IAuthorService authors, INavigator navigator, ErrorStripViewModel errors) : base(errors)
+    public SummaryViewModel(BankState bank, IAuthorService authors, INavigator navigator, BuilderSettings builder, ErrorStripViewModel errors) : base(errors)
     {
-        (_bank, _authors, _navigator) = (bank, authors, navigator);
+        (_bank, _authors, _navigator, _builder) = (bank, authors, navigator, builder);
         bank.MediaChecked += ShowMedia;
         bank.SimilarFound += () => SimilarCount = bank.Similar.Count;
     }
@@ -61,8 +66,23 @@ public partial class SummaryViewModel : ScreenViewModel
         MostOfOneType = Math.Max(1, questions.CountBy(q => q.Type).Select(t => t.Value).DefaultIfEmpty().Max());
         Types = questions.CountBy(q => q.Type).OrderByDescending(t => t.Value).Select(t => new TypeCount(BankCounts.TypeName(t.Key), t.Value)).ToList();
         PatchedCount = _bank.Patched.Count;
+        ShowFresh();
         ShowMedia();
     });
+
+    /// <summary>For a new game; the authors who are not wanted there do not count here either.</summary>
+    private void ShowFresh()
+    {
+        var stock = _bank.Unheard(_builder.IdsOf(_bank.Authors));
+        var langs = _bank.Topics.ToDictionary(t => t.Id, t => t.Lang);
+        (string Lang, int Round, int Final, int Questions) Of(string lang, IReadOnlyList<Shared.Rules.StockTopic> topics) => (lang, topics.Count(t => !t.IsFinal && stock.IsFresh(t)),
+            topics.Count(t => t.IsFinal && stock.IsFresh(t)), topics.SelectMany(t => t.Questions).Count(q => stock.IsWanted(q) && !stock.IsHeard(q.Id)));
+        var all = Of("", stock.Topics);
+        (FreshCount, FreshOthers) = (all.Round, $"темы · финал {all.Final} · вопросов {all.Questions}");
+        FreshTip = string.Join("\n", stock.Topics.GroupBy(t => langs[t.Id]).Select(g => Of(g.Key, g.ToList())).OrderByDescending(l => l.Questions)
+            .Select(l => $"{l.Lang}: тем раунда {l.Round}, финал {l.Final}, вопросов {l.Questions}")
+            .Concat(_builder.UnwantedAuthors.Count == 0 ? [] : [$"Без авторов: {string.Join(", ", _builder.UnwantedAuthors)}"]));
+    }
 
     private void ShowMedia()
     {
@@ -79,6 +99,7 @@ public partial class SummaryViewModel : ScreenViewModel
         SummaryTile.WithoutMedia => _navigator.OpenAsync(Screen.Questions, new QuestionFilter(WithoutMedia: true)),
         SummaryTile.Similar => _navigator.OpenAsync(Screen.Questions, new QuestionFilter(Similar: true)),
         SummaryTile.Patched => _navigator.OpenAsync(Screen.Questions, new QuestionFilter(Patched: true)),
+        SummaryTile.Fresh => _navigator.OpenAsync(Screen.Questions, new QuestionFilter(Fresh: true)),
         _ => _navigator.OpenAsync(Screen.Questions, new QuestionFilter()),
     };
 }

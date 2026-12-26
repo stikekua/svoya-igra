@@ -12,7 +12,7 @@ public partial class SessionSetupService : IFreshBoardService
     private sealed record StockSource(IReadOnlyList<StockTopic> Topics, IReadOnlyList<Hearing> Hearings, IReadOnlyDictionary<int, string> People, IReadOnlyDictionary<int, int> AuthorOf);
 
     /// <summary>The bank of a language in a random order, and who has heard what in the other games.</summary>
-    private static async Task<StockSource> SourceAsync(SvoyaIgraDbContext db, string lang, Guid? except)
+    private static async Task<StockSource> SourceAsync(SvoyaIgraDbContext db, string lang, Guid except)
     {
         var questions = (await db.Set<Question>().AsNoTracking().Select(q => new { q.TopicId, Question = new StockQuestion(q.Id, (int)q.Difficulty, q.AuthorId) }).ToListAsync())
             .ToLookup(q => q.TopicId, q => q.Question);
@@ -37,8 +37,8 @@ public partial class SessionSetupService : IFreshBoardService
         return new StockSource(topics, hearings, people.ToDictionary(p => p.Id, p => p.Name), people.Where(p => p.AuthorId != null).ToDictionary(p => p.Id, p => p.AuthorId!.Value));
     }
 
-    private static Stock StockOf(StockSource source, IReadOnlyCollection<int>? players, IReadOnlyCollection<int> unwanted) => new(source.Topics, source.Hearings, players,
-        (players ?? []).Where(source.AuthorOf.ContainsKey).Select(p => source.AuthorOf[p]).ToHashSet(), unwanted.ToHashSet());
+    private static Stock StockOf(StockSource source, IReadOnlyCollection<int> players, IReadOnlyCollection<int> unwanted) => new(source.Topics, source.Hearings, players,
+        players.Where(source.AuthorOf.ContainsKey).Select(p => source.AuthorOf[p]).ToHashSet(), unwanted.ToHashSet());
 
     private static Task<List<int>> PlayersAsync(SvoyaIgraDbContext db, Guid sessionId) =>
         db.Set<GameSessionTeamMember>().Where(m => m.SessionId == sessionId).Select(m => m.PersonId).ToListAsync();
@@ -67,12 +67,6 @@ public partial class SessionSetupService : IFreshBoardService
                 ? new StockWithoutDto(p, source.People.GetValueOrDefault(p, "?"), stock.Topics.Count(t => !t.IsFinal && stock.IsFresh(t))) : null!)
             .OrderByDescending(p => p.RoundFresh).ThenBy(p => p.Name).ToList();
         return Counted(StockOf(source, players, unwantedAuthors), await db.Set<GameSessionTeam>().CountAsync(t => t.SessionId == sessionId) + 1, without);
-    }
-
-    public async Task<StockDto> GetStockAsync(string lang, IReadOnlyCollection<int> unwantedAuthors)
-    {
-        await using var db = await dbContextFactory.CreateDbContextAsync();
-        return Counted(StockOf(await SourceAsync(db, lang, except: null), players: null, unwantedAuthors), MinTeams + 1, []);
     }
 
     public async Task FillAsync(Guid sessionId, FreshFill fill, IReadOnlyCollection<int> unwantedAuthors)

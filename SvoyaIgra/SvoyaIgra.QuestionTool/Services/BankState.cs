@@ -191,6 +191,11 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
 
     public bool WasPlayed(int questionId) => UsesOf(questionId).Any(u => u.Use.PlayedAt != null);
 
+    /// <summary>What no game has opened yet.</summary>
+    public Stock Unheard(IReadOnlyCollection<int> unwantedAuthors) => new(
+        Topics.Select(t => new StockTopic(t.Id, t.Name, t.Difficulty == TopicDifficulty.Final, t.Rounds, t.Questions.Select(q => new StockQuestion(q.Id, (int)q.Difficulty, q.AuthorId)).ToList())).ToList(),
+        Games.Uses.Where(u => u.PlayedAt != null).Select(u => new Hearing(u.QuestionId, u.PlayedAt!.Value, [])), players: null, new HashSet<int>(), unwantedAuthors.ToHashSet());
+
     /// <summary>Played or hosted a game in which the question was opened.</summary>
     public bool WasHeardBy(int questionId, int personId) => UsesOf(questionId).Any(u => u.Use.PlayedAt != null && u.Game.People.Any(p => p.Id == personId));
 

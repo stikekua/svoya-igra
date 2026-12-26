@@ -45,8 +45,17 @@ public sealed record SessionNoteDto(int Seq, DateTime At, NoteKind Kind, string 
 /// <summary>A note about a question, from any game.</summary>
 public sealed record QuestionNoteDto(Guid SessionId, DateTime At, NoteKind Kind, string Text);
 
+/// <summary>What <see cref="SetupProblemDto"/> is about, for a program that says it in its own words.</summary>
+public enum SetupProblemKind
+{
+    AuthorPlays, OtherRounds, EmptyCell, DeletedQuestion, BadOptions, CatWithoutPrice, CatAuthorPlays, PlayedBefore, MissingTopic, TooManySpecials, NoFinal, FinalCount,
+    NoHost, TeamWithoutName, TeamWithoutPlayers,
+}
+
 /// <summary>Something the check found. Errors keep the board from being loaded into the game; warnings do not.</summary>
-public sealed record SetupProblemDto(CellKey? Cell, bool IsError, string Text);
+/// <param name="Text">In English, for the Game.</param>
+/// <param name="Team">The index of the team it is about.</param>
+public sealed record SetupProblemDto(CellKey? Cell, bool IsError, string Text, SetupProblemKind Kind, int? Team = null);
 
 public sealed record PersonDto(int Id, string Name, int? AuthorId, string? AuthorName);
 
@@ -57,8 +66,14 @@ public sealed record SessionSummaryDto(
     Guid Id, DateTime CreatedAt, string? Name, string Lang, SessionStatus Status, PersonDto? Host, IReadOnlyList<TeamDto> Teams,
     Guid? AwayPackageId = null);
 
+/// <summary>What was refused, for a program that says it in its own words.</summary>
+public enum SetupRefusal { Other, SpecialLimit, HostPlays, PlaysTwice, AuthorTaken, TopicNotFree, AuthorPlays, QuestionGone }
+
 /// <summary>A change refused by a game rule (Cat and Auction limits, one person per team…); the message is shown to the host.</summary>
-public class SetupRuleException(string message) : InvalidOperationException(message);
+public class SetupRuleException(string message, SetupRefusal refusal = SetupRefusal.Other) : InvalidOperationException(message)
+{
+    public SetupRefusal Refusal { get; } = refusal;
+}
 
 /// <summary>A change refused because the game has started (or the cell was played).</summary>
 public class SetupLockedException(string message) : InvalidOperationException(message);

@@ -133,7 +133,7 @@ public partial class QuestionsViewModel : ScreenViewModel
         Author = filter.AuthorId is { } id
             ? Authors.FirstOrDefault(a => a.Value == id) ?? new FilterOption<int?>(id, filter.AuthorName ?? "") // the bank is read afterwards
             : AllAuthors;
-        (OnlyWithoutMedia, OnlyIncomplete, OnlySimilar, OnlyPatched, OnlyFromAgent, Heard) = (filter.WithoutMedia, filter.Incomplete, filter.Similar, filter.Patched, filter.FromAgent, Everybody);
+        (OnlyWithoutMedia, OnlyIncomplete, OnlySimilar, OnlyPatched, OnlyFromAgent, Heard) = (filter.WithoutMedia, filter.Incomplete, filter.Similar, filter.Patched, filter.FromAgent, filter.Fresh ? Fresh : Everybody);
         _isApplying = false;
         OnFilterChanged();
     }
