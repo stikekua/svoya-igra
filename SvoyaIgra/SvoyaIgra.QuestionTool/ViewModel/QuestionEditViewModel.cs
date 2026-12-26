@@ -142,19 +142,23 @@ public partial class QuestionEditViewModel : ObservableObject
     }
 
     /// <summary>A change of a question of the bank, or of a draft the agent wrote before; null: that part stays as it is.</summary>
-    /// <exception cref="BankRuleException">The user is writing there, or it could not be saved so.</exception>
+    /// <exception cref="BankRuleException">The user is writing there or reading the draft, or it could not be saved so.</exception>
     public BankQuestionDto ProposeChange(int questionId, QuestionType? type, QuestionDifficulty? level, string? text, string? answer)
     {
         var stored = _bank.Find(questionId);
         var draft = _drafts.GetValueOrDefault(questionId);
         if (draft is { IsFromAgent: false }) throw new BankRuleException("Этот вопрос сейчас правит пользователь");
         if (_saving.Contains(questionId)) throw new BankRuleException("Этот вопрос как раз сохраняется");
+        // The text must not change between the look of the user and the click on "Сохранить".
+        if (draft != null && _question?.Id == questionId) throw new BankRuleException("Этот черновик сейчас открыт у пользователя: он решает, что с ним делать");
+        // A draft begun on an older text would bring that text back.
+        if (draft != null && stored != null && Differs(draft.Original, stored)) draft = null;
         var before = draft?.Now ?? stored ?? throw new BankRuleException(questionId < 0 ? "Этого черновика больше нет: его сохранили или отменили" : "Этого вопроса нет в базе");
 
         var now = before with { Type = type ?? before.Type, Difficulty = level ?? before.Difficulty, Text = text?.Trim() ?? before.Text, Answer = answer?.Trim() ?? before.Answer };
         CheckProposal(TopicOf(now.TopicId), now.Type, now.Difficulty, now.Text, now.Answer);
         if (stored != null && !Differs(stored, now)) throw new BankRuleException("В базе вопрос уже такой");
-        if (draft == null) CheckRoom();
+        if (!_drafts.ContainsKey(questionId)) CheckRoom();
         _drafts[questionId] = new Draft(draft?.Original ?? before, now, IsFromAgent: true);
         if (_question is { } shown && shown.Id == questionId) Show(shown);
         DraftProposed?.Invoke();
@@ -188,11 +192,14 @@ public partial class QuestionEditViewModel : ObservableObject
         {
             shown = draft.Now;
             var isChanged = !IsNew && Differs(draft.Original, question);
-            if (isChanged) _drafts[question.Id] = draft with { Original = question };
             if (draft.IsFromAgent)
-                Remark = IsNew ? "Вопрос предложил агент: проверьте его, прежде чем сохранить" : $"Правку предложил агент. В базе сейчас: «{question.Text}» — «{question.Answer}»";
+                Remark = IsNew ? "Вопрос предложил агент: проверьте его, прежде чем сохранить"
+                    : $"Правку предложил агент. Сейчас в базе {DifferencesOf(question, draft.Now)}" + (isChanged ? ". Вопрос изменился уже после этой правки: сохранение вернёт то, что в полях" : "");
             else if (isChanged)
+            {
+                _drafts[question.Id] = draft with { Original = question };
                 Remark = $"Пока вы правили, вопрос изменился в базе: «{question.Text}» — «{question.Answer}». Сохранение запишет ваш вариант";
+            }
         }
         ShowGames(question.Id);
         Fill(shown);
@@ -252,6 +259,17 @@ public partial class QuestionEditViewModel : ObservableObject
              .. QuestionCheck.ProblemsOf(kind, now.Type, now.Difficulty, now.Text, now.Answer)]);
         SaveCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>What the question of the bank says where the draft says something else.</summary>
+    private static string DifferencesOf(BankQuestionDto stored, BankQuestionDto draft)
+    {
+        var differences = new List<string>();
+        if (stored.Text.ReplaceLineEndings("\n") != draft.Text.ReplaceLineEndings("\n")) differences.Add($"вопрос «{stored.Text}»");
+        if (stored.Answer.ReplaceLineEndings("\n") != draft.Answer.ReplaceLineEndings("\n")) differences.Add($"ответ «{stored.Answer}»");
+        if (stored.Difficulty != draft.Difficulty) differences.Add($"цена {BankCounts.PriceOf(stored.Difficulty)}");
+        if (stored.Type != draft.Type) differences.Add($"тип «{BankCounts.TypeName(stored.Type)}»");
+        return differences.Count == 0 ? "то же самое" : string.Join(", ", differences);
     }
 
     private static bool Differs(BankQuestionDto a, BankQuestionDto b) => Content(a) != Content(b);

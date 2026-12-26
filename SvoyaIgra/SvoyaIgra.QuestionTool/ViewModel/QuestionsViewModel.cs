@@ -201,12 +201,15 @@ public partial class QuestionsViewModel : ScreenViewModel
         if (node is { IsNew: true, HasDraft: false }) Refresh(); // thrown away
     }
 
-    /// <summary>The rows are made again, the selected one stays selected.</summary>
+    /// <summary>
+    /// The rows are made again. The selected one stays whatever the filters say now: the user may be writing in it, and this
+    /// comes without a click of theirs.
+    /// </summary>
     private void OnDraftProposed()
     {
         _closeAsked = default;
         OnPropertyChanged(nameof(DraftCount));
-        Refresh();
+        Refresh(keepsSelected: true);
     }
 
     public int DraftCount => Card.Edit.DraftCount;
@@ -270,9 +273,11 @@ public partial class QuestionsViewModel : ScreenViewModel
     private bool LacksMedia(BankQuestionDto question) => _bank.WithoutMedia?.Contains(question.Id) == true;
 
     /// <param name="select">The question to select; null: the one that is.</param>
-    private void Refresh(int? select = null)
+    /// <param name="keepsSelected">The selected question is shown although a filter would hide it.</param>
+    private void Refresh(int? select = null, bool keepsSelected = false)
     {
         if (_isApplying) return;
+        var kept = keepsSelected ? Selected?.Question.Id : null;
         var created = Card.Edit.NewQuestions.ToLookup(q => q.TopicId);
         var search = Search.Trim();
         bool Found(string text) => text.Contains(search, StringComparison.CurrentCultureIgnoreCase);
@@ -280,17 +285,17 @@ public partial class QuestionsViewModel : ScreenViewModel
         var nodes = new List<TopicNode>();
         foreach (var topic in _bank.Topics)
         {
-            if (Kind?.Value is { } kind && topic.Difficulty != kind) continue;
-            if (Lang?.Value is { } lang && topic.Lang != lang) continue;
-            if (OnlyIncomplete && !BankCounts.IsIncomplete(topic)) continue;
+            var keeps = kept != null && (topic.Questions.Any(q => q.Id == kept) || created[topic.Id].Any(q => q.Id == kept));
+            if (!keeps && ((Kind?.Value is { } kind && topic.Difficulty != kind) || (Lang?.Value is { } lang && topic.Lang != lang)
+                || (OnlyIncomplete && !BankCounts.IsIncomplete(topic)))) continue;
 
             var questions = topic.Questions.Where(q => (Author?.Value is not { } author || q.AuthorId == author) && (!OnlyWithoutMedia || LacksMedia(q))
                 && (!OnlySimilar || _bank.Similar.ContainsKey(q.Id)) && (!OnlyPatched || _bank.Patched.Contains(q.Id)) && (!OnlyFromAgent || Card.Edit.IsFromAgent(q.Id))
                 && (Heard?.OnlyFresh != true || !_bank.WasPlayed(q.Id)) && (Heard?.PersonId is not { } person || !_bank.WasHeardBy(q.Id, person))).ToList();
             var isFoundByName = search.Length == 0 || Found(topic.Name);
             if (!isFoundByName) questions = questions.Where(q => Found(q.Text) || Found(q.Answer)).ToList();
-            if (topic.Questions.FirstOrDefault(q => q.Id == _pinned) is { } pinned && !questions.Contains(pinned)) questions.Add(pinned);
-            questions.AddRange(created[topic.Id].Where(q => !OnlyFromAgent || Card.Edit.IsFromAgent(q.Id)));
+            questions.AddRange(topic.Questions.Where(q => (q.Id == _pinned || q.Id == kept) && !questions.Contains(q)).ToList());
+            questions.AddRange(created[topic.Id].Where(q => !OnlyFromAgent || q.Id == kept || Card.Edit.IsFromAgent(q.Id)));
             var isNarrowed = !isFoundByName || Author?.Value != null || OnlyWithoutMedia || OnlySimilar || OnlyPatched || OnlyFromAgent || Heard is { OnlyFresh: true } or { PersonId: not null };
             if (isNarrowed && questions.Count == 0) continue;
 

@@ -125,16 +125,23 @@ public partial class TopicsViewModel(BankState bank, ITopicService topics, INavi
     private void Delete()
     {
         var topic = Selected!;
-        if (bank.UnsavedIn(topic.Id) > 0)
+        if (IsUnsaved()) return;
+        Confirmation.Ask($"Удалить тему «{topic.Name}»? В ней нет вопросов.", "Удалить", async () =>
         {
+            if (IsUnsaved()) return; // an agent may have written one meanwhile
+            await RunAsync(async () =>
+            {
+                await topics.DeleteTopicAsync(topic.Id);
+                await LoadAsync();
+            });
+        });
+
+        bool IsUnsaved()
+        {
+            if (bank.UnsavedIn(topic.Id) == 0) return false;
             Errors.Show($"В теме «{topic.Name}» есть вопрос, который не сохранён: сохраните или отмените его на экране «Вопросы»");
-            return;
+            return true;
         }
-        Confirmation.Ask($"Удалить тему «{topic.Name}»? В ней нет вопросов.", "Удалить", () => RunAsync(async () =>
-        {
-            await topics.DeleteTopicAsync(topic.Id);
-            await LoadAsync();
-        }));
     }
 
     private bool CanMerge() => Selected != null && MergeTarget != null;
@@ -153,6 +160,7 @@ public partial class TopicsViewModel(BankState bank, ITopicService topics, INavi
                 await topics.MergeTopicsAsync(from.Id, into.Id);
                 bank.MovedTopic(from.Id, into.Id);
                 await LoadAsync();
+                bank.MovedTopic(from.Id, into.Id); // what an agent wrote for the old topic while the bank was read
                 Selected = Topics.FirstOrDefault(t => t.Id == into.Id);
             }));
     }

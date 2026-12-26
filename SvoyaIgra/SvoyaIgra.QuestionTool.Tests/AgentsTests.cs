@@ -106,6 +106,39 @@ public sealed class AgentsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Two_copies_of_the_program_do_not_bring_an_old_key_back()
+    {
+        var (first, second) = (Start(), Start());
+        await first.ToggleCommand.ExecuteAsync(null);
+        var old = Copied(first);
+        await second.ToggleCommand.ExecuteAsync(null); // the port is taken
+        Assert.False(second.NewKeyCommand.CanExecute(null)); // the first one would go on with the old key
+
+        first.NewKeyCommand.Execute(null);
+        await first.Confirmation.ConfirmCommand.ExecuteAsync(null);
+        await first.ToggleCommand.ExecuteAsync(null);
+        await second.ToggleCommand.ExecuteAsync(null);
+
+        Assert.True(second.IsOn);
+        Assert.False(await GetsInAsync(old));
+    }
+
+    [Fact]
+    public async Task Turned_on_before_the_start_is_over_it_is_not_started_twice()
+    {
+        var first = Start();
+        await first.ToggleCommand.ExecuteAsync(null);
+        await first.StopAsync();
+        var second = Start(); // it was on when the program was closed
+        await second.ToggleCommand.ExecuteAsync(null);
+
+        await second.ResumeAsync();
+
+        Assert.True(second.IsOn);
+        Assert.Null(_errors.Text);
+    }
+
+    [Fact]
     public async Task A_taken_port_is_said_and_the_access_stays_off()
     {
         using var other = new TcpListener(IPAddress.Loopback, _port);

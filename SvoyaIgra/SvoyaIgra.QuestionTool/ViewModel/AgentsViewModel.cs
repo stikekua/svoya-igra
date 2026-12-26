@@ -20,7 +20,7 @@ public partial class AgentsViewModel : ScreenViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToggleLabel), nameof(Status))]
-    [NotifyCanExecuteChangedFor(nameof(CopyCommandCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CopyCommandCommand), nameof(NewKeyCommand))]
     private bool _isOn;
 
     /// <summary>The latest first.</summary>
@@ -42,7 +42,7 @@ public partial class AgentsViewModel : ScreenViewModel
     public override Task OpenAsync() => Task.CompletedTask;
 
     /// <summary>When the program starts: as it was when it was closed.</summary>
-    public Task ResumeAsync() => _settings.IsOn ? RunAsync(StartAsync) : Task.CompletedTask;
+    public Task ResumeAsync() => _settings.IsOn && !IsOn ? RunAsync(StartAsync) : Task.CompletedTask;
 
     public Task StopAsync() => _server.StopAsync();
 
@@ -50,7 +50,11 @@ public partial class AgentsViewModel : ScreenViewModel
     private Task ToggleAsync() => RunAsync(async () =>
     {
         if (IsOn) await StopServerAsync();
-        else await StartAsync();
+        else
+        {
+            _settings = _store.Load(); // another copy of the program may have changed the key
+            await StartAsync();
+        }
         Keep(_settings with { IsOn = IsOn });
     });
 
@@ -89,13 +93,13 @@ public partial class AgentsViewModel : ScreenViewModel
         Errors.Show("Команда скопирована: выполните её в терминале. В ней ключ, не показывайте её другим");
     }
 
-    [RelayCommand]
+    /// <summary>Only where the server runs: a copy of the program without it would leave the old key working in the other one.</summary>
+    [RelayCommand(CanExecute = nameof(IsOn))]
     private void NewKey() => Confirmation.Ask("Со старым ключом агенты больше не войдут: их придётся подключить заново.", "Сменить ключ", () => RunAsync(async () =>
     {
-        var wasOn = IsOn;
-        if (wasOn) await StopServerAsync();
+        if (IsOn) await StopServerAsync();
         Keep(_settings with { Key = AgentSettings.NewKey() });
-        if (wasOn) await StartAsync();
+        await StartAsync();
     }));
 
     private void Add(AgentCall call)

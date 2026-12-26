@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Windows.Threading;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using SvoyaIgra.Agents;
@@ -169,6 +170,36 @@ public sealed class AgentToolsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Agents_that_come_at_once_wait_for_one_reading_on_the_thread_of_the_window()
+    {
+        var gate = new TaskCompletionSource();
+        _bank.BankWaits = gate.Task;
+        _bank.Topic("Кино");
+        var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
+        _bank.Asked = () => threads.Add(Environment.CurrentManagedThreadId);
+        Dispatcher? dispatcher = null;
+        using var ready = new ManualResetEventSlim();
+        var window = new Thread(() =>
+        {
+            dispatcher = Dispatcher.CurrentDispatcher;
+            ready.Set();
+            Dispatcher.Run();
+        }) { IsBackground = true };
+        window.Start();
+        ready.Wait();
+        var agents = new AgentBank(_state, _card.Edit, new SetImporter(_bank, _store), new UiThread(dispatcher!));
+
+        var asked = Enumerable.Range(0, 5).Select(_ => Task.Run(() => agents.GetTopicsAsync(null, false))).ToArray();
+        await Task.Delay(300);
+        Assert.DoesNotContain(asked, a => a.IsCompleted); // all of them wait
+        gate.SetResult();
+
+        Assert.All(await Task.WhenAll(asked).WaitAsync(TimeSpan.FromSeconds(5)), topics => Assert.Single(topics));
+        Assert.Equal(window.ManagedThreadId, Assert.Single(threads));
+        dispatcher!.InvokeShutdown();
+    }
+
+    [Fact]
     public async Task A_change_needs_the_version_the_agent_has_read()
     {
         var topic = _bank.Topic("Кино", questions: _bank.Question("Кто?", 1, answer: "Он"));
@@ -227,7 +258,17 @@ public sealed class AgentToolsTests : IAsyncLifetime
         Assert.Contains($"levels 1-{BoardRules.LevelsCount}", told);
         Assert.Contains("1, 2, 3, 12, 23", told);
         Assert.Contains($"at most {DbConstants.StringLength}", told);
-        Assert.All(await _agent.ListToolsAsync(), t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
+        Assert.Contains("Picture, PictureSeries, Musical, Video need a file", told);
+
+        var tools = await _agent.ListToolsAsync();
+        Assert.All(tools, t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
+        foreach (var tool in tools.Where(t => t.Name is "check_question" or "draft_question" or "draft_change"))
+        {
+            var arguments = tool.JsonSchema.GetProperty("properties");
+            var type = arguments.GetProperty("type").GetProperty("description").GetString()!;
+            Assert.All(Enum.GetNames<QuestionType>(), name => Assert.Contains(name, type));
+            Assert.Equal($"1-{BoardRules.LevelsCount} in a round topic, {BoardRules.FinalLevel} in a final topic", arguments.GetProperty("level").GetProperty("description").GetString());
+        }
     }
 
     private async Task<string> Text(string tool, params (string Name, object? Value)[] arguments)

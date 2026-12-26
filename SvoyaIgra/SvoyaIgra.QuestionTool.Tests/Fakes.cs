@@ -60,8 +60,12 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
 
     public BankQuestionDto[] Levels(string text, params int[] levels) => levels.Select((l, i) => Question($"{text} {i + 1}", l)).ToArray();
 
+    /// <summary>The bank is being read.</summary>
+    public Action? Asked { get; set; }
+
     public async Task<IReadOnlyList<BankTopicDto>> GetBankAsync()
     {
+        Asked?.Invoke();
         Check();
         var topics = Topics.ToList(); // as it was when the database was asked
         await BankWaits;
