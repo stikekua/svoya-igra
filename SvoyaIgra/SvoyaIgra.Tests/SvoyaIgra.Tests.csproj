@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SvoyaIgra.Dal\SvoyaIgra.Dal.csproj" />
     <ProjectReference Include="..\SvoyaIgra.DbMigrations\SvoyaIgra.DbMigrations.csproj" />
+    <ProjectReference Include="..\SvoyaIgra.ImportCSV\SvoyaIgra.ImportCSV.csproj" />
     <ProjectReference Include="..\SvoyaIgra.MultimediaProvider\SvoyaIgra.MultimediaProvider.csproj" />
   </ItemGroup>
 

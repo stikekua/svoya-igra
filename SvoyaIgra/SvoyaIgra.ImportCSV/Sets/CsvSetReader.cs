@@ -1,0 +1,121 @@
+using System.Globalization;
+using System.Text;
+using CsvHelper;
+using CsvHelper.Configuration;
+using SvoyaIgra.MultimediaProvider.Stores;
+using SvoyaIgra.Shared.Constants;
+using SvoyaIgra.Shared.Entities;
+
+namespace SvoyaIgra.ImportCSV.Sets;
+
+/// <param name="Line">The line of the file the record starts at; null: the whole file or a topic.</param>
+/// <param name="IsError">An error closes the import, a warning does not.</param>
+/// <param name="Topic">The topic of the record, if it has one.</param>
+public sealed record ImportProblem(int? Line, bool IsError, string Message, string? Topic = null);
+
+public sealed record CsvSetRow(int Line, string Topic, TopicDifficulty Kind, QuestionDifficulty Level, QuestionType Type, string Text, string Answer,
+    string? MultimediaId);
+
+/// <param name="Rows">Only the rows without an error.</param>
+public sealed record CsvSet(IReadOnlyList<CsvSetRow> Rows, IReadOnlyList<ImportProblem> Problems);
+
+/// <summary>
+/// Reads a set of questions, UTF-8 with ";": Round;TopicNo;Topic;QuestionDifficulty;QuestionType;Question;Answer;MultimediaId.
+/// Unlike <see cref="Services.ImportService"/> it goes on after an error and names the line of each. Messages are for the user, in Russian.
+/// </summary>
+public static class CsvSetReader
+{
+    private const string Round = "Round", Topic = "Topic", Level = "QuestionDifficulty", Type = "QuestionType", Question = "Question",
+        Answer = "Answer", Media = "MultimediaId";
+    private static readonly string[] Required = [Round, Topic, Level, Type, Question, Answer];
+
+    /// <summary>Reads the file also while another program, usually Excel, has it open.</summary>
+    public static CsvSet ReadFile(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Read(file);
+    }
+
+    public static CsvSet Read(Stream stream)
+    {
+        using var bytes = new MemoryStream();
+        stream.CopyTo(bytes);
+        string text;
+        try
+        {
+            text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes.GetBuffer(), 0, (int)bytes.Length).TrimStart('\uFEFF');
+        }
+        catch (DecoderFallbackException)
+        {
+            return OnlyError("Файл не в UTF-8: сохраните его как «CSV UTF-8»");
+        }
+
+        var badLines = new HashSet<int>();
+        var configuration = new CsvConfiguration(CultureInfo.InvariantCulture)
+        {
+            Delimiter = ";",
+            MissingFieldFound = null,
+            BadDataFound = a => badLines.Add(FirstLine(a.Context.Parser!)),
+        };
+        using var csv = new CsvReader(new StringReader(text), configuration);
+        if (!csv.Read() || !csv.ReadHeader()) return OnlyError("Файл пустой");
+        var missing = Required.Except(csv.HeaderRecord!.Select(h => h.Trim())).ToList();
+        if (missing.Count > 0) return OnlyError($"Нет колонки: {string.Join(", ", missing)}");
+
+        var rows = new List<CsvSetRow>();
+        var problems = new List<ImportProblem>();
+        while (csv.Read())
+        {
+            string Field(string name) => csv.TryGetField<string>(name, out var value) ? value?.Trim() ?? "" : "";
+            if (csv.Parser.Record!.All(string.IsNullOrWhiteSpace)) continue; // Excel leaves such rows at the end
+            var line = FirstLine(csv.Parser);
+            var topic = Field(Topic);
+            var errors = new List<string>();
+            var row = badLines.Contains(line) ? null : ReadRow(line, Field, errors);
+            if (badLines.Contains(line)) errors.Add("лишняя кавычка: поле с кавычками пишется в кавычках, а кавычки внутри удваиваются");
+            problems.AddRange(errors.Select(e => new ImportProblem(line, true, e, topic.Length == 0 ? null : topic)));
+            if (row != null) rows.Add(row);
+        }
+
+        foreach (var topic in rows.GroupBy(r => r.Topic, StringComparer.OrdinalIgnoreCase))
+            foreach (var other in topic.Where(r => r.Kind != topic.First().Kind).DistinctBy(r => r.Kind))
+                problems.Add(new ImportProblem(other.Line, true, $"тема «{topic.Key}» указана и в раунде, и в финале", topic.Key));
+        if (rows.Count == 0 && problems.Count == 0) return OnlyError("В файле нет вопросов");
+        return new CsvSet(rows, problems.OrderBy(p => p.Line).ToList());
+    }
+
+    private static CsvSet OnlyError(string message) => new([], [new ImportProblem(null, true, message)]);
+
+    /// <summary>The parser knows the last line of a record; its text says how many there are.</summary>
+    private static int FirstLine(IParser parser) => parser.RawRow - parser.RawRecord.TrimEnd('\r', '\n').Count(c => c == '\n');
+
+    private static CsvSetRow? ReadRow(int line, Func<string, string> field, List<string> errors)
+    {
+        TopicDifficulty? kind = field(Round) switch { "1" => TopicDifficulty.Round, "2" => TopicDifficulty.Final, _ => null };
+        if (kind == null) errors.Add($"{Round} «{field(Round)}»: нужно 1 (раунд) или 2 (финал)");
+
+        var level = int.TryParse(field(Level), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0;
+        if (kind == TopicDifficulty.Round && level is < 1 or > 5) errors.Add($"{Level} «{field(Level)}»: в раунде нужно от 1 до 5");
+        if (kind == TopicDifficulty.Final && level != (int)QuestionDifficulty.LevelFinal) errors.Add($"{Level} «{field(Level)}»: в финале нужно 6");
+
+        var isType = Enum.TryParse<QuestionType>(field(Type), ignoreCase: true, out var type) && Enum.IsDefined(type);
+        if (!isType) errors.Add($"{Type} «{field(Type)}»: нужно {string.Join(", ", Enum.GetNames<QuestionType>())}");
+
+        var (topic, text, answer) = (field(Topic), field(Question), field(Answer));
+        if (topic.Length == 0) errors.Add("нет темы");
+        if (topic.Length > DbConstants.StringLength) errors.Add($"имя темы длиннее {DbConstants.StringLength} символов: «{topic}»");
+        if (text.Length == 0) errors.Add("нет вопроса");
+        if (answer.Length == 0) errors.Add("нет ответа");
+        if (isType && text.Length > 0 && answer.Length > 0 && ChoiceQuestion.ProblemOf(type, text, answer) is { } problem)
+            errors.Add($"варианты ответа: {problem}");
+
+        string? media = null;
+        if (!MultimediaIds.IsEmpty(field(Media)))
+        {
+            if (Guid.TryParse(field(Media), out var id)) media = id.ToString();
+            else errors.Add($"{Media} «{field(Media)}»: это не GUID");
+        }
+
+        return errors.Count > 0 ? null : new CsvSetRow(line, topic, kind!.Value, (QuestionDifficulty)level, type, text, answer, media);
+    }
+}

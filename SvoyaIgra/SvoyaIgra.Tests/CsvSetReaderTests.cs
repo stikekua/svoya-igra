@@ -1,0 +1,145 @@
+using System.Text;
+using SvoyaIgra.ImportCSV.Sets;
+using SvoyaIgra.Shared.Entities;
+
+namespace SvoyaIgra.Tests;
+
+public sealed class CsvSetReaderTests
+{
+    private const string Header = "Round;TopicNo;Topic;QuestionDifficulty;QuestionType;Question;Answer;MultimediaId\r\n";
+    private const string Id = "ABCDEF01-0000-0000-0000-000000000001";
+
+    private static CsvSet Read(string rows, Encoding? encoding = null) => ReadRaw(Header + rows, encoding);
+
+    private static CsvSet ReadRaw(string text, Encoding? encoding = null)
+    {
+        encoding ??= new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        return CsvSetReader.Read(new MemoryStream([.. encoding.GetPreamble(), .. encoding.GetBytes(text)]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_row_is_read_with_all_it_has(bool bom)
+    {
+        var set = Read($"1;2; Кино ;3;picture;Назовите фильм;Титаник;{Id}\r\n2;1;Финал;6;Text;Вопрос;Ответ;\r\n", new UTF8Encoding(bom));
+
+        Assert.Empty(set.Problems);
+        Assert.Equal(
+        [
+            new CsvSetRow(2, "Кино", TopicDifficulty.Round, QuestionDifficulty.Level3, QuestionType.Picture, "Назовите фильм", "Титаник", Id.ToLowerInvariant()),
+            new CsvSetRow(3, "Финал", TopicDifficulty.Final, QuestionDifficulty.LevelFinal, QuestionType.Text, "Вопрос", "Ответ", null),
+        ], set.Rows);
+    }
+
+    [Fact]
+    public void Rows_have_the_line_they_start_at()
+    {
+        var set = Read("1;1;A;1;Choice;\"Река?\r\nA) Нил\r\nB) Волга\r\nC) Дон\";Нил;\r\n1;1;A;2;Text;Q;A;\r\n\r\n1;1;A;3;Text;Q3;A;");
+
+        Assert.Empty(set.Problems);
+        Assert.Equal([2, 6, 8], set.Rows.Select(r => r.Line));
+        Assert.Equal(4, set.Rows[0].Text.ReplaceLineEndings("\n").Split('\n').Length);
+    }
+
+    [Fact]
+    public void Every_error_is_reported_at_once()
+    {
+        var set = Read(string.Join("\r\n",
+            "3;1;A;1;Text;Q;A;",
+            "x;1;A;1;Text;Q;A;",
+            "1;1;A;6;Text;Q;A;",
+            "2;1;B;5;Text;Q;A;",
+            "1;1;A;1;Foto;Q;A;",
+            "1;1;;1;Text;Q;A;",
+            "1;1;A;1;Text;;A;",
+            "1;1;A;1;Text;Q; ;",
+            $"1;1;{new string('я', 51)};1;Text;Q;A;",
+            "1;1;A;1;Text;Q;A;123",
+            "1;1;A;1;Choice;\"Q\r\nA) one\r\nB) two\";one;",
+            "1;1;A;2;Text;fine;A;"));
+
+        Assert.Equal([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], set.Problems.Select(p => p.Line!.Value));
+        Assert.All(set.Problems, p => Assert.True(p.IsError));
+        Assert.Contains(ChoiceQuestion.ProblemOf(QuestionType.Choice, "Q\nA) one\nB) two", "one")!, set.Problems[^1].Message);
+        Assert.Equal("fine", Assert.Single(set.Rows).Text);
+    }
+
+    [Fact]
+    public void One_topic_in_two_rounds_is_an_error()
+    {
+        var set = Read("1;1;A;1;Text;Q;A;\r\n2;1;a;6;Text;Q;A;\r\n");
+
+        Assert.Equal(3, Assert.Single(set.Problems).Line);
+    }
+
+    [Fact]
+    public void A_missing_column_is_named()
+    {
+        var set = ReadRaw("Round;TopicNo;Topic;QuestionType;Question\r\n1;1;A;Text;Q\r\n");
+
+        Assert.Empty(set.Rows);
+        Assert.Contains("QuestionDifficulty", Assert.Single(set.Problems).Message);
+        Assert.Contains("Answer", set.Problems[0].Message);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(Header)]
+    [InlineData(Header + ";;;;;;;\r\n")]
+    public void A_file_without_questions_is_an_error(string text)
+    {
+        Assert.True(Assert.Single(ReadRaw(text).Problems).IsError);
+    }
+
+    [Fact]
+    public void The_columns_can_be_in_any_order_and_the_Id_is_optional()
+    {
+        var set = ReadRaw("Answer;Question;QuestionType;QuestionDifficulty;Topic;Round\r\nA;Q;Text;1;T;1\r\n");
+
+        Assert.Empty(set.Problems);
+        Assert.Equal(("T", "Q", "A"), (set.Rows[0].Topic, set.Rows[0].Text, set.Rows[0].Answer));
+    }
+
+    [Fact]
+    public void A_file_that_is_not_UTF8_is_one_error()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+        var set = Read("1;1;Кино;1;Text;Вопрос;Ответ;\r\n", Encoding.GetEncoding(1251));
+
+        Assert.Equal("Файл не в UTF-8: сохраните его как «CSV UTF-8»", Assert.Single(set.Problems).Message);
+    }
+
+    [Fact]
+    public void The_empty_guid_means_no_media()
+    {
+        Assert.Null(Read($"1;1;A;1;Text;Q;A;{Guid.Empty}\r\n").Rows.Single().MultimediaId);
+    }
+
+    [Fact]
+    public void A_stray_quote_is_an_error_and_the_rest_is_read()
+    {
+        var set = Read("1;1;A;1;Text;Ансамбль \"Мираж;A;\r\n1;1;A;2;Text;Q;A;\r\n");
+
+        Assert.Equal(2, Assert.Single(set.Problems).Line);
+        Assert.Equal(3, Assert.Single(set.Rows).Line);
+    }
+
+    [Fact]
+    public void A_file_open_in_another_program_is_read()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, Header + "1;1;A;1;Text;Q;A;\r\n");
+            using var excel = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+
+            Assert.Single(CsvSetReader.ReadFile(path).Rows);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}
