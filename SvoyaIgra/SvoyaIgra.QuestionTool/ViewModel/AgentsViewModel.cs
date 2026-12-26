@@ -13,6 +13,7 @@ public partial class AgentsViewModel : ScreenViewModel
     public const int MaxCalls = 100;
 
     private readonly AgentServer _server;
+    private readonly IAgentReview _review;
     private readonly AgentSettingsStore _store;
     private readonly AgentPort _port;
     private readonly IToolDialogs _dialogs;
@@ -23,19 +24,30 @@ public partial class AgentsViewModel : ScreenViewModel
     [NotifyCanExecuteChangedFor(nameof(CopyCommandCommand), nameof(NewKeyCommand))]
     private bool _isOn;
 
+    /// <summary>The questions of the bot are open to agents too; it counts while the access is on.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReviewLabel))]
+    private bool _isReviewOn;
+
     /// <summary>The latest first.</summary>
     public ObservableCollection<AgentCall> Calls { get; } = [];
 
     public ConfirmationViewModel Confirmation { get; } = new();
 
-    public AgentsViewModel(IAgentBank bank, AgentSettingsStore store, AgentPort port, IToolDialogs dialogs, IUiThread ui, ErrorStripViewModel errors) : base(errors)
+    public AgentsViewModel(IAgentBank bank, IAgentReview review, AgentSettingsStore store, AgentPort port, IToolDialogs dialogs, IUiThread ui, ErrorStripViewModel errors) : base(errors)
     {
-        (_store, _port, _dialogs) = (store, port, dialogs);
+        (_store, _port, _dialogs, _review) = (store, port, dialogs, review);
         _settings = store.Load();
+        _isReviewOn = _settings.IsReviewOn && review.IsConfigured;
         _server = new AgentServer(bank, call => ui.Post(() => Add(call)));
     }
 
     public string ToggleLabel => IsOn ? "Выключить доступ" : "Включить доступ";
+
+    public string ReviewLabel => IsReviewOn ? "Закрыть вопросы бота" : "Открыть вопросы бота";
+
+    /// <summary>This PC knows where the bot is.</summary>
+    public bool HasBot => _review.IsConfigured;
 
     public string Status => IsOn ? $"Доступ включён: {_server.Address}" : "Доступ выключен";
 
@@ -58,11 +70,22 @@ public partial class AgentsViewModel : ScreenViewModel
         Keep(_settings with { IsOn = IsOn });
     });
 
+    /// <summary>The commands for the bot come and go with the server: agents ask for the list when they connect.</summary>
+    [RelayCommand(CanExecute = nameof(HasBot))]
+    private Task ToggleReviewAsync() => RunAsync(async () =>
+    {
+        IsReviewOn = !IsReviewOn;
+        Keep(_settings with { IsReviewOn = IsReviewOn });
+        if (!IsOn) return;
+        await StopServerAsync();
+        await StartAsync();
+    });
+
     private async Task StartAsync()
     {
         try
         {
-            await _server.StartAsync(new AgentServerOptions(_port.Value, _settings.Key));
+            await _server.StartAsync(new AgentServerOptions(_port.Value, _settings.Key), IsReviewOn ? _review : null);
         }
         catch (IOException e)
         {

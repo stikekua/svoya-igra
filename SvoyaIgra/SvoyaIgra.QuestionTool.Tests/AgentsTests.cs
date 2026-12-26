@@ -38,7 +38,7 @@ public sealed class AgentsTests : IAsyncDisposable
         var state = new BankState(bank, bank, store, _errors);
         var drafts = new DraftMedia(store);
         var agents = new AgentBank(state, bank.Card(state, store, _errors, drafts: drafts).Edit, new SetImporter(bank, store), drafts, new SameThread());
-        _screens.Add(new AgentsViewModel(agents, new AgentSettingsStore(_path), new AgentPort(_port), _dialogs, new SameThread(), _errors));
+        _screens.Add(new AgentsViewModel(agents, new NoReview(), new AgentSettingsStore(_path), new AgentPort(_port), _dialogs, new SameThread(), _errors));
         return _screens[^1];
     }
 

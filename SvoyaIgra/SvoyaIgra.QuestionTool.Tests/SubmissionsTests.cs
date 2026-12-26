@@ -4,6 +4,7 @@ using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.QuestionTool.Tests;
 
@@ -75,6 +76,8 @@ public sealed class SubmissionsTests : IDisposable
     private readonly FakeSubmissions _bot = new();
     private readonly TempStore _store = new(), _botStore = new();
     private readonly ErrorStripViewModel _errors = new();
+    private readonly AdviceStore _advices = FakeBank.NoAdvices();
+    private readonly FakeDialogs _dialogs = new();
 
     public void Dispose()
     {
@@ -83,7 +86,7 @@ public sealed class SubmissionsTests : IDisposable
     }
 
     private SubmissionsViewModel Screen(bool hasMedia = true) => new(_bot, new BotMedia(hasMedia ? _botStore : null, hasMedia ? "" : "SibotMedia не настроены"), new QuestionMedia(_store),
-        new BankState(_bank, _bank, _store, _errors), _bank, _errors);
+        new BankState(_bank, _bank, _store, _errors), _bank, _advices, _dialogs, _errors);
 
     private IEnumerable<BankImportQuestion> Stored => _bank.Imports.SelectMany(i => i.Topics).SelectMany(t => t.Questions);
 
@@ -97,6 +100,87 @@ public sealed class SubmissionsTests : IDisposable
     }
 
     private static void Show(SubmissionsViewModel screen, SubmissionFilter filter) => screen.Show = screen.Filters.Single(f => f.Value == filter);
+
+    private void Advise(BotQuestion q, AdviceVerdict verdict, string note = "", Correction? correction = null, QuoteCheck check = QuoteCheck.Found) =>
+        _advices.Put(new Advice(q.Id, SubmissionCheck.VersionOf(q), verdict, note, correction,
+            [new Claim(ClaimKind.Answer, "Нил длиннее", ClaimResult.Confirmed, [new ClaimSource("https://a.com/nile", "самая длинная река", check)])], DateTime.Now));
+
+    [Fact]
+    public async Task An_advice_shows_beside_its_question_and_goes_with_the_mark()
+    {
+        var (first, second) = (FakeSubmissions.Question("Q1", 1), FakeSubmissions.Question("Q2", 2));
+        _bot.Topic("Вода", first, second);
+        Advise(first, AdviceVerdict.Good);
+        var screen = await OpenedAsync();
+
+        Assert.Equal("Агент советует: хорошо", screen.Selected!.AdviceView!.Title);
+        Assert.EndsWith("совет: 1 из 2", screen.Current!.Counter);
+        Advise(second, AdviceVerdict.Fix, "Уточните"); // while the screen is open
+        Assert.Equal(AdviceVerdict.Fix, screen.Topics[0].Rows[1].Advice!.Verdict);
+        Assert.EndsWith("совет: 2 из 2", screen.Current.Counter);
+
+        await screen.GoodCommand.ExecuteAsync(null);
+        Assert.Null(screen.Topics[0].Rows[0].Advice);
+        Assert.EndsWith("совет: 1 из 1", screen.Current.Counter);
+        Assert.Equal([(first.Id, QuestionMark.Good)], _bot.Marks.Select(m => (m.Id, m.Mark))); // only the user has marked
+
+        screen.HideAdviceCommand.Execute(null);
+        Assert.Null(screen.Selected!.Advice);
+        Assert.False(screen.TakeAdviceCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task An_advice_is_taken_into_the_fields_and_over_those_of_the_user_only_after_a_question()
+    {
+        var q = FakeSubmissions.Question("Какая река самая длиная?", 1, answer: "Нил");
+        _bot.Topic("Вода", q);
+        Advise(q, AdviceVerdict.Fix, "Уточните, чем мерили", new Correction(QuestionType.Text, QuestionDifficulty.Level3, "Какая река самая длинная?", "Нил"));
+        var screen = await OpenedAsync();
+        Assert.Equal([("Вопрос", "Какая река самая длинная?"), ("Цена", "300")], screen.Selected!.AdviceView!.Changes.Select(c => (c.Name, c.After)));
+
+        screen.Selected.Text = "Моё";
+        screen.TakeAdviceCommand.Execute(null);
+        Assert.Equal("Моё", screen.Selected.Text);
+        await screen.Confirmation.ConfirmCommand.ExecuteAsync(null);
+
+        Assert.Equal(("Какая река самая длинная?", "Нил", "Уточните, чем мерили", "300"), (screen.Selected.Text, screen.Selected.Answer, screen.Selected.Note, screen.Selected.Level.Name));
+        Assert.Empty(_bot.Marks);
+        await screen.FixCommand.ExecuteAsync(null);
+        Assert.Equal((QuestionMark.Fix, "Уточните, чем мерили"), _bot.Marks.Select(m => (m.Mark, m.Note!)).Single());
+    }
+
+    [Fact]
+    public async Task What_an_agent_says_to_the_reviewer_does_not_go_to_the_author()
+    {
+        var q = FakeSubmissions.Question("Q1");
+        _bot.Topic("Вода", q);
+        Advise(q, AdviceVerdict.Unsure, "Проверьте дату", check: QuoteCheck.Missing);
+        var screen = await OpenedAsync();
+
+        screen.TakeAdviceCommand.Execute(null);
+
+        Assert.Equal("", screen.Selected!.Note);
+        var source = screen.Selected.AdviceView!.Claims[0].Sources[0];
+        Assert.Equal(("a.com", true), (source.Site, source.IsMissing));
+        screen.OpenSourceCommand.Execute(source.Url);
+        screen.OpenSourceCommand.Execute("file:///c:/windows/notepad.exe");
+        Assert.Equal(["https://a.com/nile"], _dialogs.Pages);
+    }
+
+    [Fact]
+    public async Task An_advice_on_a_topic_that_is_not_taken_can_only_be_read()
+    {
+        var q = FakeSubmissions.Question("Q1");
+        var topic = _bot.Topic("Вода", TopicState.Submitted, q);
+        Advise(q, AdviceVerdict.Good);
+        var screen = await OpenedAsync();
+        Assert.NotNull(screen.Selected!.Advice);
+        Assert.False(screen.TakeAdviceCommand.CanExecute(null));
+
+        _bot.Set(topic, t => t with { Questions = [q with { Answer = "Другой" }] }); // its author changed it
+        await screen.OpenAsync();
+        Assert.Null(screen.Topics[0].Rows[0].Advice);
+    }
 
     [Fact]
     public async Task Without_a_bot_the_screen_says_what_to_set()

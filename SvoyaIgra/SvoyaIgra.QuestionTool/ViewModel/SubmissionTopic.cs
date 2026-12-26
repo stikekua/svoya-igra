@@ -28,6 +28,11 @@ public partial class SubmissionRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(StatusName), nameof(Comment))]
     private BotQuestion _question;
 
+    /// <summary>What an agent thinks of it; null: nothing, or it was another question then.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AdviceView))]
+    private Advice? _advice;
+
     private Option<QuestionType> _type;
     private Option<QuestionDifficulty> _level;
     private (string, string, string, QuestionType, QuestionDifficulty) _before;
@@ -39,17 +44,15 @@ public partial class SubmissionRow : ObservableObject
     public SubmissionRow(SubmissionTopic topic, BotQuestion question, SubmissionFiles files, IReadOnlyList<string> similar)
     {
         (Topic, _question, Files, Similar) = (topic, question, files, similar);
-        var now = question.Correction ?? AsSent(question);
+        var now = SubmissionCheck.NowOf(question);
         (_text, _answer) = (now.Text, now.Answer);
         _type = SubmissionsViewModel.AllTypes.FirstOrDefault(t => t.Value == now.Type) ?? new Option<QuestionType>(now.Type, BankCounts.TypeName(now.Type));
         _level = SubmissionsViewModel.AllLevels.FirstOrDefault(l => l.Value == now.Level) ?? new Option<QuestionDifficulty>(now.Level, BankCounts.PriceOf(now.Level));
         _before = Now;
     }
 
-    private static Correction AsSent(BotQuestion q) => new(q.Type, (QuestionDifficulty)q.Level, q.Text ?? "", q.Answer);
-
     /// <summary>What is in the fields, if its author sent something else.</summary>
-    public Correction? Correction => new Correction(Type.Value, Level.Value, Text.Trim(), Answer.Trim()) is var now && now == AsSent(Question) ? null : now;
+    public Correction? Correction => new Correction(Type.Value, Level.Value, Text.Trim(), Answer.Trim()) is var now && now == SubmissionCheck.AsSent(Question) ? null : now;
 
     /// <summary>The bot has the mark and, with a good one, the correction.</summary>
     public void Marked(QuestionMark mark, string? note, Correction? correction)
@@ -57,8 +60,24 @@ public partial class SubmissionRow : ObservableObject
         Note = "";
         Question = Question with { Mark = mark, Note = note, Correction = correction };
         // Only a good one keeps what was corrected.
-        var sent = AsSent(Question);
+        var sent = SubmissionCheck.AsSent(Question);
         _before = mark == QuestionMark.Good ? Now : (sent.Text, sent.Answer, "", sent.Type, sent.Level);
+    }
+
+    public AdviceView? AdviceView => Advice == null ? null : new AdviceView(Advice, SubmissionCheck.NowOf(Question));
+
+    /// <summary>The fields as the agent would have them; the user marks the question.</summary>
+    public void TakeAdvice()
+    {
+        if (Advice is not { } advice) return;
+        if (advice.Correction is { } c)
+        {
+            (Text, Answer) = (c.Text, c.Answer);
+            Type = SubmissionsViewModel.AllTypes.FirstOrDefault(t => t.Value == c.Type) ?? new Option<QuestionType>(c.Type, BankCounts.TypeName(c.Type));
+            Level = SubmissionsViewModel.AllLevels.FirstOrDefault(l => l.Value == c.Level) ?? Level;
+        }
+        // The other notes are for the reviewer, not for the author.
+        if (advice.Verdict is AdviceVerdict.Fix or AdviceVerdict.Reject) Note = advice.Note;
     }
 
     private (string, string, string, QuestionType, QuestionDifficulty) Now => (Text, Answer, Note, Type.Value, Level.Value);
@@ -108,23 +127,7 @@ public partial class SubmissionRow : ObservableObject
     } + Question.Note;
 
     /// <summary>Why the bank cannot take it; empty: it can.</summary>
-    public string Problems
-    {
-        get
-        {
-            var problems = QuestionCheck.ProblemsOf(TopicDifficulty.Round, Type.Value, Level.Value, Text, Answer).ToList();
-            if (QuestionFiles.MaxFiles(Type.Value, MultimediaForEnum.Question) > 0)
-            {
-                if (Files.QuestionProblem.Length > 0) problems.Add(Files.QuestionProblem);
-                else if (Question.File == null && QuestionFiles.NeedsQuestionFile(Type.Value)) problems.Add("в боте нет файла вопроса");
-                if (Question.File is { } file && !QuestionFiles.Accepts(Type.Value, MultimediaForEnum.Question, QuestionMedia.KindOf(file.Name)))
-                    problems.Add($"файл {file.Name} не подходит к этому типу вопроса");
-            }
-            if (Question.AnswerFile is { } answer && !QuestionFiles.Accepts(Type.Value, MultimediaForEnum.Answer, QuestionMedia.KindOf(answer.Name)))
-                problems.Add($"игра не покажет файл ответа {answer.Name}");
-            return string.Join("; ", problems);
-        }
-    }
+    public string Problems => string.Join("; ", SubmissionCheck.ProblemsOf(new Correction(Type.Value, Level.Value, Text, Answer), Question, Files));
 
     /// <summary>What the user corrected stays when the screen is read again, unless the bot has something else now.</summary>
     public void TakeFrom(SubmissionRow old)
@@ -202,7 +205,7 @@ public partial class SubmissionTopic : ObservableObject
     public bool IsNewTopic => Target.Value == null;
     public bool IsNewAuthor => Author.Value == null;
     public string Name => Topic.Name;
-    public string Counter => $"{Topic.AuthorName} · {StateName}";
+    public string Counter => $"{Topic.AuthorName} · {StateName}" + (Rows.Count(r => r.Advice != null) is > 0 and var advised ? $" · совет: {advised} из {Rows.Count(r => SubmissionCheck.IsOpen(r.Question))}" : "");
 
     public string StateName => Topic.State switch
     {
@@ -217,7 +220,7 @@ public partial class SubmissionTopic : ObservableObject
 
     /// <summary>It is ours: marks and corrections can be made.</summary>
     public bool IsInReview => Topic.State == TopicState.InReview;
-    public bool IsWaiting => Topic.State is TopicState.Submitted or TopicState.InReview;
+    public bool IsWaiting => SubmissionCheck.IsWaiting(Topic.State);
     public bool CanTake => Topic.State is TopicState.Submitted or TopicState.Returned;
 
     /// <summary>What goes to the bank with it.</summary>
@@ -251,6 +254,7 @@ public partial class SubmissionTopic : ObservableObject
     {
         OnPropertyChanged(nameof(WhyNotAccepted));
         OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(Counter));
     }
 
     private static string NameProblem(string? name, string what) => name?.Trim().Length switch

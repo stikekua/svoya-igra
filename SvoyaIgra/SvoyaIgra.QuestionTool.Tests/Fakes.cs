@@ -1,3 +1,4 @@
+using SvoyaIgra.Agents;
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
 using SvoyaIgra.ImportCSV.Sets;
@@ -6,6 +7,7 @@ using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.QuestionTool.Tests;
 
@@ -269,6 +271,9 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
 
     public void Remark(BankGameDto game, BankQuestionDto question, string text) => Remarks.Add(new QuestionRemarkDto(game.Id, question.Id, DateTime.Now, text));
 
+    /// <summary>Advices of nobody.</summary>
+    public static AdviceStore NoAdvices() => new(Path.Combine(Path.GetTempPath(), $"advice-{Guid.NewGuid()}.json"));
+
     /// <summary>A card on this bank, for the tests that are not about it.</summary>
     public QuestionCardViewModel Card(BankState state, IMultimediaStore store, ErrorStripViewModel errors, FakeDialogs? dialogs = null, bool isS3 = false, DraftMedia? drafts = null)
     {
@@ -282,7 +287,7 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
     {
         ui ??= new SameThread();
         drafts ??= new DraftMedia(store, Path.Combine(Path.GetTempPath(), "svoyaigra-drafts-tests"));
-        return new AgentsViewModel(new AgentBank(state, edit ?? new QuestionEditViewModel(state, this, drafts, errors), new SetImporter(this, store), drafts, ui),
+        return new AgentsViewModel(new AgentBank(state, edit ?? new QuestionEditViewModel(state, this, drafts, errors), new SetImporter(this, store), drafts, ui), new NoReview(),
             new AgentSettingsStore(Path.Combine(Path.GetTempPath(), $"agents-{Guid.NewGuid()}.json")), new AgentPort(0), dialogs ?? new FakeDialogs(), ui, errors);
     }
 
@@ -295,6 +300,16 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
     Task<TopicDto?> ITopicService.GetTopicAsync(string name) => throw new NotSupportedException();
     Task<TopicDto?> ITopicService.CreateTopicAsync(string name, TopicDifficulty difficulty) => throw new NotSupportedException();
     IEnumerable<TopicDto> ITopicService.GetAllTopics() => throw new NotSupportedException();
+}
+
+/// <summary>A PC that does not know the bot.</summary>
+public sealed class NoReview : IAgentReview
+{
+    public bool IsConfigured => false;
+    public Task<IReadOnlyList<AgentSubmission>> ListAsync() => throw new NotSupportedException();
+    public Task<IReadOnlyList<AgentSubmissionQuestion>> ReadAsync(Guid topicId) => throw new NotSupportedException();
+    public Task<byte[]> PictureAsync(Guid questionId, MultimediaForEnum place) => throw new NotSupportedException();
+    public Task<AgentAdviceTaken> AdviseAsync(Guid questionId, string version, AdviceVerdict verdict, string? note, AgentCorrection? correction, IReadOnlyList<AgentClaim> claims) => throw new NotSupportedException();
 }
 
 public sealed class FakeNavigator : INavigator

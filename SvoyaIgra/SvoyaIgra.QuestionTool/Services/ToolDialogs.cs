@@ -28,4 +28,6 @@ public sealed class ToolDialogs : IToolDialogs
         FileSystem.DeleteDirectory(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.ThrowException);
 
     public void CopyText(string text) => Clipboard.SetText(text);
+
+    public void OpenPage(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 }

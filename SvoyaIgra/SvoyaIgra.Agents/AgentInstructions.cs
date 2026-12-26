@@ -7,6 +7,14 @@ namespace SvoyaIgra.Agents;
 /// <summary>What an agent is told when it connects. The numbers come from the rules, so they cannot differ from them.</summary>
 public static class AgentInstructions
 {
+    /// <summary>While the questions of the bot are open to agents.</summary>
+    public const string Review = """
+
+
+        People also send topics to a Telegram bot. list_submissions shows those that wait; the prompt check_submissions says how to check them. You only advise,
+        with facts looked up on the web and quoted; the user decides.
+        """;
+
     public static string Text { get; } = $"""
         The question bank of "Svoya Igra" (Своя игра), a quiz show like Jeopardy, in the program Question Tool that the user has open.
 

@@ -134,4 +134,6 @@ public sealed class FakeDialogs : IToolDialogs
 
     public void OpenFolder(string path) => OpenedFolders.Add(path);
     public void CopyText(string text) => Copied = text;
+    public List<string> Pages { get; } = [];
+    public void OpenPage(string url) => Pages.Add(url);
 }

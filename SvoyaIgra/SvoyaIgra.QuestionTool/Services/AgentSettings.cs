@@ -5,7 +5,8 @@ using System.Text.Json;
 namespace SvoyaIgra.QuestionTool.Services;
 
 /// <param name="Key">What an agent has to bring with every request.</param>
-public sealed record AgentSettings(bool IsOn, string Key)
+/// <param name="IsReviewOn">Agents see the questions of the bot too, while the access is on.</param>
+public sealed record AgentSettings(bool IsOn, string Key, bool IsReviewOn = false)
 {
     public static string NewKey() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 }

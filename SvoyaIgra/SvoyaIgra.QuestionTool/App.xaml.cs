@@ -54,6 +54,10 @@ namespace SvoyaIgra.QuestionTool
 
                 services.AddSingleton<IUiThread>(new UiThread(Current.Dispatcher));
                 services.AddSingleton<IAgentBank, AgentBank>();
+                services.AddSingleton<SubmissionReader>();
+                services.AddSingleton(new AdviceStore(AdviceStore.DefaultPath));
+                services.AddSingleton<ISourceChecker>(_ => new SourceChecker());
+                services.AddSingleton<IAgentReview, SubmissionReview>();
                 services.AddSingleton(new AgentSettingsStore(config["Agents:Path"] is { Length: > 0 } path ? path : AgentSettingsStore.DefaultPath));
                 services.AddSingleton(new AgentPort(config.GetValue("Agents:Port", AgentPort.Default)));
 

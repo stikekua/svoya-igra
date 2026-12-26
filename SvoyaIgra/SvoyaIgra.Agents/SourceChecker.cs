@@ -11,7 +11,7 @@ namespace SvoyaIgra.Agents;
 /// Opens the pages an agent names and looks for its quotes. The addresses come from outside, so only public ones are opened: the
 /// address the connection really goes to is checked, also after a redirect.
 /// </summary>
-public sealed class SourceChecker : IDisposable
+public sealed class SourceChecker : ISourceChecker, IDisposable
 {
     public const int MaxBytes = 2 * 1024 * 1024;
     private const int MaxRedirects = 5;

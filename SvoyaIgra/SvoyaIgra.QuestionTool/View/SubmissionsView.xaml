@@ -50,6 +50,19 @@
                                 </fa:IconImage>
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding StatusName}" FontSize="12" Margin="8,0" MaxWidth="110" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                                            Foreground="{StaticResource dimTextColor}"/>
+                                <fa:IconImage DockPanel.Dock="Right" Icon="{Binding AdviceView.Icon, FallbackValue=Robot, TargetNullValue=Robot}" Width="15" Height="14" Margin="4,0,0,0"
+                                              Foreground="{StaticResource color4}">
+                                    <fa:IconImage.Style>
+                                        <Style TargetType="fa:IconImage">
+                                            <Setter Property="ToolTip" Value="{Binding AdviceView.Title, FallbackValue=''}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Advice}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </fa:IconImage.Style>
+                                </fa:IconImage>
                                 <TextBlock Text="{Binding Answer}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                             </DockPanel>
                         </DataTemplate>
@@ -175,6 +188,83 @@
                         <Button DockPanel.Dock="Left" Content="Не берём" Command="{Binding RejectCommand}" Style="{StaticResource secondaryButton}"/>
                         <TextBox Text="{Binding Selected.Note, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000" Tag="Автору: что исправить или почему нет"/>
                     </DockPanel>
+                    <ContentControl Content="{Binding Selected.AdviceView}" Focusable="False">
+                        <ContentControl.Style>
+                            <Style TargetType="ContentControl">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Selected.Advice}" Value="{x:Null}">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ContentControl.Style>
+                        <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource cardColor}" BorderBrush="{StaticResource lineColor}" BorderThickness="1" CornerRadius="4" Padding="12,10" Margin="0,16,2,0">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="Взять" Style="{StaticResource secondaryButton}" ToolTip="Правку и замечание в поля; отметку поставите вы"
+                                                        Command="{Binding DataContext.TakeAdviceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                                <Button Content="Скрыть" Style="{StaticResource secondaryButton}" Margin="0"
+                                                        Command="{Binding DataContext.HideAdviceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                                            </StackPanel>
+                                            <fa:IconImage Icon="{Binding Icon}" Width="18" Height="18" Foreground="{StaticResource color4}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource textColor}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Note}" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource textColor}" Margin="0,8,0,0"/>
+                                        <ItemsControl ItemsSource="{Binding Changes}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,8,0,0">
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource fieldLabel}"/>
+                                                        <TextBlock Text="{Binding Before}" FontSize="13" TextWrapping="Wrap" TextDecorations="Strikethrough" Foreground="{StaticResource dimTextColor}"/>
+                                                        <TextBlock Text="{Binding After}" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource textColor}"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <ItemsControl ItemsSource="{Binding Claims}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,12,0,0">
+                                                        <TextBlock FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource textColor}">
+                                                            <Run Text="{Binding ResultName, Mode=OneTime}" FontWeight="SemiBold"/><Run Text="{Binding Text, Mode=OneTime}"/>
+                                                        </TextBlock>
+                                                        <ItemsControl ItemsSource="{Binding Sources}" Focusable="False" Margin="12,0,0,0">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <StackPanel Margin="0,4,0,0">
+                                                                        <TextBlock FontSize="13" TextWrapping="Wrap">
+                                                                            <Hyperlink Command="{Binding DataContext.OpenSourceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                                       CommandParameter="{Binding Url}" ToolTip="{Binding Url}" Foreground="{StaticResource titleColor2}"><Run Text="{Binding Site, Mode=OneTime}"/></Hyperlink>
+                                                                            <Run Text="{Binding CheckName, Mode=OneTime}">
+                                                                                <Run.Style>
+                                                                                    <Style TargetType="Run">
+                                                                                        <Setter Property="Foreground" Value="{StaticResource dimTextColor}"/>
+                                                                                        <Style.Triggers>
+                                                                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                                                                <Setter Property="Foreground" Value="{StaticResource warningColor}"/>
+                                                                                            </DataTrigger>
+                                                                                        </Style.Triggers>
+                                                                                    </Style>
+                                                                                </Run.Style>
+                                                                            </Run>
+                                                                        </TextBlock>
+                                                                        <TextBlock Text="{Binding Quote, StringFormat=«{0}»}" FontSize="13" FontStyle="Italic" TextWrapping="Wrap" Foreground="{StaticResource dimTextColor}"/>
+                                                                    </StackPanel>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ContentControl.ContentTemplate>
+                    </ContentControl>
                     <ItemsControl ItemsSource="{Binding Files}" Margin="0,16,0,0">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>

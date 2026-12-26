@@ -7,9 +7,13 @@
                    Text="Агент на этом компьютере (например, Claude Code) может искать вопросы, проверять их и оставлять черновики. В базу он не пишет: черновики ждут на экране «Вопросы» под фильтром «От агента», сохраняете их вы."/>
         <TextBlock DockPanel.Dock="Top" FontSize="14" Foreground="{StaticResource warningColor}" TextWrapping="Wrap" Margin="0,0,0,12"
                    Text="Тексты и ответы вопросов, которые агент прочитает, уходят в модель, с которой он работает. Имён людей и заметок ведущих он не получает."/>
+        <TextBlock DockPanel.Dock="Top" FontSize="14" Foreground="{StaticResource textColor}" TextWrapping="Wrap" Margin="0,0,0,12"
+                   Text="Вопросы бота открываются отдельно. Агент проверит их и сверит факты в сети, а на экране «На проверку» появятся его советы со ссылками. В Claude Code для этого есть команда check_submissions."/>
         <DockPanel DockPanel.Dock="Top">
             <Button Content="{Binding ToggleLabel}" Style="{StaticResource primaryButton}" Margin="0,0,8,0" Command="{Binding ToggleCommand}"/>
             <Button Content="Скопировать команду для Claude Code" Style="{StaticResource secondaryButton}" Command="{Binding CopyCommandCommand}"/>
+            <Button Content="{Binding ReviewLabel}" Style="{StaticResource secondaryButton}" Command="{Binding ToggleReviewCommand}"
+                    ToolTip="Агент сможет читать темы экрана «На проверку» и оставлять по ним советы. В бот он ничего не пишет"/>
             <Button Content="Новый ключ" Style="{StaticResource secondaryButton}" Command="{Binding NewKeyCommand}"/>
             <TextBlock Text="{Binding Status}" Style="{StaticResource fieldLabel}" Margin="8,0" VerticalAlignment="Center"/>
         </DockPanel>

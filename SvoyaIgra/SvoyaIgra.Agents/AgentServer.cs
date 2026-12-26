@@ -35,8 +35,9 @@ public sealed class AgentServer(IAgentBank bank, Action<AgentCall> log) : IAsync
     /// <summary>Null while it is off.</summary>
     public Uri? Address { get; private set; }
 
+    /// <param name="review">Null: agents do not hear of the questions of the bot.</param>
     /// <exception cref="IOException">The port is taken.</exception>
-    public async Task StartAsync(AgentServerOptions options)
+    public async Task StartAsync(AgentServerOptions options, IAgentReview? review = null)
     {
         if (_app != null) throw new InvalidOperationException("The server is running already");
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Key);
@@ -51,8 +52,8 @@ public sealed class AgentServer(IAgentBank bank, Action<AgentCall> log) : IAsync
         builder.Services.AddRoutingCore();
         builder.Services.AddHostFiltering(o => (o.AllowedHosts, o.AllowEmptyHosts) = (["localhost", "127.0.0.1"], false));
         builder.Services.AddSingleton(bank);
-        builder.Services.AddMcpServer(o => (o.ServerInfo, o.ServerInstructions) =
-                (new Implementation { Name = "svoya-igra", Title = "Svoya Igra: question bank", Version = "1.0" }, AgentInstructions.Text))
+        var server = builder.Services.AddMcpServer(o => (o.ServerInfo, o.ServerInstructions) =
+                (new Implementation { Name = "svoya-igra", Title = "Svoya Igra: question bank", Version = "1.0" }, AgentInstructions.Text + (review == null ? "" : AgentInstructions.Review)))
             .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
             .WithTools<BankTools>(Json)
             .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (request, cancellationToken) =>
@@ -70,6 +71,11 @@ public sealed class AgentServer(IAgentBank bank, Action<AgentCall> log) : IAsync
                     throw;
                 }
             }));
+        if (review != null)
+        {
+            builder.Services.AddSingleton(review);
+            server.WithTools<SubmissionTools>(Json).WithPrompts<SubmissionPrompts>();
+        }
 
         var app = builder.Build();
         app.UseHostFiltering(); // a page can give its own name the address 127.0.0.1

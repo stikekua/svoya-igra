@@ -18,8 +18,8 @@ public sealed record BotMedia(IMultimediaStore? Store, string Problem = "");
 public enum SubmissionFilter { Waiting, Returned, Accepted, All }
 
 /// <summary>Topics people sent to the Telegram bot: one is taken, its questions are marked, and it goes to the bank or back to its author as a whole.</summary>
-public partial class SubmissionsViewModel(ISubmissionService submissions, BotMedia botMedia, QuestionMedia media, BankState bank, IQuestionBankService bankService, ErrorStripViewModel errors)
-    : ScreenViewModel(errors)
+public partial class SubmissionsViewModel(ISubmissionService submissions, BotMedia botMedia, QuestionMedia media, BankState bank, IQuestionBankService bankService, AdviceStore advices,
+    IToolDialogs dialogs, ErrorStripViewModel errors) : ScreenViewModel(errors)
 {
     /// <summary>What a question of the bot can be: it sends pictures and videos, and options are written in the text.</summary>
     public static IReadOnlyList<Option<QuestionType>> AllTypes { get; } = new[] { QuestionType.Text, QuestionType.Choice, QuestionType.Picture, QuestionType.Video }
@@ -28,6 +28,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     public static IReadOnlyList<Option<QuestionDifficulty>> AllLevels { get; } = Enumerable.Range(1, BoardRules.LevelsCount)
         .Select(l => new Option<QuestionDifficulty>((QuestionDifficulty)l, BankCounts.PriceOf((QuestionDifficulty)l))).ToList();
 
+    private readonly SubmissionReader _reader = new(submissions, botMedia);
     private IReadOnlyList<SubmissionTopic> _all = [];
 
     public IReadOnlyList<Option<QuestionType>> Types => AllTypes;
@@ -87,17 +88,19 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         if (!IsConfigured) return;
         Confirmation.Cancel();
         await bank.LoadAsync();
-        var topics = await Task.Run(submissions.ReadAsync);
-        var (folders, mediaProblem) = await ListMediaAsync(topics);
-        var similar = await Task.Run(() => FindSimilar(topics, bank.Topics));
+        var reading = await _reader.ReadAsync(bank.Topics);
+        advices.Changed -= OnAdvice;
+        advices.Changed += OnAdvice;
+        advices.Sweep(reading.Topics);
+        if (reading.MediaFailure != null) Errors.ShowError($"Медиа бота не читаются: {reading.MediaFailure}");
         var (oldTopics, oldRows) = (_all.ToDictionary(t => t.Topic.Id), _all.SelectMany(t => t.Rows).ToDictionary(r => r.Question.Id));
-        _all = topics.Select(source =>
+        _all = reading.Topics.Select(source =>
         {
             var topic = new SubmissionTopic(source, bank.Topics, bank.Authors);
             if (oldTopics.TryGetValue(topic.Topic.Id, out var oldTopic)) topic.TakeFrom(oldTopic);
             topic.Rows = source.Questions.Select(q =>
             {
-                var row = new SubmissionRow(topic, q, FilesOf(q, folders, mediaProblem), similar.GetValueOrDefault(q.Id, []));
+                var row = new SubmissionRow(topic, q, reading.Files[q.Id], reading.SimilarTo(q.Id)) { Advice = advices.Of(q) };
                 if (oldRows.TryGetValue(q.Id, out var oldRow)) row.TakeFrom(oldRow);
                 row.PropertyChanged += OnEdited;
                 return row;
@@ -106,56 +109,6 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
             return topic;
         }).ToList();
         Filter();
-    }
-
-    private static IEnumerable<BotFile> FilesOf(BotQuestion question) => new[] { question.File, question.AnswerFile }.OfType<BotFile>();
-
-    /// <summary>All folders of the bot at once. Without them its questions are shown all the same.</summary>
-    private async Task<(IReadOnlyDictionary<string, StoredFolder> Folders, string Problem)> ListMediaAsync(IReadOnlyList<BotTopic> topics)
-    {
-        var none = new Dictionary<string, StoredFolder>();
-        if (botMedia.Store is not { } store) return (none, botMedia.Problem);
-        if (!topics.SelectMany(t => t.Questions).SelectMany(FilesOf).Any()) return (none, "");
-        try
-        {
-            return ((await Task.Run(() => store.ListFoldersAsync())).GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First()), "");
-        }
-        catch (Exception e)
-        {
-            Errors.ShowError($"Медиа бота не читаются: {e.GetBaseException().Message}");
-            return (none, "медиа бота не читаются");
-        }
-    }
-
-    private static SubmissionFiles FilesOf(BotQuestion q, IReadOnlyDictionary<string, StoredFolder> folders, string mediaProblem)
-    {
-        string ProblemOf(BotFile? file, string what) => file == null ? ""
-            : mediaProblem.Length > 0 ? mediaProblem
-            : folders.TryGetValue(file.MultimediaId, out var folder) && folder.Files.Contains((file.For, file.Name)) ? "" : $"{what} нет в хранилище бота";
-        return new SubmissionFiles(ProblemOf(q.File, "файла"), ProblemOf(q.AnswerFile, "файла ответа"));
-    }
-
-    /// <summary>For every question of the bot: those of the bank and of the bot like it.</summary>
-    private static Dictionary<Guid, IReadOnlyList<string>> FindSimilar(IReadOnlyList<BotTopic> topics, IReadOnlyList<BankTopicDto> bankTopics)
-    {
-        var inBank = bankTopics.SelectMany(t => t.Questions.Select(q => (Topic: t, Question: q))).ToDictionary(x => x.Question.Id);
-        // An accepted one is in the bank and found there. The Ids of the others are negative.
-        var sent = topics.Where(t => t.State != TopicState.Accepted).SelectMany(t => t.Questions.Select(q => (Topic: t, Question: q))).ToList();
-        var items = inBank.Values.Select(x => new BankItem(x.Question.Id, x.Topic.Lang, x.Question.Type, x.Question.Text, x.Question.Answer))
-            .Concat(sent.Select((x, i) => new BankItem(-i - 1, x.Topic.Lang, x.Question.Type, x.Question.Text ?? "", x.Question.Answer))).ToList();
-        var found = SimilarQuestions.Find(items);
-        var names = new Dictionary<Guid, IReadOnlyList<string>>();
-        for (var i = 0; i < sent.Count; i++)
-        {
-            if (!found.TryGetValue(-i - 1, out var similar)) continue;
-            names[sent[i].Question.Id] = similar.Select(s =>
-            {
-                if (s.Id > 0) return $"{inBank[s.Id].Topic.Name} · {BankCounts.PriceOf(inBank[s.Id].Question.Difficulty)}: {inBank[s.Id].Question.Text} ({inBank[s.Id].Question.Answer})";
-                var (topic, other) = sent[-s.Id - 1];
-                return $"бот, {topic.Name} · {BankCounts.PriceOf((QuestionDifficulty)other.Level)}: {other.Text} ({other.Answer})";
-            }).ToList();
-        }
-        return names;
     }
 
     private void Filter()
@@ -190,7 +143,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
             var files = await Task.Run(async () =>
             {
                 var shown = new List<ShownFile>();
-                foreach (var file in FilesOf(row.Question).Where(f => f.MultimediaId.Length > 0))
+                foreach (var file in SubmissionCheck.FilesOf(row.Question).Where(f => f.MultimediaId.Length > 0))
                 {
                     if (await store.FetchAsync(file.MultimediaId, file.For, file.Name) is { } path)
                         shown.Add(new ShownFile(file.Name, path, QuestionMedia.KindOf(file.Name)));
@@ -207,15 +160,17 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
 
     private void OnEdited(object? sender, PropertyChangedEventArgs? e)
     {
-        if (e?.PropertyName is nameof(SubmissionRow.IsSelected) or nameof(SubmissionTopic.IsExpanded) or nameof(SubmissionTopic.WhyNotAccepted) or nameof(SubmissionTopic.Subtitle)) return;
-        if (sender != null) Confirmation.Cancel(); // it was about what was there before
+        if (e?.PropertyName is nameof(SubmissionRow.IsSelected) or nameof(SubmissionTopic.IsExpanded) or nameof(SubmissionTopic.WhyNotAccepted) or nameof(SubmissionTopic.Subtitle) or nameof(SubmissionTopic.Counter)
+            or nameof(SubmissionRow.AdviceView)) return;
+        var isAdvice = e?.PropertyName == nameof(SubmissionRow.Advice); // it comes by itself and changes nothing
+        if (sender != null && !isAdvice) Confirmation.Cancel(); // it was about what was there before
         if (sender is SubmissionRow row) row.Topic.OnRowChanged();
         OnBusyChanged();
     }
 
     protected override void OnBusyChanged()
     {
-        foreach (var command in new IRelayCommand[] { TakeCommand, PostponeCommand, ReturnCommand, AcceptCommand, GoodCommand, FixCommand, RejectCommand }) command.NotifyCanExecuteChanged();
+        foreach (var command in new IRelayCommand[] { TakeCommand, PostponeCommand, ReturnCommand, AcceptCommand, GoodCommand, FixCommand, RejectCommand, TakeAdviceCommand }) command.NotifyCanExecuteChanged();
     }
 
     private bool IsOurs => !IsBusy && Current is { IsInReview: true };
@@ -352,10 +307,45 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         Result = "";
         if (!await RunAsync(() => ReloadingAsync(() => Task.Run(() => submissions.MarkAsync(row.Topic.Topic, row.Question.Id, mark, note, correction))))) return;
         row.Marked(mark, note, correction);
+        advices.Remove(row.Question.Id);
         // On to the next one that was not looked at, or was corrected.
         var rows = row.Topic.Rows.ToList();
         var at = rows.IndexOf(row);
         if (rows.Skip(at + 1).Concat(rows.Take(at)).FirstOrDefault(r => r.Question.Mark is QuestionMark.None or QuestionMark.Fixed) is { } next) Selected = next;
+    }
+
+    // ---- what an agent thinks of them ----
+
+    private void OnAdvice(Guid questionId)
+    {
+        if (_all.SelectMany(t => t.Rows).FirstOrDefault(r => r.Question.Id == questionId) is { } row) row.Advice = advices.Of(row.Question);
+    }
+
+    private bool CanTakeAdvice() => IsOurs && Selected?.Advice != null;
+
+    /// <summary>Into the fields; what the user has written there goes only after a question.</summary>
+    [RelayCommand(CanExecute = nameof(CanTakeAdvice))]
+    private void TakeAdvice()
+    {
+        var row = Selected!;
+        if (!row.HasEdits) row.TakeAdvice();
+        else Confirmation.Ask("Ваши правки и комментарий в полях заменит совет агента.", "Заменить", () =>
+        {
+            row.TakeAdvice();
+            return Task.CompletedTask;
+        });
+    }
+
+    [RelayCommand]
+    private void HideAdvice()
+    {
+        if (Selected is { } row) advices.Remove(row.Question.Id);
+    }
+
+    [RelayCommand]
+    private void OpenSource(string url)
+    {
+        if (AdviceRules.SiteOf(url) != null) dialogs.OpenPage(url);
     }
 
     private DateTime _closeAsked;
