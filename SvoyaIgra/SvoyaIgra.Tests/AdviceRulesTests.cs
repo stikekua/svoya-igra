@@ -13,7 +13,7 @@ public class AdviceRulesTests
 
     private static readonly Claim Only = new(ClaimKind.OnlyAnswer, "The Amazon is shorter", ClaimResult.Confirmed, []);
 
-    private static IReadOnlyList<string> Problems(AdviceVerdict verdict, string? note, bool unseen, params Claim[] claims) => AdviceRules.ProblemsOf(verdict, note, claims, unseen);
+    private static IReadOnlyList<string> Problems(AdviceVerdict verdict, string? note, bool unseen, params Claim[] claims) => AdviceRules.ProblemsOf(verdict, note, note, claims, unseen);
 
     [Fact]
     public void A_good_question_has_its_answer_proved_on_two_sites_and_no_other_answer()
@@ -40,6 +40,15 @@ public class AdviceRulesTests
         // A wrong fact is proved like a right one.
         Assert.Contains("разных сайтах", Assert.Single(Problems(verdict, "Why", false, Answer(ClaimResult.Refuted, At("https://a.com/1")))));
         Assert.Equal(verdict != AdviceVerdict.Reject, Problems(verdict, "Why", false).Count > 0); // a repeat needs no proof
+    }
+
+    [Fact]
+    public void What_is_for_the_author_and_what_for_the_reviewer_are_two_things()
+    {
+        Claim[] claims = [Answer(ClaimResult.Unclear)];
+
+        Assert.Contains("автору", Assert.Single(AdviceRules.ProblemsOf(AdviceVerdict.Fix, null, "For you", claims, false)));
+        Assert.Contains("ревизору", Assert.Single(AdviceRules.ProblemsOf(AdviceVerdict.Unsure, "For the author", null, claims, false)));
     }
 
     [Fact]

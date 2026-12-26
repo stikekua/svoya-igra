@@ -32,7 +32,11 @@ public sealed class AdviceView(Advice advice, Correction now)
         _ => IconChar.Eye,
     };
 
-    public string Note { get; } = advice.Note.Length > 0 ? advice.Note : "Замечаний нет";
+    /// <summary>For the reviewer.</summary>
+    public string Remark { get; } = advice.Remark.Length > 0 ? advice.Remark : advice.Note.Length > 0 ? "" : "Замечаний нет";
+
+    /// <summary>What «Взять» puts into the field for the author.</summary>
+    public string Note { get; } = advice.Note.Length > 0 ? $"Автору: {advice.Note}" : "";
 
     public IReadOnlyList<AdviceChange> Changes { get; } = advice.Correction is not { } to ? [] : new AdviceChange[]
     {

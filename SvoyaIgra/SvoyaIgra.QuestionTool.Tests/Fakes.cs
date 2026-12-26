@@ -309,7 +309,8 @@ public sealed class NoReview : IAgentReview
     public Task<IReadOnlyList<AgentSubmission>> ListAsync() => throw new NotSupportedException();
     public Task<IReadOnlyList<AgentSubmissionQuestion>> ReadAsync(Guid topicId) => throw new NotSupportedException();
     public Task<byte[]> PictureAsync(Guid questionId, MultimediaForEnum place) => throw new NotSupportedException();
-    public Task<AgentAdviceTaken> AdviseAsync(Guid questionId, string version, AdviceVerdict verdict, string? note, AgentCorrection? correction, IReadOnlyList<AgentClaim> claims) => throw new NotSupportedException();
+    public Task<AgentAdviceTaken> AdviseAsync(Guid questionId, string version, AdviceVerdict verdict, string? note, string? forReviewer, AgentCorrection? correction, IReadOnlyList<AgentClaim> claims) => throw new NotSupportedException();
+    public Task<IReadOnlyList<ClaimSource>> TryAsync(IReadOnlyList<AgentSource> sources) => throw new NotSupportedException();
 }
 
 public sealed class FakeNavigator : INavigator

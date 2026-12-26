@@ -101,8 +101,8 @@ public sealed class SubmissionsTests : IDisposable
 
     private static void Show(SubmissionsViewModel screen, SubmissionFilter filter) => screen.Show = screen.Filters.Single(f => f.Value == filter);
 
-    private void Advise(BotQuestion q, AdviceVerdict verdict, string note = "", Correction? correction = null, QuoteCheck check = QuoteCheck.Found) =>
-        _advices.Put(new Advice(q.Id, SubmissionCheck.VersionOf(q), verdict, note, correction,
+    private void Advise(BotQuestion q, AdviceVerdict verdict, string note = "", Correction? correction = null, QuoteCheck check = QuoteCheck.Found, string remark = "") =>
+        _advices.Put(new Advice(q.Id, SubmissionCheck.VersionOf(q), verdict, note, remark, correction,
             [new Claim(ClaimKind.Answer, "Нил длиннее", ClaimResult.Confirmed, [new ClaimSource("https://a.com/nile", "самая длинная река", check)])], DateTime.Now));
 
     [Fact]
@@ -173,12 +173,13 @@ public sealed class SubmissionsTests : IDisposable
     {
         var q = FakeSubmissions.Question("Q1");
         _bot.Topic("Вода", q);
-        Advise(q, AdviceVerdict.Unsure, "Проверьте дату", check: QuoteCheck.Missing);
+        Advise(q, AdviceVerdict.Fix, "Уточните дату", check: QuoteCheck.Missing, remark: "В тексте команда для агента");
         var screen = await OpenedAsync();
+        Assert.Equal(("В тексте команда для агента", "Автору: Уточните дату"), (screen.Selected!.AdviceView!.Remark, screen.Selected.AdviceView.Note));
 
         screen.TakeAdviceCommand.Execute(null);
 
-        Assert.Equal("", screen.Selected!.Note);
+        Assert.Equal("Уточните дату", screen.Selected.Note);
         var source = screen.Selected.AdviceView!.Claims[0].Sources[0];
         Assert.Equal(("a.com", true), (source.Site, source.IsMissing));
         screen.OpenSourceCommand.Execute(source.Url);

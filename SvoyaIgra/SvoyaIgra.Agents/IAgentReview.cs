@@ -27,9 +27,9 @@ public sealed record AgentSource([property: Description("The https address of th
     [property: Description("What the page says, word for word and without omissions, 15-300 characters")] string Quote);
 
 public sealed record AgentClaim(
-    [property: Description("Answer: the answer is right. OnlyAnswer: why no other answer is right too, needs no sources. Fact: another fact of the question")] ClaimKind Kind,
+    [property: Description("Answer: the answer as it was sent is right. OnlyAnswer: no other answer is right too; this is reasoned and needs no sources, but a fact it rests on is a Fact of its own. Fact: another fact of the question")] ClaimKind Kind,
     [property: Description("What is claimed, in one sentence")] string Text,
-    [property: Description("Confirmed or Refuted by sources on two different sites, otherwise Unclear")] ClaimResult Result,
+    [property: Description("Confirmed, or Refuted when the claim is wrong (then the sources say what is right), by two different sites; otherwise Unclear")] ClaimResult Result,
     IReadOnlyList<AgentSource>? Sources = null);
 
 /// <summary>The advice as it was taken: after the program has opened the pages.</summary>
@@ -53,7 +53,10 @@ public interface IAgentReview
     /// <returns>A JPEG.</returns>
     Task<byte[]> PictureAsync(Guid questionId, MultimediaForEnum place);
 
-    Task<AgentAdviceTaken> AdviseAsync(Guid questionId, string version, AdviceVerdict verdict, string? note, AgentCorrection? correction, IReadOnlyList<AgentClaim> claims);
+    Task<AgentAdviceTaken> AdviseAsync(Guid questionId, string version, AdviceVerdict verdict, string? note, string? forReviewer, AgentCorrection? correction, IReadOnlyList<AgentClaim> claims);
+
+    /// <summary>The same sources with what the pages say; nothing is kept.</summary>
+    Task<IReadOnlyList<ClaimSource>> TryAsync(IReadOnlyList<AgentSource> sources);
 }
 
 public interface ISourceChecker

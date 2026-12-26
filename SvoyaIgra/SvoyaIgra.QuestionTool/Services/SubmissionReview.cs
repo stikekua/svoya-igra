@@ -74,7 +74,7 @@ public sealed class SubmissionReview(SubmissionReader reader, BotMedia botMedia,
         });
     }
 
-    public async Task<AgentAdviceTaken> AdviseAsync(Guid questionId, string version, AdviceVerdict verdict, string? note, AgentCorrection? correction, IReadOnlyList<AgentClaim> claims)
+    public async Task<AgentAdviceTaken> AdviseAsync(Guid questionId, string version, AdviceVerdict verdict, string? note, string? forReviewer, AgentCorrection? correction, IReadOnlyList<AgentClaim> claims)
     {
         if (!Enum.IsDefined(verdict) || claims.Any(c => c == null || !Enum.IsDefined(c.Kind) || !Enum.IsDefined(c.Result))) throw new AgentRefusedException("Такого итога нет");
         var (question, versionNow) = await FindAsync(questionId);
@@ -86,17 +86,25 @@ public sealed class SubmissionReview(SubmissionReader reader, BotMedia botMedia,
         var problems = corrected == now ? [] : QuestionCheck.ProblemsOf(TopicDifficulty.Round, corrected.Type, corrected.Level, corrected.Text, corrected.Answer).Select(p => $"исправленный вопрос: {p}").ToList();
         var said = claims.Select(c => new Claim(c.Kind, c.Text ?? "", c.Result, (c.Sources ?? []).Select(s => new ClaimSource(s.Url ?? "", s.Quote ?? "")).ToList())).ToList();
         var isUnseen = await ui.RunAsync(() => Task.FromResult(SubmissionCheck.FilesOf(question).Any(f => !_seen.Contains((version, f.For)))));
-        problems.AddRange(AdviceRules.ProblemsOf(verdict, note, said, isUnseen));
-        if (note?.Trim().Length > MaxNote) problems.Add($"замечание длиннее {MaxNote} символов");
+        problems.AddRange(AdviceRules.ProblemsOf(verdict, note, forReviewer, said, isUnseen));
+        if (note?.Trim().Length > MaxNote || forReviewer?.Trim().Length > MaxNote) problems.Add($"замечание длиннее {MaxNote} символов");
         if (problems.Count > 0) throw new AgentRefusedException(string.Join("; ", problems));
 
         var (settled, found) = AdviceRules.Settle(verdict, await sources.CheckAsync(said));
         return await ui.RunAsync(() =>
         {
-            advices.Put(new Advice(questionId, version, settled, note?.Trim() ?? "", corrected == now ? null : corrected, found, DateTime.Now));
+            advices.Put(new Advice(questionId, version, settled, note?.Trim() ?? "", forReviewer?.Trim() ?? "", corrected == now ? null : corrected, found, DateTime.Now));
             return Task.FromResult(new AgentAdviceTaken(settled, found));
         });
     }
+
+    public async Task<IReadOnlyList<ClaimSource>> TryAsync(IReadOnlyList<AgentSource> tried)
+    {
+        if (tried.Count is 0 or > MaxTried || tried.Any(s => s == null || AdviceRules.SiteOf(s.Url) == null)) throw new AgentRefusedException($"От 1 до {MaxTried} источников, полный адрес https");
+        return (await sources.CheckAsync([new Claim(ClaimKind.Fact, "", ClaimResult.Unclear, tried.Select(s => new ClaimSource(s.Url, s.Quote ?? "")).ToList())]))[0].Sources;
+    }
+
+    private const int MaxTried = 8;
 
     /// <summary>What the bot keeps of a note.</summary>
     private const int MaxNote = 1000;

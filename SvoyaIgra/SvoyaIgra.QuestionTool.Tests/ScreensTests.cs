@@ -80,15 +80,15 @@ public sealed class ScreensTests
             FakeSubmissions.Question(null, 2), FakeSubmissions.Question("Ещё вопрос", 3));
         bot.Topic("Море", TopicState.Submitted, FakeSubmissions.Question("Самое солёное море?", 1));
         var advices = FakeBank.NoAdvices();
-        void Advise(BotQuestion q, AdviceVerdict verdict, string note, Correction? correction) => advices.Put(new Advice(q.Id, SubmissionCheck.VersionOf(q), verdict, note, correction,
+        void Advise(BotQuestion q, AdviceVerdict verdict, string note, string remark, Correction? correction) => advices.Put(new Advice(q.Id, SubmissionCheck.VersionOf(q), verdict, note, remark, correction,
         [
             new Claim(ClaimKind.Answer, "Самое солёное из морей — Красное: 41 промилле", ClaimResult.Confirmed,
                 [new ClaimSource("https://ru.wikipedia.org/wiki/x", "Красное море является самым солёным морем Мирового океана", QuoteCheck.Found), new ClaimSource("https://www.britannica.com/x", "the saltiest sea of the world ocean", QuoteCheck.Unreachable)]),
             new Claim(ClaimKind.OnlyAnswer, "Мёртвое море — озеро, но его назовут: стоит уточнить", ClaimResult.Unclear, []),
             new Claim(ClaimKind.Fact, "Мёртвое море солонее", ClaimResult.Refuted, [new ClaimSource("https://example.org/y", "такой цитаты на странице нет совсем", QuoteCheck.Missing)]),
         ], DateTime.Now));
-        Advise(bot.Topics[1].Questions[0], AdviceVerdict.Unsure, "Проверьте, примем ли «Мёртвое море»", null);
-        Advise(bot.Topics[0].Questions[2], AdviceVerdict.Fix, "Уточните вопрос, пожалуйста", new Correction(QuestionType.Text, QuestionDifficulty.Level4, "Ещё вопрос, но понятнее?", bot.Topics[0].Questions[2].Answer));
+        Advise(bot.Topics[1].Questions[0], AdviceVerdict.Unsure, "", "Проверьте, примем ли «Мёртвое море»", null);
+        Advise(bot.Topics[0].Questions[2], AdviceVerdict.Fix, "Уточните вопрос, пожалуйста", "Источники спорят о дате", new Correction(QuestionType.Text, QuestionDifficulty.Level4, "Ещё вопрос, но понятнее?", bot.Topics[0].Questions[2].Answer));
         var submissions = new SubmissionsViewModel(bot, new BotMedia(store), new QuestionMedia(store), state, _bank, advices, new FakeDialogs(), _errors);
         var dialogs = new FakeDialogs();
         var agents = _bank.Agents(state, store, _errors, questions.Card.Edit, new UiThread(Dispatcher.CurrentDispatcher), dialogs, drafts);

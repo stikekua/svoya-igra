@@ -77,7 +77,6 @@ public partial class SubmissionRow : ObservableObject
         (Text, Answer) = (c.Text, c.Answer);
         Type = SubmissionsViewModel.AllTypes.FirstOrDefault(t => t.Value == c.Type) ?? new Option<QuestionType>(c.Type, BankCounts.TypeName(c.Type));
         Level = SubmissionsViewModel.AllLevels.FirstOrDefault(l => l.Value == c.Level) ?? Level;
-        // The other notes are for the reviewer, not for the author.
         Note = advice.Verdict is AdviceVerdict.Fix or AdviceVerdict.Reject ? advice.Note : "";
     }
 

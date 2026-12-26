@@ -83,7 +83,7 @@ public sealed class AgentReviewTests : IAsyncLifetime
     private static readonly object[] Proved = [Claimed(urls: [A, B]), Claimed("OnlyAnswer")];
 
     private (string, object?)[] Advice(BotQuestion q, string verdict, object[] claims, string? note = null, object? correction = null, string? version = null) =>
-        [("questionId", q.Id), ("version", version ?? SubmissionCheck.VersionOf(q)), ("verdict", verdict), ("claims", claims), ("note", note), ("correction", correction)];
+        [("questionId", q.Id), ("version", version ?? SubmissionCheck.VersionOf(q)), ("verdict", verdict), ("claims", claims), ("note", note), ("forReviewer", verdict == "Unsure" ? note : null), ("correction", correction)];
 
     private BotQuestion Now(BotQuestion q) => _bot.Topics.SelectMany(t => t.Questions).Single(x => x.Id == q.Id);
 
@@ -147,6 +147,18 @@ public sealed class AgentReviewTests : IAsyncLifetime
         // With a better source it is good after all.
         await CallAsync("advise_submission", Advice(q, "Good", [Claimed(urls: [A, "https://c.net/x"]), Claimed("OnlyAnswer")]));
         Assert.Equal(AdviceVerdict.Good, _advices.Of(q, SubmissionCheck.VersionOf(q))!.Verdict);
+    }
+
+    [Fact]
+    public async Task Quotes_can_be_tried_without_an_advice()
+    {
+        _sources.Without.Add(B);
+
+        var tried = await CallAsync("try_quotes", ("sources", new[] { new { url = A, quote = "one" }, new { url = B, quote = "two" } }));
+
+        Assert.Equal(["Found", "Missing"], tried.EnumerateArray().Select(s => s.GetProperty("check").GetString()));
+        Assert.Contains("https", await AskAsync("try_quotes", true, ("sources", new[] { new { url = "file:///c:/x", quote = "one" } })));
+        Assert.False(File.Exists(_path));
     }
 
     [Fact]
@@ -214,7 +226,7 @@ public sealed class AgentReviewTests : IAsyncLifetime
     [Fact]
     public void Two_copies_of_the_program_keep_each_others_advices()
     {
-        Advice Of(BotQuestion q) => new(q.Id, SubmissionCheck.VersionOf(q), AdviceVerdict.Good, "", null, [], DateTime.Now);
+        Advice Of(BotQuestion q) => new(q.Id, SubmissionCheck.VersionOf(q), AdviceVerdict.Good, "", "", null, [], DateTime.Now);
         var (one, two) = (FakeSubmissions.Question("Q1"), FakeSubmissions.Question("Q2"));
         var other = new AdviceStore(_path); // started before there was any
         _advices.Put(Of(one));

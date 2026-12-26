@@ -9,8 +9,10 @@ namespace SvoyaIgra.QuestionTool.Services;
 
 /// <summary>What an agent said about a question of the bot.</summary>
 /// <param name="Version">Of the question it looked at (<see cref="SubmissionCheck.VersionOf"/>): it says nothing about another one.</param>
+/// <param name="Note">For the author of the question; the reviewer may send it.</param>
+/// <param name="Remark">For the reviewer alone.</param>
 /// <param name="Correction">The whole question as it should be; null: as it is.</param>
-public sealed record Advice(Guid QuestionId, string Version, AdviceVerdict Verdict, string Note, Correction? Correction, IReadOnlyList<Claim> Claims, DateTime At);
+public sealed record Advice(Guid QuestionId, string Version, AdviceVerdict Verdict, string Note, string Remark, Correction? Correction, IReadOnlyList<Claim> Claims, DateTime At);
 
 /// <summary>The advices that wait for the reviewer: a file of this user on this PC, because looking the facts up takes long. Belongs to the thread of the window.</summary>
 public sealed class AdviceStore
@@ -36,7 +38,7 @@ public sealed class AdviceStore
         {
             var read = new Dictionary<Guid, Advice>();
             foreach (var advice in JsonSerializer.Deserialize<List<Advice?>>(File.ReadAllText(_path), Json) ?? [])
-                if (advice is { Version: not null, Note: not null, Claims: not null }) read[advice.QuestionId] = advice;
+                if (advice is { Version: not null, Note: not null, Remark: not null, Claims: not null }) read[advice.QuestionId] = advice;
             _advices = read;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)

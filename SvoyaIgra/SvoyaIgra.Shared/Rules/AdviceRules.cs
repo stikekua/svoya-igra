@@ -56,10 +56,13 @@ public static class AdviceRules
 
     /// <summary>Why the advice is not taken; empty: it is.</summary>
     /// <param name="unseenFiles">The question has a picture the agent did not look at, or a file it cannot look at.</param>
-    public static IReadOnlyList<string> ProblemsOf(AdviceVerdict verdict, string? note, IReadOnlyList<Claim> claims, bool unseenFiles)
+    /// <param name="note">For the author of the question.</param>
+    /// <param name="remark">For the reviewer alone.</param>
+    public static IReadOnlyList<string> ProblemsOf(AdviceVerdict verdict, string? note, string? remark, IReadOnlyList<Claim> claims, bool unseenFiles)
     {
         var problems = new List<string>();
-        if (verdict != AdviceVerdict.Good && string.IsNullOrWhiteSpace(note)) problems.Add("нужно замечание: что исправить, почему нет или что проверить самому");
+        if (verdict is AdviceVerdict.Fix or AdviceVerdict.Reject && string.IsNullOrWhiteSpace(note)) problems.Add("нужно замечание автору (note): что исправить или почему нет");
+        if (verdict == AdviceVerdict.Unsure && string.IsNullOrWhiteSpace(remark)) problems.Add("нужно замечание ревизору (forReviewer): что проверить самому");
         // What is not wanted for another reason, a repeat for example, needs no proof.
         if (verdict != AdviceVerdict.Reject && claims.All(c => c.Kind != ClaimKind.Answer)) problems.Add($"нет утверждения {nameof(ClaimKind.Answer)}: верен ли ответ");
         if (claims.Count > MaxClaims) problems.Add($"утверждений больше {MaxClaims}");

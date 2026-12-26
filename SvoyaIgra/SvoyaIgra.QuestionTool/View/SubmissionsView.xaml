@@ -212,7 +212,28 @@
                                             <fa:IconImage Icon="{Binding Icon}" Width="18" Height="18" Foreground="{StaticResource color4}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                             <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource textColor}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                         </DockPanel>
-                                        <TextBlock Text="{Binding Note}" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource textColor}" Margin="0,8,0,0"/>
+                                        <TextBlock Text="{Binding Remark}" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource textColor}" Margin="0,8,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Remark}" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Note}" FontSize="14" TextWrapping="Wrap" Foreground="{StaticResource textColor}" Margin="0,8,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Note}" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                         <ItemsControl ItemsSource="{Binding Changes}" Focusable="False">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
