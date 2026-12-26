@@ -93,7 +93,7 @@ public static class DatabaseCopier
         }
 
         await Table<Author>("QBank.Author", x => $"{x.Id}|{x.Name}");
-        await Table<Topic>("QBank.Topic", x => $"{x.Id}|{x.Name}|{x.Lang}|{(int)x.Difficulty}");
+        await Table<Topic>("QBank.Topic", x => $"{x.Id}|{x.Name}|{x.Lang}|{(int)x.Difficulty}|{(int)x.Rounds}");
         await Table<Question>("QBank.Question", x =>
             $"{x.Id}|{x.TopicId}|{x.AuthorId}|{(int)x.Type}|{(int)x.Difficulty}|{x.MultimediaId}|{x.Text}|{x.Answer}");
         // PostgreSQL keeps microseconds, SQL Server datetime2 keeps 100 ns: compare at microsecond precision.

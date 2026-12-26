@@ -71,6 +71,7 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
         }
         var filmy = await seed.RoundTopicAsync("Фильмы", "ru");
         await seed.FinalTopicAsync("Final", "en");
+        await seed.RoundTopicForAsync(SvoyaIgra.Shared.Entities.TopicRounds.SecondOrThird, "Late");
 
         await using var context = db.CreateContext();
         // People with a gap in Ids too; one of them writes questions.
