@@ -318,7 +318,13 @@ public partial class QuestionCardViewModel : ObservableObject
     private Task UndoAsync()
     {
         var (question, former) = (Question!, _former.Peek() ?? MultimediaIds.Empty);
-        return AloneAsync(question, () => SwitchAsync(question, _ => Task.FromResult(former), isUndo: true));
+        return AloneAsync(question, async () =>
+        {
+            // The screen «Медиа» deletes what nobody uses, and that is what was here before.
+            if (!MultimediaIds.IsEmpty(former) && (await _media.ListAsync(former)).Count == 0)
+                throw new MediaRefusedException("Прежние файлы удалены, вернуть их нельзя");
+            await SwitchAsync(question, _ => Task.FromResult(former), isUndo: true);
+        });
     }
 
     private bool HasMedia() => Question?.MultimediaId != null;

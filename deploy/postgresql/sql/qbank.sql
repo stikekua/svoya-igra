@@ -142,20 +142,22 @@ START TRANSACTION;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226092300_AddSibotReview') THEN
+    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226094409_AddSibotReview') THEN
     ALTER TABLE "QBank"."Author" ADD "ExternalId" bigint;
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226092300_AddSibotReview') THEN
+    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226094409_AddSibotReview') THEN
     CREATE TABLE "QBank"."SibotReview" (
         "SibotQuestionId" uuid NOT NULL,
         "SibotTopicId" uuid NOT NULL,
         "ContentHash" character varying(64) NOT NULL,
         "Status" integer NOT NULL,
         "QuestionId" integer,
+        "FilesSeenAt" timestamp with time zone,
+        "FilesTakenAt" timestamp with time zone,
         "ReviewedAt" timestamp with time zone NOT NULL,
         "Note" character varying(1000),
         CONSTRAINT "PK_SibotReview" PRIMARY KEY ("SibotQuestionId"),
@@ -166,23 +168,23 @@ END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226092300_AddSibotReview') THEN
+    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226094409_AddSibotReview') THEN
     CREATE UNIQUE INDEX "IX_Author_ExternalId" ON "QBank"."Author" ("ExternalId");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226092300_AddSibotReview') THEN
+    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226094409_AddSibotReview') THEN
     CREATE INDEX "IX_SibotReview_QuestionId" ON "QBank"."SibotReview" ("QuestionId");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226092300_AddSibotReview') THEN
+    IF NOT EXISTS(SELECT 1 FROM "QBank"."__EFMigrationsHistory" WHERE "MigrationId" = '20261226094409_AddSibotReview') THEN
     INSERT INTO "QBank"."__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261226092300_AddSibotReview', '10.0.16');
+    VALUES ('20261226094409_AddSibotReview', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;

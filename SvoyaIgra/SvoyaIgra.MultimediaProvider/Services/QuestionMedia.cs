@@ -95,9 +95,8 @@ public sealed partial class QuestionMedia(IMultimediaStore store)
         foreach (var (id, place, name) in files.Where(f => QuestionFiles.MaxFiles(type, f.For) > 0))
         {
             if (!QuestionFiles.Accepts(type, place, KindOf(name))) throw new MediaRefusedException($"{name}: сюда нужен файл другого вида ({Expected(type, place)})");
-            await source.ListAsync(id, cancellationToken); // a cached copy of an earlier file must not be taken for this one
-            parts.AddRange(Named(type, place, [(name, () => source.GetMultimediaPath(id, place, name) is { } path && File.Exists(path) ? File.OpenRead(path)
-                : throw new IOException($"Файл {name} не читается из хранилища бота"))]));
+            var path = await Task.Run(() => source.FetchAsync(id, place, name, cancellationToken), cancellationToken) ?? throw new IOException($"Файла {name} нет в хранилище бота");
+            parts.AddRange(Named(type, place, [(name, () => File.OpenRead(path))]));
         }
         return await BuildAsync(parts, cancellationToken);
     }

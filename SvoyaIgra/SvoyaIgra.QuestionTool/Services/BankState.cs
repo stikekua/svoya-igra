@@ -38,7 +38,7 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
     /// <summary>Questions a game had another text for, which the bank does not have.</summary>
     public IReadOnlySet<int> Patched { get; private set; } = new HashSet<int>();
 
-    /// <summary>Ids of the questions without a file the game can show; null while the check runs and after it failed.</summary>
+    /// <summary>Ids of the questions without a file the game can show; null until the first check ends and after one failed. While a new one runs it is what the last one found.</summary>
     public IReadOnlySet<int>? WithoutMedia { get; private set; }
 
     public bool MediaCheckFailed { get; private set; }

@@ -88,6 +88,11 @@ public sealed class TempStore : IMultimediaStore, IDisposable
         Fetches?.Invoke(multimediaId);
         return _store.GetMultimediaPath(multimediaId, multimediaFor, fileName);
     }
+    /// <summary>The server does not send the files, though it lists them.</summary>
+    public Exception? FetchFails { get; set; }
+    public Task<string?> FetchAsync(string multimediaId, MultimediaForEnum multimediaFor, string fileName, CancellationToken cancellationToken = default) =>
+        FetchFails != null ? throw FetchFails : _store.FetchAsync(multimediaId, multimediaFor, fileName, cancellationToken);
+
     public string CreateMultimedia() => _store.CreateMultimedia();
     public IEnumerable<(MultimediaForEnum, string)> ListMultimedia(string multimediaId) => _store.ListMultimedia(multimediaId);
     public string? GetFolderPath(string multimediaId) => _store.GetFolderPath(multimediaId);

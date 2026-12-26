@@ -35,7 +35,7 @@ namespace SvoyaIgra.QuestionTool
             {
                 services.AddSvoyaIgraDb(config);
                 services.AddSubmissions(config);
-                services.AddSingleton(_ => new BotMedia(MultimediaStoreServiceExtension.CreateStore(config, "SibotMedia")));
+                services.AddSingleton(_ => CreateBotMedia(config));
 
                 services.ConfigureAppOptions(config);
                 services.AddDiRegistration(config);
@@ -65,6 +65,20 @@ namespace SvoyaIgra.QuestionTool
                 // Register all the Windows of the applications.
                 services.AddTransient<MainWindow>();
             }).Build();
+        }
+
+        /// <summary>Only one screen needs them: a mistake in their settings is said there and does not stop the program.</summary>
+        private static BotMedia CreateBotMedia(IConfiguration config)
+        {
+            try
+            {
+                return MultimediaStoreServiceExtension.CreateStore(config, "SibotMedia") is { } store ? new BotMedia(store)
+                    : new BotMedia(null, "медиа бота не настроены (SibotMedia в .env)");
+            }
+            catch (Exception e)
+            {
+                return new BotMedia(null, $"медиа бота настроены неверно: {e.Message}");
+            }
         }
 
         protected override async void OnStartup(StartupEventArgs e)

@@ -189,6 +189,12 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<DateTime?>("FilesSeenAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FilesTakenAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Note")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");

@@ -81,7 +81,7 @@ public sealed class DatabaseCopierTests(SqlServerTestDatabase sqlServer, Postgre
         await context.SaveChangesAsync();
         context.Remove(people[0]);
         (await context.Set<Author>().SingleAsync(a => a.Id == authorId)).ExternalId = 777_000_000_001;
-        context.Add(new SibotReview { SibotQuestionId = Guid.NewGuid(), SibotTopicId = Guid.NewGuid(), ContentHash = "abc", Status = 1, ReviewedAt = DateTime.UtcNow.AddTicks(3),
+        context.Add(new SibotReview { SibotQuestionId = Guid.NewGuid(), SibotTopicId = Guid.NewGuid(), ContentHash = "abc", Status = 1, ReviewedAt = DateTime.UtcNow.AddTicks(3), FilesSeenAt = DateTime.UtcNow.AddTicks(7),
             QuestionId = await context.Set<Question>().Select(q => q.Id).FirstAsync() });
         context.Add(new SibotReview { SibotQuestionId = Guid.NewGuid(), SibotTopicId = Guid.NewGuid(), ContentHash = "def", Status = 2, ReviewedAt = DateTime.UtcNow, Note = "Нет" });
         await context.SaveChangesAsync();

@@ -75,6 +75,9 @@ public class MultimediaStore: IMultimediaStore
         return questionList.Union(answerList);
     }
 
+    public Task<string?> FetchAsync(string multimediaId, MultimediaForEnum multimediaFor, string fileName, CancellationToken cancellationToken = default) =>
+        Task.FromResult(GetMultimediaPath(multimediaId, multimediaFor, fileName) is { } path && File.Exists(path) ? path : null);
+
     public Task<IReadOnlyList<StoredFolder>> ListFoldersAsync(CancellationToken cancellationToken = default) => Task.Run<IReadOnlyList<StoredFolder>>(() =>
         new DirectoryInfo(_multimediaStoreOptions.RootPath).GetDirectories().Where(d => Guid.TryParse(d.Name, out _)).Select(folder =>
         {

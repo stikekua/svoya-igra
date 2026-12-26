@@ -12,6 +12,10 @@ public class SibotReview
     /// <summary>The question of the bank it became; null: rejected, or deleted from the bank since.</summary>
     public int? QuestionId { get; set; }
     public Question? Question { get; set; }
+    /// <summary>The date of its newest file in the store of the bot as it was when this was decided; a newer one means that its author replaced it.</summary>
+    public DateTime? FilesSeenAt { get; set; }
+    /// <summary>The same of the files the bank has: those of a rejected change were seen and not taken.</summary>
+    public DateTime? FilesTakenAt { get; set; }
     public DateTime ReviewedAt { get; set; }
     public string? Note { get; set; }
 }

@@ -22,6 +22,7 @@ public partial class MainViewModel : ObservableObject
     private MenuItemViewModel _current;
 
     private readonly QuestionsViewModel _questions;
+    private readonly SubmissionsViewModel _submissions;
 
     public IReadOnlyList<MenuItemViewModel> Menu { get; }
 
@@ -31,7 +32,7 @@ public partial class MainViewModel : ObservableObject
         TopicsViewModel topics, AuthorsViewModel authors, ImportViewModel import, MediaViewModel media, SubmissionsViewModel submissions)
     {
         Errors = errors;
-        _questions = questions;
+        (_questions, _submissions) = (questions, submissions);
         Menu =
         [
             new(Screen.Summary, "Сводка", IconChar.Home, summary),
@@ -51,8 +52,8 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ShowAsync(MenuItemViewModel item) => OpenAsync(item.Screen, null);
 
-    /// <summary>False the first time while a question is not saved.</summary>
-    public bool MayClose() => _questions.MayClose();
+    /// <summary>False the first time while a question is not saved or a correction of one from the bot would be lost.</summary>
+    public bool MayClose() => _questions.MayClose() && _submissions.MayClose();
 
     private Task OpenAsync(Screen screen, QuestionFilter? filter)
     {

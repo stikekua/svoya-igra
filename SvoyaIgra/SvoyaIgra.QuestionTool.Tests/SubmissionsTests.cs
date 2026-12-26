@@ -42,13 +42,13 @@ public sealed class FakeSubmissions(FakeBank bank) : ISubmissionService
         if (bank.Topics.FindIndex(t => a.TopicId == null ? t.Name == a.TopicName : t.Id == a.TopicId) is >= 0 and var i)
             bank.Topics[i] = bank.Topics[i] with { Questions = [.. bank.Topics[i].Questions, question with { TopicId = bank.Topics[i].Id }] };
         else bank.Topic(a.TopicName, a.Topic.Lang, questions: question);
-        Set(a.Question.Id, q => q with { Status = SubmissionStatus.Approved, BankQuestionId = question.Id, ReviewedAt = DateTime.UtcNow });
+        Set(a.Question.Id, q => q with { Status = SubmissionStatus.Approved, BankQuestionId = question.Id, ReviewedAt = DateTime.UtcNow, FilesSeenAt = a.FilesAt, FilesTakenAt = a.MultimediaId == null ? q.FilesTakenAt : a.FilesAt });
         return Task.FromResult(question.Id);
     }
 
-    public Task RejectAsync(BotTopic topic, BotQuestion question, string? note)
+    public Task RejectAsync(BotTopic topic, BotQuestion question, string? note, DateTime? filesAt = null)
     {
-        Set(question.Id, q => q with { Status = SubmissionStatus.Rejected, Note = note, ReviewedAt = DateTime.UtcNow });
+        Set(question.Id, q => q with { Status = SubmissionStatus.Rejected, Note = note, ReviewedAt = DateTime.UtcNow, FilesSeenAt = filesAt });
         return Task.CompletedTask;
     }
 
@@ -76,7 +76,7 @@ public sealed class SubmissionsTests : IDisposable
         _botStore.Dispose();
     }
 
-    private SubmissionsViewModel Screen(bool hasMedia = true) => new(_bot, new BotMedia(hasMedia ? _botStore : null), new QuestionMedia(_store),
+    private SubmissionsViewModel Screen(bool hasMedia = true) => new(_bot, new BotMedia(hasMedia ? _botStore : null, hasMedia ? "" : "SibotMedia не настроены"), new QuestionMedia(_store),
         new BankState(_bank, _bank, _store, _errors), new Navigator { Handler = (_, f) => { _opened = f; return Task.CompletedTask; } }, _errors);
 
     private async Task<SubmissionsViewModel> OpenedAsync(bool hasMedia = true)
@@ -181,7 +181,8 @@ public sealed class SubmissionsTests : IDisposable
 
         await screen.ApproveTopicCommand.ExecuteAsync(null);
 
-        Assert.Equal("Тема занята", _errors.Text);
+        Assert.Contains("Тема занята", _errors.Text);
+        Assert.Contains("Q2 answer", _errors.Text); // which one
         Assert.Equal(["Q2"], Assert.Single(screen.Topics).Shown.Select(r => r.Text));
     }
 
@@ -221,7 +222,7 @@ public sealed class SubmissionsTests : IDisposable
         var question = FakeSubmissions.Question("New text", type: QuestionType.Picture, media: folder);
         _bot.Topic("Кино", question);
         var old = _bank.Topic("Кино", questions: _bank.Question("Old text", media: _store.Folder("Question/own.bmp"), type: QuestionType.Picture, answer: "Old")).Questions[0];
-        _bot.Set(question.Id, q => q with { Status = SubmissionStatus.Changed, BankQuestionId = old.Id, ReviewedAt = DateTime.UtcNow.AddHours(1) });
+        _bot.Set(question.Id, q => q with { Status = SubmissionStatus.Changed, BankQuestionId = old.Id, FilesSeenAt = DateTime.UtcNow.AddHours(1), FilesTakenAt = DateTime.UtcNow.AddHours(1) });
         var screen = await OpenedAsync();
 
         Assert.True(screen.Selected!.IsUpdate);
@@ -237,13 +238,114 @@ public sealed class SubmissionsTests : IDisposable
         var question = FakeSubmissions.Question("Q", type: QuestionType.Picture, media: _botStore.Folder("Question/question.bmp"));
         _bot.Topic("Кино", question);
         var old = _bank.Topic("Кино", questions: _bank.Question("Q", type: QuestionType.Picture)).Questions[0];
-        _bot.Set(question.Id, q => q with { Status = SubmissionStatus.Approved, BankQuestionId = old.Id, ReviewedAt = DateTime.UtcNow.AddHours(-1) });
+        _bot.Set(question.Id, q => q with { Status = SubmissionStatus.Approved, BankQuestionId = old.Id, FilesSeenAt = DateTime.UtcNow.AddHours(-1), FilesTakenAt = DateTime.UtcNow.AddHours(-1) });
 
         var screen = await OpenedAsync();
 
         Assert.Equal(SubmissionStatus.Changed, Assert.Single(screen.Topics).Shown[0].Status);
         await screen.ApproveCommand.ExecuteAsync(null);
         Assert.NotNull(Assert.Single(_bot.Approvals).MultimediaId);
+    }
+
+    /// <summary>A question that was corrected when it was approved, with a file.</summary>
+    private (BotQuestion Question, BankQuestionDto InBank) Corrected(DateTime? files, SubmissionStatus status = SubmissionStatus.Approved)
+    {
+        var question = FakeSubmissions.Question("С ашибкой", type: QuestionType.Picture, answer: "A", media: _botStore.Folder("Question/question.bmp"));
+        _bot.Topic("Кино", question);
+        var old = _bank.Topic("Кино", questions: _bank.Question("С ошибкой", type: QuestionType.Picture, answer: "A", media: _store.Folder("Question/q.bmp"))).Questions[0];
+        _bot.Set(question.Id, q => q with { Status = status, BankQuestionId = old.Id, FilesSeenAt = files, FilesTakenAt = files });
+        return (question, old);
+    }
+
+    [Fact]
+    public async Task When_only_the_file_is_new_the_corrected_text_of_the_bank_stays()
+    {
+        Corrected(DateTime.UtcNow.AddHours(-1));
+
+        var screen = await OpenedAsync();
+        Assert.Equal(("С ошибкой", SubmissionStatus.Changed), (screen.Selected!.Text, screen.Selected.Status));
+        Assert.Equal("Одобрить тему: 1", screen.ApproveTopicLabel); // nothing of the bank is lost by it
+        await screen.ApproveCommand.ExecuteAsync(null);
+
+        Assert.Equal("С ошибкой", Assert.Single(_bot.Approvals).Text);
+    }
+
+    [Fact]
+    public async Task Another_text_for_a_question_of_the_bank_is_never_taken_with_the_whole_topic()
+    {
+        Corrected(DateTime.UtcNow.AddHours(1), SubmissionStatus.Changed);
+
+        var screen = await OpenedAsync();
+
+        Assert.Equal("С ашибкой", screen.Selected!.Text);
+        Assert.False(screen.ApproveTopicCommand.CanExecute(null));
+        Assert.True(screen.ApproveCommand.CanExecute(null)); // one by one, with the text of the bank beside it
+    }
+
+    [Fact]
+    public async Task The_files_of_a_rejected_change_are_taken_when_it_is_approved_after_all()
+    {
+        Corrected(DateTime.UtcNow.AddHours(-1));
+        var screen = await OpenedAsync();
+        await screen.RejectCommand.ExecuteAsync(null);
+        Assert.Empty(screen.Topics); // seen: it does not come back by itself
+
+        _bot.Set(_bot.Topics[0].Questions[0].Question.Id, q => q with { Status = SubmissionStatus.Changed }); // taken back
+        screen = await OpenedAsync();
+        await screen.ApproveCommand.ExecuteAsync(null);
+
+        Assert.NotNull(Assert.Single(_bot.Approvals).MultimediaId);
+    }
+
+    [Fact]
+    public async Task A_file_that_does_not_come_is_an_error_and_nothing_is_approved()
+    {
+        _bot.Topic("Кино", FakeSubmissions.Question("Q", type: QuestionType.Picture, media: _botStore.Folder("Question/question.bmp")));
+        var screen = await OpenedAsync();
+        _botStore.FetchFails = new IOException("обрыв");
+
+        await screen.ApproveCommand.ExecuteAsync(null);
+
+        Assert.Contains("обрыв", _errors.Text);
+        Assert.Empty(_bot.Approvals);
+        Assert.Single(screen.Topics);
+    }
+
+    [Fact]
+    public async Task A_file_of_another_kind_is_a_problem_and_does_not_stop_the_others()
+    {
+        _bot.Topic("Кино", FakeSubmissions.Question("V", 1, QuestionType.Video, media: _botStore.Folder("Question/question.bmp")), FakeSubmissions.Question("Q", 2));
+        var screen = await OpenedAsync();
+        Assert.Contains("question.bmp", screen.Selected!.Problems);
+
+        await screen.ApproveTopicCommand.ExecuteAsync(null);
+
+        Assert.Equal(["Q"], _bot.Approvals.Select(a => a.Text));
+        Assert.Null(_errors.Text);
+    }
+
+    [Fact]
+    public async Task A_namesake_with_another_telegram_id_is_not_suggested()
+    {
+        _bank.Author("Анна");
+        _bank.Authors[0].ExternalId = 5;
+        _bot.Topic("Кино", FakeSubmissions.Question("Q"));
+
+        Assert.Equal("Новый автор", (await OpenedAsync()).Topics[0].Author.Name);
+    }
+
+    [Fact]
+    public async Task Corrections_that_would_be_lost_are_said_before_the_program_closes()
+    {
+        _bot.Topic("Кино", FakeSubmissions.Question("Q"));
+        var screen = await OpenedAsync();
+        Assert.True(screen.MayClose());
+
+        screen.Selected!.Text = "Corrected";
+
+        Assert.False(screen.MayClose());
+        Assert.Contains("1", _errors.Text);
+        Assert.True(screen.MayClose()); // the second time it is meant
     }
 
     [Fact]

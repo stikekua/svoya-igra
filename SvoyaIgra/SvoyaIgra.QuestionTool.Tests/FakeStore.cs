@@ -33,6 +33,7 @@ public sealed class FakeStore : IMultimediaStore
     public Task DeleteAsync(string multimediaId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public Stream GetMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => throw new NotSupportedException();
     public string? GetMultimediaPath(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => fileName;
+    public Task<string?> FetchAsync(string multimediaId, MultimediaForEnum multimediaFor, string fileName, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public string CreateMultimedia() => throw new NotSupportedException();
     public Task SaveMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName, Stream fileStream) => throw new NotSupportedException();
     public IEnumerable<(MultimediaForEnum, string)> ListMultimedia(string multimediaId) => throw new NotSupportedException();

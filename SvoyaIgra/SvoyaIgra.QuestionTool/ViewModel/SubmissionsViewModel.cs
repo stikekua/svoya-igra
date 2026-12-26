@@ -11,8 +11,9 @@ using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
-/// <summary>The media of the Telegram bot; null: not configured. Only read.</summary>
-public sealed record BotMedia(IMultimediaStore? Store);
+/// <summary>The media of the Telegram bot. Only read.</summary>
+/// <param name="Problem">Why there is no store.</param>
+public sealed record BotMedia(IMultimediaStore? Store, string Problem = "");
 
 public enum SubmissionFilter { Waiting, Approved, Rejected, All }
 
@@ -100,7 +101,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
             {
                 var inBank = q.BankQuestionId is { } id ? bank.Find(id) : null;
                 var files = FilesOf(q, inBank, folders, mediaProblem);
-                var status = q.Status == SubmissionStatus.Rejected && IsNewer(q, folders) || q.Status == SubmissionStatus.Approved && inBank != null && IsNewer(q, folders)
+                var status = IsNewer(files.Date, q.FilesSeenAt) && (q.Status == SubmissionStatus.Rejected || q.Status == SubmissionStatus.Approved && inBank != null)
                     ? SubmissionStatus.Changed : q.Status;
                 var row = new SubmissionRow(topic, q, status, inBank, inBank == null ? "" : bankTopics[inBank.TopicId], files, similar.GetValueOrDefault(q.Question.Id, []));
                 if (oldRows.TryGetValue(q.Question.Id, out var oldRow)) row.TakeFrom(oldRow);
@@ -119,7 +120,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     private async Task<(IReadOnlyDictionary<string, StoredFolder> Folders, string Problem)> ListMediaAsync(IReadOnlyList<SubmittedTopic> topics)
     {
         var none = new Dictionary<string, StoredFolder>();
-        if (botMedia.Store is not { } store) return (none, "медиа бота не настроены (SibotMedia в .env)");
+        if (botMedia.Store is not { } store) return (none, botMedia.Problem);
         if (!topics.SelectMany(t => t.Questions).SelectMany(q => FilesOf(q.Question)).Any()) return (none, "");
         try
         {
@@ -132,17 +133,23 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         }
     }
 
-    /// <summary>A replaced file keeps its name, and the bot does not say that it was replaced: only the date of the file does.</summary>
-    private static bool IsNewer(SubmittedQuestion q, IReadOnlyDictionary<string, StoredFolder> folders) =>
-        q.ReviewedAt is { } at && FilesOf(q.Question).Any(f => folders.TryGetValue(f.MultimediaId, out var folder) && folder.LastModifiedUtc > at);
+    private static DateTime? DateOf(BotQuestion question, IReadOnlyDictionary<string, StoredFolder> folders) =>
+        FilesOf(question).Select(f => folders.GetValueOrDefault(f.MultimediaId)?.LastModifiedUtc).Max();
+
+    /// <summary>
+    /// A replaced file keeps its name, and the bot does not say that it was replaced: only the date of the file does. The databases
+    /// round it differently.
+    /// </summary>
+    private static bool IsNewer(DateTime? date, DateTime? than) => date != null && (than == null || date > than.Value.AddMilliseconds(1));
 
     private static SubmissionFiles FilesOf(SubmittedQuestion q, BankQuestionDto? inBank, IReadOnlyDictionary<string, StoredFolder> folders, string mediaProblem)
     {
+        var date = DateOf(q.Question, folders);
         string ProblemOf(BotFile? file, string what) => file == null ? ""
             : mediaProblem.Length > 0 ? mediaProblem
             : folders.TryGetValue(file.MultimediaId, out var folder) && folder.Files.Contains((file.For, file.Name)) ? "" : $"{what} нет в хранилище бота";
         return new SubmissionFiles(ProblemOf(q.Question.File, "файла"), ProblemOf(q.Question.AnswerFile, "файла ответа"),
-            inBank == null || inBank.MultimediaId == null || IsNewer(q, folders));
+            inBank == null || inBank.MultimediaId == null || IsNewer(date, q.FilesTakenAt), date);
     }
 
     /// <summary>For every question of the bot: those of the bank and of the bot like it.</summary>
@@ -210,8 +217,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
                 var shown = new List<ShownFile>();
                 foreach (var file in FilesOf(row.Source.Question).Where(f => f.MultimediaId.Length > 0))
                 {
-                    await store.ListAsync(file.MultimediaId); // otherwise an old copy may be shown for a replaced file
-                    if (store.GetMultimediaPath(file.MultimediaId, file.For, file.Name) is { } path && System.IO.File.Exists(path))
+                    if (await store.FetchAsync(file.MultimediaId, file.For, file.Name) is { } path)
                         shown.Add(new ShownFile(file.Name, path, QuestionMedia.KindOf(file.Name)));
                 }
                 return shown;
@@ -224,8 +230,8 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         }
     }
 
-    /// <summary>The questions of the current topic that need nobody's attention.</summary>
-    private List<SubmissionRow> Ready => Current?.Rows.Where(r => CanApprove(r) && r.Files.AnswerProblem.Length == 0).ToList() ?? [];
+    /// <summary>The questions of the current topic that need nobody's attention; a text over one of the bank does.</summary>
+    private List<SubmissionRow> Ready => Current?.Rows.Where(r => CanApprove(r) && !r.ReplacesText && r.Files.AnswerProblem.Length == 0).ToList() ?? [];
 
     public string ApproveTopicLabel => Ready.Count == 0 ? "Одобрить тему" : $"Одобрить тему: {Ready.Count}";
 
@@ -274,30 +280,50 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
     {
         var done = 0;
         Result = "";
+        Files = []; // one that is played could not be fetched anew
         await RunAsync(async () =>
         {
+            var row = rows[0];
             try
             {
-                foreach (var row in rows)
+                foreach (var next in rows)
                 {
+                    row = next;
                     var (topic, question) = (row.Topic, row.Source.Question);
                     // The folder comes first: if the bank refuses, it is one more that nobody uses, on the screen «Медиа».
                     var files = !row.Files.AreNew || botMedia.Store == null ? [] : new[] { (File: question.File, row.Files.QuestionProblem), (File: question.AnswerFile, row.Files.AnswerProblem) }
                         .Where(f => f.File != null && f.Item2.Length == 0).Select(f => (f.File!.MultimediaId, f.File.For, f.File.Name)).ToList();
                     var id = files.Count == 0 ? MultimediaIds.Empty : await media.CopyFromAsync(botMedia.Store!, row.Type.Value, files);
                     var approval = new Approval(topic.Topic, question, topic.Target.Value, topic.NewName, topic.Author.Value, topic.NewAuthorName,
-                        row.Type.Value, row.Level.Value, row.Text, row.Answer, MultimediaIds.IsEmpty(id) ? null : id);
+                        row.Type.Value, row.Level.Value, row.Text, row.Answer, MultimediaIds.IsEmpty(id) ? null : id, row.Files.Date);
                     await Task.Run(() => submissions.ApproveAsync(approval));
                     done++;
                 }
+            }
+            catch (Exception e) when (rows.Count > 1)
+            {
+                throw new InvalidOperationException($"{row.Price}, {row.Answer}: {e.GetBaseException().Message}");
             }
             finally
             {
                 if (done > 0) await LoadAsync();
             }
         });
+        if (Selected != null && Files.Count == 0) Loading = ShowFilesAsync(Selected);
         var left = _all.FirstOrDefault(t => t.Topic.Id == rows[0].Topic.Topic.Id)?.Rows.Count(r => r.IsWaiting) ?? 0;
         Result = $"Одобрено: {done}{(left > 0 ? $", ждут ещё: {left}" : "")}";
+    }
+
+    private DateTime _closeAsked;
+
+    /// <summary>False the first time while corrections would be lost: the user is told and can close again, soon after.</summary>
+    public bool MayClose()
+    {
+        var count = _all.SelectMany(t => t.Rows).Count(r => r.HasEdits);
+        if (count == 0 || DateTime.UtcNow - _closeAsked < TimeSpan.FromSeconds(30)) return true;
+        _closeAsked = DateTime.UtcNow;
+        Errors.Show($"На проверке исправлено и не одобрено вопросов: {count}. Закройте ещё раз, чтобы выйти без этих правок");
+        return false;
     }
 
     private bool CanReject() => !IsBusy && Selected is { IsWaiting: true };
@@ -309,7 +335,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         Result = "";
         return RunAsync(async () =>
         {
-            await submissions.RejectAsync(row.Topic.Topic, row.Source.Question, row.Note);
+            await submissions.RejectAsync(row.Topic.Topic, row.Source.Question, row.Note, row.Files.Date);
             await LoadAsync();
         });
     }

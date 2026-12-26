@@ -53,7 +53,8 @@ public static class DatabaseCopier
         // Score events, played cells and notes were always written in UTC, whatever the source stores.
         foreach (var e in scoreEvents) e.At = ToUtc(e.At, unspecifiedIsLocal: false);
         foreach (var c in cells) c.PlayedAt = ToUtc(c.PlayedAt, unspecifiedIsLocal: false);
-        foreach (var r in reviews) r.ReviewedAt = ToUtc(r.ReviewedAt, unspecifiedIsLocal: false);
+        foreach (var r in reviews)
+            (r.ReviewedAt, r.FilesSeenAt, r.FilesTakenAt) = (ToUtc(r.ReviewedAt, unspecifiedIsLocal: false), ToUtc(r.FilesSeenAt, unspecifiedIsLocal: false), ToUtc(r.FilesTakenAt, unspecifiedIsLocal: false));
         foreach (var n in notes) n.At = ToUtc(n.At, unspecifiedIsLocal: false);
 
         var isSqlServer = target.Database.IsSqlServer();
@@ -102,7 +103,7 @@ public static class DatabaseCopier
         // PostgreSQL keeps microseconds, SQL Server datetime2 keeps 100 ns: compare at microsecond precision.
         await Table<Person>("QBank.Person", x => $"{x.Id}|{x.Name}|{x.AuthorId}");
         await Table<SibotReview>("QBank.SibotReview", x =>
-            $"{x.SibotQuestionId}|{x.SibotTopicId}|{x.ContentHash}|{x.Status}|{x.QuestionId}|{Time(ToUtc(x.ReviewedAt, false))}|{x.Note}");
+            $"{x.SibotQuestionId}|{x.SibotTopicId}|{x.ContentHash}|{x.Status}|{x.QuestionId}|{Time(ToUtc(x.ReviewedAt, false))}|{Time(ToUtc(x.FilesSeenAt, false))}|{Time(ToUtc(x.FilesTakenAt, false))}|{x.Note}");
         await Table<GameSession>("Game.GameSessions", x =>
             $"{x.Id}|{TruncateToMicroseconds(ToUtc(x.CreatedAt, sourceTimesAreLocal)):O}|{x.ParametersConfig}|{x.TopicsConfig}" +
             $"|{x.Name}|{x.HostPersonId}|{Time(ToUtc(x.StartedAt, sourceTimesAreLocal))}|{Time(ToUtc(x.FinishedAt, sourceTimesAreLocal))}" +

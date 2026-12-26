@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FontAwesome.Sharp;
 using SvoyaIgra.Dal.Dto;
+using SvoyaIgra.MultimediaProvider.Services;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.Shared.Constants;
 using SvoyaIgra.Shared.Entities;
@@ -10,8 +11,9 @@ namespace SvoyaIgra.QuestionTool.ViewModel;
 
 /// <summary>What is known of the files of a question in the store of the bot.</summary>
 /// <param name="QuestionProblem">Why the file of the question cannot be had; empty: it can, or there is none.</param>
-/// <param name="AreNew">The bank does not have them: there is no decision yet, or a file is newer than it.</param>
-public sealed record SubmissionFiles(string QuestionProblem, string AnswerProblem, bool AreNew);
+/// <param name="AreNew">The bank does not have them as they are now.</param>
+/// <param name="Date">Of the newest one; null: none, or not known.</param>
+public sealed record SubmissionFiles(string QuestionProblem, string AnswerProblem, bool AreNew, DateTime? Date);
 
 /// <summary>A question of the bot; its fields can be corrected before it goes to the bank.</summary>
 public partial class SubmissionRow : ObservableObject
@@ -38,12 +40,26 @@ public partial class SubmissionRow : ObservableObject
     {
         (Topic, Source, Status, InBank, Files, Similar) = (topic, source, status, inBank, files, similar);
         var q = source.Question;
-        (_text, _answer, _note) = (q.Text ?? "", q.Answer, source.Note ?? "");
-        _type = SubmissionsViewModel.AllTypes.First(t => t.Value == q.Type);
+        // Where the author changed nothing but a file, the texts the user corrected are those of the bank.
+        (_text, _answer, var type) = inBank != null && source.Status == SubmissionStatus.Approved ? (inBank.Text, inBank.Answer, inBank.Type)
+            : (string.IsNullOrWhiteSpace(q.Text) ? inBank?.Text ?? "" : q.Text, q.Answer, q.Type);
+        _note = source.Note ?? "";
+        _type = SubmissionsViewModel.AllTypes.FirstOrDefault(t => t.Value == type) ?? new Option<QuestionType>(type, BankCounts.TypeName(type));
         var level = inBank?.Difficulty ?? (QuestionDifficulty)q.Level;
         _level = SubmissionsViewModel.AllLevels.FirstOrDefault(l => l.Value == level) ?? new Option<QuestionDifficulty>(level, BankCounts.PriceOf(level));
         BankVersion = inBank == null ? "" : $"Сейчас в базе, «{bankTopic}», {BankCounts.PriceOf(inBank.Difficulty)}:\n{inBank.Text}\nОтвет: {inBank.Answer}";
+        _before = Now;
     }
+
+    private readonly (string, string, string, QuestionType, QuestionDifficulty) _before;
+
+    private (string, string, string, QuestionType, QuestionDifficulty) Now => (Text, Answer, Note, Type.Value, Level.Value);
+
+    /// <summary>The user corrected something or wrote a reason.</summary>
+    public bool HasEdits => Now != _before;
+
+    /// <summary>Approving it puts another text or type over the one of the bank.</summary>
+    public bool ReplacesText => InBank != null && (Text.Trim(), Answer.Trim(), Type.Value) != (InBank.Text.Trim(), InBank.Answer.Trim(), InBank.Type);
 
     public Option<QuestionType> Type
     {
@@ -90,7 +106,11 @@ public partial class SubmissionRow : ObservableObject
             {
                 if (Files.QuestionProblem.Length > 0) problems.Add(Files.QuestionProblem);
                 else if (Source.Question.File == null && QuestionFiles.NeedsQuestionFile(Type.Value)) problems.Add("в боте нет файла вопроса");
+                if (Source.Question.File is { } file && !QuestionFiles.Accepts(Type.Value, MultimediaForEnum.Question, QuestionMedia.KindOf(file.Name)))
+                    problems.Add($"файл {file.Name} не подходит к этому типу вопроса");
             }
+            if (Source.Question.AnswerFile is { } answer && !QuestionFiles.Accepts(Type.Value, MultimediaForEnum.Answer, QuestionMedia.KindOf(answer.Name)))
+                problems.Add($"игра не покажет файл ответа {answer.Name}");
             return string.Join("; ", problems);
         }
     }
@@ -98,7 +118,7 @@ public partial class SubmissionRow : ObservableObject
     /// <summary>What the user corrected stays when the screen is read again, unless the bot has something else now.</summary>
     public void TakeFrom(SubmissionRow old)
     {
-        if (old.Source.Question.Hash != Source.Question.Hash || old.Status != Status) return;
+        if (!old.HasEdits || old.Source.Question.Hash != Source.Question.Hash || old.Status != Status) return;
         (Text, Answer, Note, Type) = (old.Text, old.Answer, old.Note, old.Type);
         if (!IsUpdate) Level = old.Level;
     }
@@ -138,8 +158,10 @@ public partial class SubmissionTopic : ObservableObject
         (_newName, _newAuthorName) = (Topic.Name.Trim(), Topic.AuthorName.Trim());
         Targets = [new(null, "Новая тема"), .. bank.Where(t => t.Difficulty == TopicDifficulty.Round && t.Lang == Topic.Lang).Select(t => new Option<int?>(t.Id, t.Name))];
         Authors = [new(null, "Новый автор"), .. authors.Select(a => new Option<int?>(a.Id, a.Name))];
+        // Another person of the same name has another Telegram Id.
+        var namesakes = authors.Where(a => a.ExternalId is { } id && id != Topic.AuthorTelegramId).Select(a => a.Id).ToHashSet();
         _target = Default(Targets, source.BankTopicId, NewName);
-        _author = Default(Authors, source.BankAuthorId, NewAuthorName);
+        _author = Default([Authors[0], .. Authors.Where(a => a.Value != null && !namesakes.Contains(a.Value.Value))], source.BankAuthorId, NewAuthorName);
         (_defaultTarget, _defaultAuthor) = (_target.Value, _author.Value);
     }
 

@@ -59,6 +59,25 @@ public sealed class S3MultimediaStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_fetched_file_is_the_one_of_the_server_or_an_error_but_never_an_old_copy()
+    {
+        var id = Guid.NewGuid().ToString();
+        await _s3.PutAsync($"{id}/Question/q.png", "old content");
+        using var store = _s3.CreateStore();
+        Assert.Equal("old content", await File.ReadAllTextAsync((await store.FetchAsync(id, MultimediaForEnum.Question, "q.png"))!));
+        Assert.Null(await store.FetchAsync(id, MultimediaForEnum.Answer, "q.png"));
+
+        await Task.Delay(1100); // S3 times have whole seconds
+        await _s3.PutAsync($"{id}/Question/q.png", "new content");
+        using (File.Open(Path.Combine(_s3.CacheRoot, id, "Question", "q.png"), FileMode.Open, FileAccess.Read, FileShare.Read)) // it is being played
+            await Assert.ThrowsAnyAsync<Exception>(() => store.FetchAsync(id, MultimediaForEnum.Question, "q.png"));
+        Assert.Equal("new content", await File.ReadAllTextAsync((await store.FetchAsync(id, MultimediaForEnum.Question, "q.png"))!));
+
+        using var offline = _s3.CreateOfflineStore();
+        await Assert.ThrowsAnyAsync<Exception>(() => offline.FetchAsync(id, MultimediaForEnum.Question, "q.png"));
+    }
+
+    [Fact]
     public async Task Prefetch_replaces_a_cached_file_that_changed_in_the_bucket()
     {
         var id = Guid.NewGuid().ToString();

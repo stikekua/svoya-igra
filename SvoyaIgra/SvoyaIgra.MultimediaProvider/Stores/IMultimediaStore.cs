@@ -23,6 +23,12 @@ public interface IMultimediaStore
 
     string[] GetMultimedias();
 
+    /// <summary>
+    /// The path of the file as the store has it now, null if it has none. Unlike <see cref="GetMultimediaPath"/>, which would rather
+    /// give the game an old copy than nothing, it throws when the file cannot be fetched.
+    /// </summary>
+    Task<string?> FetchAsync(string multimediaId, MultimediaForEnum multimediaFor, string fileName, CancellationToken cancellationToken = default);
+
     /// <summary>All folders of Ids with their files, also empty ones; like <see cref="ListAsync"/> never from the cache.</summary>
     Task<IReadOnlyList<StoredFolder>> ListFoldersAsync(CancellationToken cancellationToken = default);
 

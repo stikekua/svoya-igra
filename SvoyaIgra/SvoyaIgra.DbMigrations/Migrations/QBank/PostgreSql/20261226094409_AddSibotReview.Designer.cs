@@ -12,7 +12,7 @@ using SvoyaIgra.DbMigrations.DbContexts;
 namespace SvoyaIgra.DbMigrations.Migrations.QBank.PostgreSql
 {
     [DbContext(typeof(QBankDbMigrationPostgreSqlContext))]
-    [Migration("20261226092300_AddSibotReview")]
+    [Migration("20261226094409_AddSibotReview")]
     partial class AddSibotReview
     {
         /// <inheritdoc />
@@ -125,6 +125,12 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank.PostgreSql
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("FilesSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FilesTakenAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Note")
                         .HasMaxLength(1000)

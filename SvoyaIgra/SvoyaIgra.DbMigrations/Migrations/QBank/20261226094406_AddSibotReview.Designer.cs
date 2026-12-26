@@ -12,7 +12,7 @@ using SvoyaIgra.DbMigrations.DbContexts;
 namespace SvoyaIgra.DbMigrations.Migrations.QBank
 {
     [DbContext(typeof(QBankDbMigrationContext))]
-    [Migration("20261226092254_AddSibotReview")]
+    [Migration("20261226094406_AddSibotReview")]
     partial class AddSibotReview
     {
         /// <inheritdoc />
@@ -191,6 +191,12 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("FilesSeenAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("FilesTakenAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Note")
                         .HasMaxLength(1000)

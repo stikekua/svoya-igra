@@ -152,6 +152,23 @@ public sealed class QuestionCardTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_deleted_for_good_do_not_come_back_by_undo()
+    {
+        var folder = _store.Folder("Question/q.jpg");
+        var question = _bank.Topic("Deleted", questions: _bank.Question("q", type: QuestionType.Picture, media: folder)).Questions[0];
+        await _state.LoadAsync();
+        await _card.ShowAsync(_state.Find(question.Id));
+        await _card.QuestionPlace.DropAsync([_store.Source("new.jpg")]);
+        var now = _card.Question!.MultimediaId;
+        await _store.DeleteAsync(folder); // on the screen «Медиа»
+
+        await _card.UndoCommand.ExecuteAsync(null);
+
+        Assert.Equal(now, _card.Question!.MultimediaId);
+        Assert.Contains("удалены", _errors.Text);
+    }
+
+    [Fact]
     public async Task Undo_is_gone_after_leaving_the_card_and_stays_after_reading_again()
     {
         await ShowAsync(Picture("Question/a.jpg"), Picture("Question/b.jpg"));

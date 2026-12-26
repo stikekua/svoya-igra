@@ -22,7 +22,7 @@ public interface ISubmissionService
     /// </summary>
     Task<int> ApproveAsync(Approval approval);
 
-    Task RejectAsync(BotTopic topic, BotQuestion question, string? note);
+    Task RejectAsync(BotTopic topic, BotQuestion question, string? note, DateTime? filesAt = null);
 
     /// <summary>It waits again.</summary>
     Task ReopenAsync(Guid questionId);

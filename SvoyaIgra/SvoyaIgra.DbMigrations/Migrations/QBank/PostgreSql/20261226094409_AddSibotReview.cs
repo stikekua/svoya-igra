@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace SvoyaIgra.DbMigrations.Migrations.QBank
+namespace SvoyaIgra.DbMigrations.Migrations.QBank.PostgreSql
 {
     /// <inheritdoc />
     public partial class AddSibotReview : Migration
@@ -23,13 +23,15 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                 schema: "QBank",
                 columns: table => new
                 {
-                    SibotQuestionId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    SibotTopicId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    ContentHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
-                    Status = table.Column<int>(type: "int", nullable: false),
-                    QuestionId = table.Column<int>(type: "int", nullable: true),
-                    ReviewedAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    Note = table.Column<string>(type: "nvarchar(1000)", maxLength: 1000, nullable: true)
+                    SibotQuestionId = table.Column<Guid>(type: "uuid", nullable: false),
+                    SibotTopicId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ContentHash = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    Status = table.Column<int>(type: "integer", nullable: false),
+                    QuestionId = table.Column<int>(type: "integer", nullable: true),
+                    FilesSeenAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    FilesTakenAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    ReviewedAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    Note = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -43,21 +45,12 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                         onDelete: ReferentialAction.SetNull);
                 });
 
-            migrationBuilder.UpdateData(
-                schema: "QBank",
-                table: "Author",
-                keyColumn: "Id",
-                keyValue: 1,
-                column: "ExternalId",
-                value: null);
-
             migrationBuilder.CreateIndex(
                 name: "IX_Author_ExternalId",
                 schema: "QBank",
                 table: "Author",
                 column: "ExternalId",
-                unique: true,
-                filter: "[ExternalId] IS NOT NULL");
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_SibotReview_QuestionId",

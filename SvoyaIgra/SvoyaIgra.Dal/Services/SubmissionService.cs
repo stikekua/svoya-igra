@@ -26,9 +26,11 @@ public class SubmissionService(IDbContextFactory<SvoyaIgraDbContext> dbContextFa
             authors.TryGetValue(t.AuthorTelegramId, out var authorId) ? authorId : null,
             t.Questions.Select(q => byQuestion.GetValueOrDefault(q.Id) is { } r
                 ? new SubmittedQuestion(q, r.ContentHash == q.Hash ? (SubmissionStatus)r.Status : SubmissionStatus.Changed, r.QuestionId,
-                    DateTime.SpecifyKind(r.ReviewedAt, DateTimeKind.Utc), r.Note)
+                    Utc(r.ReviewedAt), r.Note, Utc(r.FilesSeenAt), Utc(r.FilesTakenAt))
                 : new SubmittedQuestion(q, SubmissionStatus.New, null, null, null)).ToList())).ToList();
     }
+
+    private static DateTime? Utc(DateTime? stored) => stored is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null;
 
     public async Task<int> ApproveAsync(Approval approval)
     {
@@ -38,11 +40,11 @@ public class SubmissionService(IDbContextFactory<SvoyaIgraDbContext> dbContextFa
         var media = string.IsNullOrWhiteSpace(approval.MultimediaId) ? null : approval.MultimediaId.Trim().ToLowerInvariant();
 
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        var review = await ReviewAsync(db, approval.Topic, approval.Question, SubmissionStatus.Approved, null);
+        var review = await ReviewAsync(db, approval.Topic, approval.Question, SubmissionStatus.Approved, null, approval.FilesAt);
         if (review.QuestionId is { } known && await db.Set<Question>().FirstOrDefaultAsync(q => q.Id == known) is { } stored)
         {
             (stored.Type, stored.Text, stored.Answer) = (approval.Type, text, answer);
-            if (media != null) stored.MultimediaId = media;
+            if (media != null) (stored.MultimediaId, review.FilesTakenAt) = (media, approval.FilesAt);
             await db.SaveChangesAsync();
             return stored.Id;
         }
@@ -63,17 +65,17 @@ public class SubmissionService(IDbContextFactory<SvoyaIgraDbContext> dbContextFa
                 MultimediaId = media ?? MultimediaIds.Empty,
             }).Entity;
         }
-        review.Question = question;
+        (review.Question, review.FilesTakenAt) = (question, approval.FilesAt); // one that was there from before keeps its own
         await db.SaveChangesAsync(); // the only write: everything or nothing
         return question.Id;
     }
 
-    public async Task RejectAsync(BotTopic topic, BotQuestion question, string? note)
+    public async Task RejectAsync(BotTopic topic, BotQuestion question, string? note, DateTime? filesAt = null)
     {
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         if (note?.Length > DbConstants.LongLongStringLength) throw new BankRuleException($"Причина длиннее {DbConstants.LongLongStringLength} символов");
         await using var db = await dbContextFactory.CreateDbContextAsync();
-        await ReviewAsync(db, topic, question, SubmissionStatus.Rejected, note);
+        await ReviewAsync(db, topic, question, SubmissionStatus.Rejected, note, filesAt);
         await db.SaveChangesAsync();
     }
 
@@ -86,10 +88,11 @@ public class SubmissionService(IDbContextFactory<SvoyaIgraDbContext> dbContextFa
     }
 
     /// <summary>The decision, not saved yet. One that was approved before keeps its question of the bank, also when its change is rejected.</summary>
-    private static async Task<SibotReview> ReviewAsync(SvoyaIgraDbContext db, BotTopic topic, BotQuestion question, SubmissionStatus status, string? note)
+    private static async Task<SibotReview> ReviewAsync(SvoyaIgraDbContext db, BotTopic topic, BotQuestion question, SubmissionStatus status, string? note, DateTime? filesAt)
     {
         var review = await db.Set<SibotReview>().FirstOrDefaultAsync(r => r.SibotQuestionId == question.Id) ?? db.Add(new SibotReview { SibotQuestionId = question.Id }).Entity;
-        (review.SibotTopicId, review.ContentHash, review.Status, review.Note, review.ReviewedAt) = (topic.Id, question.Hash, (int)status, note, DateTime.UtcNow);
+        (review.SibotTopicId, review.ContentHash, review.Status, review.Note, review.FilesSeenAt, review.ReviewedAt) =
+            (topic.Id, question.Hash, (int)status, note, filesAt, DateTime.UtcNow);
         return review;
     }
 
@@ -107,18 +110,17 @@ public class SubmissionService(IDbContextFactory<SvoyaIgraDbContext> dbContextFa
     private static async Task<Author> AuthorAsync(SvoyaIgraDbContext db, Approval approval)
     {
         var telegramId = approval.Topic.AuthorTelegramId;
-        var linked = await db.Set<Author>().FirstOrDefaultAsync(a => a.ExternalId == telegramId);
         Author author;
         if (approval.AuthorId is { } id)
             author = await db.Set<Author>().FirstOrDefaultAsync(a => a.Id == id) ?? throw new BankRuleException("Этого автора больше нет в базе");
-        else if (linked != null) return linked;
         else
         {
             var name = Name(approval.AuthorName, "автора");
             author = await db.Set<Author>().OrderBy(a => a.Id).FirstOrDefaultAsync(a => a.Name.ToLower() == name.ToLower()) ?? db.Add(new Author { Name = name }).Entity;
-            if (author.ExternalId != null) throw new BankRuleException($"Автор «{author.Name}» уже есть, и это другой человек в Telegram: напишите имя иначе");
+            if (author.ExternalId is { } other && other != telegramId) throw new BankRuleException($"Автор «{author.Name}» уже есть, и это другой человек в Telegram: напишите имя иначе");
         }
-        if (linked == null) author.ExternalId ??= telegramId;
+        // The first author of an account is its author; it may send for somebody else too.
+        if (!await db.Set<Author>().AnyAsync(a => a.ExternalId == telegramId)) author.ExternalId ??= telegramId;
         return author;
     }
 

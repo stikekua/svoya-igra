@@ -120,6 +120,15 @@ public sealed class S3MultimediaStore : IMultimediaStore, IDisposable
     public async Task<IReadOnlyList<(MultimediaForEnum For, string Name)>> ListAsync(string multimediaId, CancellationToken cancellationToken = default) =>
         (await ListRemoteAsync(MultimediaIds.Normalize(multimediaId), cancellationToken)).Select(f => (f.For, f.Name)).ToList();
 
+    public async Task<string?> FetchAsync(string multimediaId, MultimediaForEnum multimediaFor, string fileName, CancellationToken cancellationToken = default)
+    {
+        var id = MultimediaIds.Normalize(multimediaId);
+        var path = CachePath(id, multimediaFor, fileName);
+        if ((await ListRemoteAsync(id, cancellationToken)).FirstOrDefault(f => f.For == multimediaFor && f.Name == fileName) is not { } remote) return null;
+        if (!File.Exists(path) || !IsCurrent(path, remote)) await DownloadAsync(remote, path, cancellationToken);
+        return path;
+    }
+
     public async Task<IReadOnlyList<StoredFolder>> ListFoldersAsync(CancellationToken cancellationToken = default)
     {
         var files = new List<(string Id, RemoteFile File)>();

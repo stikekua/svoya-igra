@@ -32,8 +32,8 @@ public abstract class SubmissionServiceTests<TDb>(TDb db) : DalTestBase<TDb>(db)
         return topic;
     }
 
-    private static Approval Approve(BotTopic topic, BotQuestion q, int? topicId = null, int? authorId = null, string? authorName = null, string? media = null) =>
-        new(topic, q, topicId, topic.Name, authorId, authorName ?? topic.AuthorName, q.Type, (QuestionDifficulty)q.Level, q.Text!, q.Answer, media);
+    private static Approval Approve(BotTopic topic, BotQuestion q, int? topicId = null, int? authorId = null, string? authorName = null, string? media = null, DateTime? filesAt = null) =>
+        new(topic, q, topicId, topic.Name, authorId, authorName ?? topic.AuthorName, q.Type, (QuestionDifficulty)q.Level, q.Text!, q.Answer, media, filesAt);
 
     private void Edit(BotTopic topic, BotQuestion question, BotQuestion now)
     {
@@ -83,9 +83,9 @@ public abstract class SubmissionServiceTests<TDb>(TDb db) : DalTestBase<TDb>(db)
         var topic = Topic("Кино", first, second);
 
         await Service.ApproveAsync(Approve(topic, first, authorId: author)); // chosen by the user once
-        await Service.ApproveAsync(Approve(topic, second));
+        Assert.Equal(author, Assert.Single(await Service.GetAsync()).BankAuthorId); // the next time it is known
+        await Service.ApproveAsync(Approve(topic, second, authorId: author));
 
-        Assert.Equal(author, Assert.Single(await Service.GetAsync()).BankAuthorId);
         Assert.All((await Dal.Bank.GetBankAsync()).Single().Questions, q => Assert.Equal(author, q.AuthorId));
     }
 
@@ -102,6 +102,42 @@ public abstract class SubmissionServiceTests<TDb>(TDb db) : DalTestBase<TDb>(db)
 
         Assert.Single((await Dal.Bank.GetBankAsync()).SelectMany(t => t.Questions)); // nothing of it was written, no topic either
         Assert.Single(await Dal.Bank.GetBankAsync());
+    }
+
+    [Fact]
+    public async Task One_account_can_send_for_somebody_else()
+    {
+        var topic = Topic("Кино", Question("Q1"), Question("Q2"), Question("Q3"));
+        await Service.ApproveAsync(Approve(topic, topic.Questions[0]));
+
+        await Service.ApproveAsync(Approve(topic, topic.Questions[1], authorName: "Пётр"));
+        await Service.ApproveAsync(Approve(topic, topic.Questions[2], authorName: "пётр"));
+
+        var bank = (await Dal.Bank.GetBankAsync()).Single().Questions;
+        Assert.Equal(["Анна", "Пётр", "Пётр"], bank.Select(q => q.AuthorName));
+        Assert.Equal(bank[0].AuthorId, Assert.Single(await Service.GetAsync()).BankAuthorId); // the account stays hers
+        Assert.Equal([777_000_000_001, null], (await Dal.Authors.GetAllAuthorsAsync()).OrderBy(a => a.Name).Select(a => a.ExternalId));
+    }
+
+    [Fact]
+    public async Task What_files_were_seen_and_which_are_in_the_bank_are_two_dates()
+    {
+        var question = Question("Q");
+        var topic = Topic("Кино", question);
+        var (first, second) = (new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), new DateTime(2026, 12, 2, 10, 0, 0, DateTimeKind.Utc));
+        async Task<(DateTime?, DateTime?)> Dates() => await ReadAsync(question.Id) is var q ? (q.FilesSeenAt, q.FilesTakenAt) : default;
+
+        await Service.ApproveAsync(Approve(topic, question, media: Media, filesAt: first));
+        Assert.Equal((first, first), await Dates());
+
+        await Service.RejectAsync(topic, question, null, second);
+        Assert.Equal((second, first), await Dates());
+
+        await Service.ReopenAsync(question.Id);
+        Assert.Equal((second, first), await Dates()); // the bank still has the old ones
+
+        await Service.ApproveAsync(Approve(topic, question, filesAt: second)); // without the files
+        Assert.Equal((second, first), await Dates());
     }
 
     [Fact]

@@ -27,7 +27,10 @@ public enum SubmissionStatus { New = 0, Approved = 1, Rejected = 2, Changed = 3 
 
 /// <param name="BankQuestionId">The question of the bank it became, if that is still there.</param>
 /// <param name="ReviewedAt">UTC.</param>
-public sealed record SubmittedQuestion(BotQuestion Question, SubmissionStatus Status, int? BankQuestionId, DateTime? ReviewedAt, string? Note);
+/// <param name="FilesSeenAt">The date of the newest file at the last decision, UTC.</param>
+/// <param name="FilesTakenAt">The date of the files the bank has, UTC.</param>
+public sealed record SubmittedQuestion(BotQuestion Question, SubmissionStatus Status, int? BankQuestionId, DateTime? ReviewedAt, string? Note,
+    DateTime? FilesSeenAt = null, DateTime? FilesTakenAt = null);
 
 /// <param name="BankTopicId">The topic of the bank its approved questions are in.</param>
 /// <param name="BankAuthorId">The author of the bank with this Telegram Id.</param>
@@ -35,7 +38,8 @@ public sealed record SubmittedTopic(BotTopic Topic, int? BankTopicId, int? BankA
 
 /// <summary>A question as the user corrected it.</summary>
 /// <param name="TopicId">Null: the topic with <paramref name="TopicName"/>, a new one if there is none.</param>
-/// <param name="AuthorId">Null: who has the Telegram Id, or the author with <paramref name="AuthorName"/>, or a new one.</param>
+/// <param name="AuthorId">Null: the author with <paramref name="AuthorName"/>, a new one if there is none.</param>
+/// <param name="FilesAt">The date of the newest file of the bot the user saw; null: none, or not known.</param>
 /// <param name="MultimediaId">Its files in the store of the game; null: none, and a question that is in the bank already keeps its own.</param>
 public sealed record Approval(BotTopic Topic, BotQuestion Question, int? TopicId, string TopicName, int? AuthorId, string AuthorName,
-    QuestionType Type, QuestionDifficulty Level, string Text, string Answer, string? MultimediaId);
+    QuestionType Type, QuestionDifficulty Level, string Text, string Answer, string? MultimediaId, DateTime? FilesAt = null);
