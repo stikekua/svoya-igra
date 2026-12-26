@@ -81,7 +81,7 @@ public class ImportActions:IImportActions
                 continue;
             }
 
-            t = await _topicService.CreateTopicAsync(topic.Name, topic.Difficulty, lang);
+            t = await _topicService.CreateTopicAsync(topic.Name, topic.Difficulty, lang, topic.Rounds);
             Ui.Write($"Topic \"{t.Name}\" created.");
 
             if (topic.Questions == null || !topic.Questions.Any()) continue;
