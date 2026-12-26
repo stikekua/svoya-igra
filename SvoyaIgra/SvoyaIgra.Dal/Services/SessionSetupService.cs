@@ -169,12 +169,13 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var missingFinal = Enumerable.Range(0, finalTopics)
             .Where(o => !cells.Any(c => c.Round == BoardRules.FinalRound && c.TopicOrder == o)).ToList();
         var roundPool = await FreeTopics(db, sessionId, lang, final: false, used)
-            .OrderBy(x => Guid.NewGuid()).Take(missingRound.Count).Select(t => t.Id).ToListAsync();
+            .OrderBy(x => Guid.NewGuid()).Select(t => new { t.Id, t.Rounds }).ToListAsync();
+        var assigned = TopicRoundRules.Assign(missingRound.Select(r => r.Round).ToList(), roundPool.Select(t => t.Rounds).ToList());
         var finalPool = await FreeTopics(db, sessionId, lang, final: true, used)
             .OrderBy(x => Guid.NewGuid()).Take(missingFinal.Count).Select(t => t.Id).ToListAsync();
-        foreach (var (row, topicId) in missingRound.Zip(roundPool))
-            for (var level = 1; level <= BoardRules.LevelsCount; level++)
-                cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = row.Round, TopicOrder = row.TopicOrder, Level = level, TopicId = topicId }));
+        foreach (var (row, topic) in missingRound.Zip(assigned))
+            for (var level = 1; topic != null && level <= BoardRules.LevelsCount; level++)
+                cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = row.Round, TopicOrder = row.TopicOrder, Level = level, TopicId = roundPool[topic.Value].Id }));
         foreach (var (order, topicId) in missingFinal.Zip(finalPool))
             cells.Add(Add(db, new GameSessionCell { SessionId = sessionId, Round = BoardRules.FinalRound, TopicOrder = order, Level = BoardRules.FinalLevel, TopicId = topicId }));
         // A row whose topic was there but lost cells (e.g. a deleted level) gets them back.
@@ -238,10 +239,11 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var excluded = ExcludedTopics(db, sessionId);
         var hidden = await candidates.CountAsync(t => excluded.Contains(t.Id));
         var topics = await candidates.Where(t => !excluded.Contains(t.Id)).OrderBy(t => t.Name)
-            .Select(t => new { t.Id, t.Name }).ToListAsync();
+            .Select(t => new { t.Id, t.Name, t.Rounds }).ToListAsync();
         var playedBefore = await PlayedBeforeAsync(db, sessionId, [], topics.Select(t => t.Id).ToList());
-        return new OptionsDto<TopicOptionDto>(topics.Select(t =>
-            new TopicOptionDto(t.Id, t.Name, playedBefore.Topics.GetValueOrDefault(t.Id, []))).ToList(), hidden);
+        // Those for this round first, each part by name.
+        return new OptionsDto<TopicOptionDto>(topics.OrderBy(t => final || TopicRoundRules.Fits(t.Rounds, round) ? 0 : 1).Select(t =>
+            new TopicOptionDto(t.Id, t.Name, playedBefore.Topics.GetValueOrDefault(t.Id, []), t.Rounds)).ToList(), hidden);
     }
 
     public async Task ReplaceTopicAsync(Guid sessionId, int round, int topicOrder, int topicId)
@@ -385,10 +387,10 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         var candidates = CatCandidates(db, LangOf(session)).Where(t => !used.Contains(t.Id));
         var excluded = ExcludedTopics(db, sessionId);
         var hidden = await candidates.CountAsync(t => excluded.Contains(t.Id));
-        var topics = await candidates.Where(t => !excluded.Contains(t.Id)).OrderBy(t => t.Name).Select(t => new { t.Id, t.Name }).ToListAsync();
+        var topics = await candidates.Where(t => !excluded.Contains(t.Id)).OrderBy(t => t.Name).Select(t => new { t.Id, t.Name, t.Rounds }).ToListAsync();
         var playedBefore = await PlayedBeforeAsync(db, sessionId, [], topics.Select(t => t.Id).ToList());
         return new OptionsDto<TopicOptionDto>(topics.Select(t =>
-            new TopicOptionDto(t.Id, t.Name, playedBefore.Topics.GetValueOrDefault(t.Id, []))).ToList(), hidden);
+            new TopicOptionDto(t.Id, t.Name, playedBefore.Topics.GetValueOrDefault(t.Id, []), t.Rounds)).ToList(), hidden);
     }
 
     public async Task<QuestionDto?> RandomCatQuestionAsync(Guid sessionId)
@@ -614,6 +616,8 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var cells = await db.Set<GameSessionCell>().AsNoTracking().Where(c => c.SessionId == sessionId).ToListAsync();
         var excluded = (await ExcludedTopics(db, sessionId).ToListAsync()).ToHashSet();
+        var topicIds = cells.Select(c => c.TopicId).Distinct().ToList();
+        var topicRounds = await db.Set<Topic>().Where(t => topicIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Rounds);
         var problems = new List<SetupProblemDto>();
         void Error(CellKey? key, string text) => problems.Add(new SetupProblemDto(key, true, text));
         void Warning(CellKey? key, string text) => problems.Add(new SetupProblemDto(key, false, text));
@@ -624,6 +628,8 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
             var first = row.First();
             if (excluded.Contains(first.TopicId))
                 Error(first.Key, $"{first.TopicName}: a person who plays today has a question in this topic.");
+            if (!first.Key.IsFinal && topicRounds.GetValueOrDefault(first.TopicId) is var rounds && !TopicRoundRules.Fits(rounds, first.Key.Round))
+                Warning(first.Key, $"{first.TopicName} is for round {TopicRoundRules.Text(rounds)}, not {first.Key.Round}.");
             foreach (var c in row)
             {
                 var stored = cells.Single(x => x.Round == c.Key.Round && x.TopicOrder == c.Key.TopicOrder && x.Level == c.Key.Level);
@@ -643,7 +649,7 @@ public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContext
         }
         // A row the fill could not place (too few free topics in the bank) leaves the round short of a topic.
         foreach (var (round, order) in RoundRows().Where(r => !cells.Any(c => c.Round == r.Round && c.TopicOrder == r.TopicOrder)))
-            Error(new CellKey(round, order, 1), $"Round {round}, topic {order + 1}: no topic. Fill empty cells, or the bank has too few free topics.");
+            Error(new CellKey(round, order, 1), $"Round {round}, topic {order + 1}: no topic. Fill empty cells, or the bank has too few free topics for this round.");
         try { CheckSpecialLimits(cells); }
         catch (SetupRuleException e) { Error(null, e.Message); }
 
