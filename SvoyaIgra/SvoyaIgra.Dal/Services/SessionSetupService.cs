@@ -8,7 +8,7 @@ using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.Dal.Services;
 
-public class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory) : ISessionSetupService
+public partial class SessionSetupService(IDbContextFactory<SvoyaIgraDbContext> dbContextFactory) : ISessionSetupService
 {
     /// <summary>Team slots follow the buttons: 0 = Red … 3 = Yellow.</summary>
     private static readonly IReadOnlyList<string> DefaultTeamNames = DefaultPlayers.GetNames();

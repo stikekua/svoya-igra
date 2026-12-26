@@ -30,7 +30,9 @@ public static class DatabaseConfiguration
         services.AddSingleton<IQuestionService, QuestionService>();
         services.AddSingleton<IGameService, GameService>();
         services.AddSingleton<IGameResultsService, GameResultsService>();
-        services.AddSingleton<ISessionSetupService, SessionSetupService>();
+        services.AddSingleton<SessionSetupService>();
+        services.AddSingleton<ISessionSetupService>(p => p.GetRequiredService<SessionSetupService>());
+        services.AddSingleton<IFreshBoardService>(p => p.GetRequiredService<SessionSetupService>());
         services.AddSingleton<IAwayService, AwayService>();
         services.AddSingleton<IQuestionBankService, QuestionBankService>();
 
