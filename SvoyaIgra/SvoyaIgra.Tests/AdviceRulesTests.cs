@@ -50,6 +50,7 @@ public class AdviceRulesTests
         foreach (var url in new[] { "http://a.com", "a.com/1", "", "ftp://a.com", "https://127.0.0.1/x", "https://[::1]/x", "https://localhost/x", "https://user@a.com/", "https://a.com:8443/", "file:///c:/x" })
             Assert.Contains("https", Assert.Single(Of(At(url))));
         Assert.Contains("цитата", Assert.Single(Of(new ClaimSource("https://a.com", "1912"))));
+        Assert.Contains("цитата", Assert.Single(Of(new ClaimSource("https://a.com", "«… — 1912 — …» … … …")))); // long, and says nothing
         Assert.Contains("цитата", Assert.Single(Of(new ClaimSource("https://a.com", new string('x', AdviceRules.MaxQuote + 1)))));
         Assert.Contains("больше", Assert.Single(Problems(AdviceVerdict.Fix, "Why", false, [.. Enumerable.Repeat(Answer(), AdviceRules.MaxClaims + 1)])));
         Assert.Contains("источников больше", Assert.Single(Problems(AdviceVerdict.Fix, "Why", false, Answer(sources: [.. Enumerable.Range(0, AdviceRules.MaxSources + 1).Select(i => At($"https://a{i}.com"))]))));
@@ -69,6 +70,7 @@ public class AdviceRulesTests
     [InlineData(QuoteCheck.Unreachable, QuoteCheck.Unreachable, ClaimResult.Unclear)] // nobody has seen it
     [InlineData(QuoteCheck.Found, QuoteCheck.Missing, ClaimResult.Unclear)]
     [InlineData(QuoteCheck.Found, QuoteCheck.NotChecked, ClaimResult.Unclear)]
+    [InlineData(QuoteCheck.Found, QuoteCheck.NoPage, ClaimResult.Unclear)] // an invented address is no site
     public void A_fact_stands_only_with_quotes_that_are_there(QuoteCheck first, QuoteCheck second, ClaimResult expected)
     {
         var (verdict, claims) = AdviceRules.Settle(AdviceVerdict.Good, [Answer(sources: [At("https://a.com", first), At("https://b.org", second)]), Only]);
@@ -77,6 +79,14 @@ public class AdviceRulesTests
         Assert.Equal(ClaimResult.Confirmed, claims[1].Result);
         Assert.Equal(expected == ClaimResult.Confirmed ? AdviceVerdict.Good : AdviceVerdict.Unsure, verdict);
         Assert.Equal(AdviceVerdict.Fix, AdviceRules.Settle(AdviceVerdict.Fix, claims).Verdict); // the reviewer reads why
+    }
+
+    [Fact]
+    public void Two_addresses_of_one_page_are_one_source()
+    {
+        var claim = Answer(sources: [At("https://a.com/1", QuoteCheck.Found), At("https://short.er/x", QuoteCheck.Found) with { FinalUrl = "https://www.a.com/1" }]);
+
+        Assert.Equal(AdviceVerdict.Unsure, AdviceRules.Settle(AdviceVerdict.Good, [claim, Only]).Verdict);
     }
 
     [Fact]

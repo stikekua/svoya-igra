@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
-using System.Text.RegularExpressions;
 using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.Agents;
@@ -19,7 +18,15 @@ public sealed class SourceChecker : ISourceChecker, IDisposable
 
     private readonly HttpClient _http;
     private readonly Func<Uri, bool> _isPage;
-    private readonly ConcurrentDictionary<string, (DateTime At, Task<string?> Text)> _pages = new(StringComparer.Ordinal);
+    /// <param name="Check">When there is no text: why.</param>
+    /// <param name="IsCut">Only the beginning was read.</param>
+    private sealed record Page(string? Text, string? Url = null, bool IsCut = false, QuoteCheck Check = QuoteCheck.Unreachable);
+
+    private static readonly Page Unreachable = new(null), Nowhere = new(null, Check: QuoteCheck.NoPage);
+
+    private sealed class NotPublicException() : HttpRequestException("Not a public address");
+
+    private readonly ConcurrentDictionary<string, (DateTime At, Task<Page> Page)> _pages = new(StringComparer.Ordinal);
 
     public SourceChecker() : this(IsPublic, uri => AdviceRules.SiteOf(uri.AbsoluteUri) != null, TimeSpan.FromSeconds(10)) { }
 
@@ -37,7 +44,7 @@ public sealed class SourceChecker : ISourceChecker, IDisposable
             ConnectCallback = async (context, cancellationToken) =>
             {
                 var addresses = (await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken)).Where(isAllowed).ToArray();
-                if (addresses.Length == 0) throw new HttpRequestException("Not a public address");
+                if (addresses.Length == 0) throw new NotPublicException();
                 var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                 try
                 {
@@ -60,50 +67,61 @@ public sealed class SourceChecker : ISourceChecker, IDisposable
 
     /// <summary>All pages at the same time.</summary>
     public async Task<IReadOnlyList<Claim>> CheckAsync(IReadOnlyList<Claim> claims) => await Task.WhenAll(claims.Select(async claim =>
-        claim with { Sources = await Task.WhenAll(claim.Sources.Select(async s => s with { Check = await CheckAsync(s) })) }));
+        claim with { Sources = await Task.WhenAll(claim.Sources.Select(CheckAsync)) }));
 
-    private async Task<QuoteCheck> CheckAsync(ClaimSource source)
+    private async Task<ClaimSource> CheckAsync(ClaimSource source)
     {
-        if (!Uri.TryCreate(source.Url.Trim(), UriKind.Absolute, out var uri)) return QuoteCheck.Unreachable;
-        var text = await PageAsync(uri);
-        return text == null ? QuoteCheck.Unreachable
-            : PageText.Letters(source.Quote) is { Length: > 0 } quote && text.Contains(quote, StringComparison.Ordinal) ? QuoteCheck.Found : QuoteCheck.Missing;
+        if (!Uri.TryCreate(source.Url.Trim(), UriKind.Absolute, out var uri)) return source with { Check = QuoteCheck.NoPage };
+        var page = await PageAsync(uri);
+        return source with
+        {
+            FinalUrl = page.Url,
+            Check = page.Text == null ? page.Check
+                : PageText.Letters(source.Quote) is { Length: > 0 } quote && PageText.Contains(page.Text, quote) ? QuoteCheck.Found
+                : page.IsCut ? QuoteCheck.Unreachable : QuoteCheck.Missing, // it may be further down
+        };
     }
 
     /// <summary>One page is often the source of several claims, and of the next try.</summary>
-    private Task<string?> PageAsync(Uri uri)
+    private Task<Page> PageAsync(Uri uri)
     {
         var now = DateTime.UtcNow;
-        foreach (var (key, page) in _pages) if (now - page.At > MaxAge) _pages.TryRemove(key, out _);
-        return _pages.GetOrAdd(uri.GetLeftPart(UriPartial.Query), _ => (now, Task.Run(() => ReadAsync(uri)))).Text;
+        foreach (var (key, known) in _pages) if (now - known.At > MaxAge) _pages.TryRemove(key, out _);
+        return _pages.GetOrAdd(uri.GetLeftPart(UriPartial.Query), _ => (now, Task.Run(() => ReadAsync(uri)))).Page;
     }
 
-    /// <summary>Null: it does not open, or has no text.</summary>
-    private async Task<string?> ReadAsync(Uri uri)
+    private async Task<Page> ReadAsync(Uri uri)
     {
         try
         {
             for (var step = 0; step <= MaxRedirects; step++)
             {
-                if (!_isPage(uri)) return null;
+                if (!_isPage(uri)) return Nowhere;
                 using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
                 if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } next)
                 {
                     uri = new Uri(uri, next);
                     continue;
                 }
-                if (!response.IsSuccessStatusCode) return null;
+                if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone) return Nowhere;
+                if (!response.IsSuccessStatusCode) return Unreachable;
                 var kind = response.Content.Headers.ContentType;
                 var isPlain = kind?.MediaType == "text/plain";
-                if (!isPlain && kind?.MediaType is not (null or "text/html" or "application/xhtml+xml")) return null;
-                var page = PageText.Decode(await FirstBytesAsync(response), kind?.CharSet);
-                return isPlain ? PageText.OfPlain(page) : PageText.OfHtml(page);
+                if (!isPlain && kind?.MediaType is not (null or "text/html" or "application/xhtml+xml")) return Unreachable;
+                var bytes = await FirstBytesAsync(response);
+                var text = PageText.Decode(bytes, kind?.CharSet);
+                return new Page(isPlain ? PageText.OfPlain(text) : PageText.OfHtml(text), uri.AbsoluteUri, bytes.Length == MaxBytes);
             }
-            return null;
+            return Unreachable;
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or SocketException or RegexMatchTimeoutException or UriFormatException or InvalidOperationException)
+        catch (HttpRequestException e) when (e is NotPublicException || e.InnerException is NotPublicException || e.HttpRequestError == HttpRequestError.NameResolutionError
+            || e.InnerException is SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData })
         {
-            return null;
+            return Nowhere;
+        }
+        catch (Exception)
+        {
+            return Unreachable; // whatever a page can do wrong, it is only one source
         }
     }
 

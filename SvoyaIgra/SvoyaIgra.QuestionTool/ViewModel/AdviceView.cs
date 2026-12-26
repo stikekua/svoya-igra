@@ -7,7 +7,7 @@ namespace SvoyaIgra.QuestionTool.ViewModel;
 
 public sealed record AdviceChange(string Name, string Before, string After);
 
-/// <param name="IsMissing">The page does not say what the agent has quoted.</param>
+/// <param name="IsMissing">The page does not say what the agent has quoted, or is not there.</param>
 public sealed record AdviceSourceLine(string Site, string Url, string Quote, string CheckName, bool IsMissing);
 
 public sealed record AdviceClaimLine(string ResultName, string Text, IReadOnlyList<AdviceSourceLine> Sources);
@@ -56,7 +56,8 @@ public sealed class AdviceView(Advice advice, Correction now)
     {
         QuoteCheck.Found => "— цитата найдена",
         QuoteCheck.Missing => "— цитаты на странице нет",
+        QuoteCheck.NoPage => "— такой страницы нет",
         QuoteCheck.Unreachable => "— страница не открылась, проверьте сами",
         _ => "— не проверено",
-    }, s.Check == QuoteCheck.Missing)).ToList())).ToList();
+    }, s.Check is QuoteCheck.Missing or QuoteCheck.NoPage)).ToList())).ToList();
 }

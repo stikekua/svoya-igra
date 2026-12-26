@@ -30,12 +30,19 @@ public enum QuoteCheck
     Found,
     /// <summary>The page is there and does not say so.</summary>
     Missing,
-    /// <summary>The page does not open for a program, or has no text: that says nothing about the quote.</summary>
+    /// <summary>The page does not open for a program, has no text or is too long: that says nothing about the quote.</summary>
     Unreachable,
+    /// <summary>There is no such page.</summary>
+    NoPage,
 }
 
 /// <param name="Quote">Word for word from the page.</param>
-public sealed record ClaimSource(string Url, string Quote, QuoteCheck Check = QuoteCheck.NotChecked);
+/// <param name="FinalUrl">Where the address leads; null: nobody has gone there yet.</param>
+public sealed record ClaimSource(string Url, string Quote, QuoteCheck Check = QuoteCheck.NotChecked, string? FinalUrl = null)
+{
+    /// <summary>Two addresses of one page are one source.</summary>
+    public string? Site => AdviceRules.SiteOf(FinalUrl ?? Url);
+}
 
 public sealed record Claim(ClaimKind Kind, string Text, ClaimResult Result, IReadOnlyList<ClaimSource> Sources);
 
@@ -75,9 +82,9 @@ public static class AdviceRules
         foreach (var source in claim.Sources)
         {
             if (SiteOf(source.Url) == null) yield return $"«{name}»: источник — полный адрес https";
-            if (source.Quote.Trim().Length is < MinQuote or > MaxQuote) yield return $"«{name}»: цитата дословно, от {MinQuote} до {MaxQuote} символов";
+            if (source.Quote.Count(char.IsLetterOrDigit) < MinQuote || source.Quote.Trim().Length > MaxQuote) yield return $"«{name}»: цитата дословно, от {MinQuote} букв и цифр до {MaxQuote} символов";
         }
-        if (NeedsSources(claim) && claim.Sources.Select(s => SiteOf(s.Url)).Distinct().Count(s => s != null) < Sites)
+        if (NeedsSources(claim) && claim.Sources.Select(s => s.Site).Distinct().Count(s => s != null) < Sites)
             yield return $"«{name}»: для «подтверждено» и «неверно» нужны источники на {Sites} разных сайтах, иначе это {nameof(ClaimResult.Unclear)}";
     }
 
@@ -96,7 +103,7 @@ public static class AdviceRules
     private static bool Stands(Claim claim)
     {
         var kept = claim.Sources.Where(s => s.Check is QuoteCheck.Found or QuoteCheck.Unreachable).ToList();
-        return kept.Any(s => s.Check == QuoteCheck.Found) && kept.Select(s => SiteOf(s.Url)).Distinct().Count() >= Sites;
+        return kept.Any(s => s.Check == QuoteCheck.Found) && kept.Select(s => s.Site).Distinct().Count() >= Sites;
     }
 
     /// <summary>

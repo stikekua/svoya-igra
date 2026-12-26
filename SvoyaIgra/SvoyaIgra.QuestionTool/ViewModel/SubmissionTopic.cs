@@ -37,6 +37,8 @@ public partial class SubmissionRow : ObservableObject
     private Option<QuestionDifficulty> _level;
     private (string, string, string, QuestionType, QuestionDifficulty) _before;
 
+    /// <summary>What an advice has to be about.</summary>
+    public string Version { get; init; } = "";
     public SubmissionTopic Topic { get; }
     public SubmissionFiles Files { get; }
     public IReadOnlyList<string> Similar { get; }
@@ -70,14 +72,13 @@ public partial class SubmissionRow : ObservableObject
     public void TakeAdvice()
     {
         if (Advice is not { } advice) return;
-        if (advice.Correction is { } c)
-        {
-            (Text, Answer) = (c.Text, c.Answer);
-            Type = SubmissionsViewModel.AllTypes.FirstOrDefault(t => t.Value == c.Type) ?? new Option<QuestionType>(c.Type, BankCounts.TypeName(c.Type));
-            Level = SubmissionsViewModel.AllLevels.FirstOrDefault(l => l.Value == c.Level) ?? Level;
-        }
+        // All of it: something of an earlier advice may be in the fields.
+        var c = advice.Correction ?? SubmissionCheck.NowOf(Question);
+        (Text, Answer) = (c.Text, c.Answer);
+        Type = SubmissionsViewModel.AllTypes.FirstOrDefault(t => t.Value == c.Type) ?? new Option<QuestionType>(c.Type, BankCounts.TypeName(c.Type));
+        Level = SubmissionsViewModel.AllLevels.FirstOrDefault(l => l.Value == c.Level) ?? Level;
         // The other notes are for the reviewer, not for the author.
-        if (advice.Verdict is AdviceVerdict.Fix or AdviceVerdict.Reject) Note = advice.Note;
+        Note = advice.Verdict is AdviceVerdict.Fix or AdviceVerdict.Reject ? advice.Note : "";
     }
 
     private (string, string, string, QuestionType, QuestionDifficulty) Now => (Text, Answer, Note, Type.Value, Level.Value);

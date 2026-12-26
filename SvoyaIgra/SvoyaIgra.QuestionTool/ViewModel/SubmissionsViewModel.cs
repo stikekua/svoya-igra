@@ -91,7 +91,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         var reading = await _reader.ReadAsync(bank.Topics);
         advices.Changed -= OnAdvice;
         advices.Changed += OnAdvice;
-        advices.Sweep(reading.Topics);
+        advices.Sweep(reading);
         if (reading.MediaFailure != null) Errors.ShowError($"Медиа бота не читаются: {reading.MediaFailure}");
         var (oldTopics, oldRows) = (_all.ToDictionary(t => t.Topic.Id), _all.SelectMany(t => t.Rows).ToDictionary(r => r.Question.Id));
         _all = reading.Topics.Select(source =>
@@ -100,7 +100,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
             if (oldTopics.TryGetValue(topic.Topic.Id, out var oldTopic)) topic.TakeFrom(oldTopic);
             topic.Rows = source.Questions.Select(q =>
             {
-                var row = new SubmissionRow(topic, q, reading.Files[q.Id], reading.SimilarTo(q.Id)) { Advice = advices.Of(q) };
+                var row = new SubmissionRow(topic, q, reading.Files[q.Id], reading.SimilarTo(q.Id)) { Version = reading.Versions[q.Id], Advice = advices.Of(q, reading.Versions[q.Id]) };
                 if (oldRows.TryGetValue(q.Id, out var oldRow)) row.TakeFrom(oldRow);
                 row.PropertyChanged += OnEdited;
                 return row;
@@ -318,7 +318,9 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
 
     private void OnAdvice(Guid questionId)
     {
-        if (_all.SelectMany(t => t.Rows).FirstOrDefault(r => r.Question.Id == questionId) is { } row) row.Advice = advices.Of(row.Question);
+        if (_all.SelectMany(t => t.Rows).FirstOrDefault(r => r.Question.Id == questionId) is not { } row) return;
+        if (row == Selected) Confirmation.Cancel(); // it may have been about the last one
+        row.Advice = advices.Of(row.Question, row.Version);
     }
 
     private bool CanTakeAdvice() => IsOurs && Selected?.Advice != null;

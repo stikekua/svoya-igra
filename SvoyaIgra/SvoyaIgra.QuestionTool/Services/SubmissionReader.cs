@@ -10,7 +10,7 @@ namespace SvoyaIgra.QuestionTool.Services;
 
 /// <param name="MediaFailure">Why the files of the bot could not be listed; null: they were.</param>
 public sealed record SubmissionReading(IReadOnlyList<BotTopic> Topics, IReadOnlyDictionary<Guid, SubmissionFiles> Files, IReadOnlyDictionary<Guid, IReadOnlyList<string>> Similar,
-    string? MediaFailure)
+    IReadOnlyDictionary<Guid, string> Versions, string? MediaFailure)
 {
     public IReadOnlyList<string> SimilarTo(Guid questionId) => Similar.TryGetValue(questionId, out var similar) ? similar : [];
 }
@@ -20,16 +20,19 @@ public sealed class SubmissionReader(ISubmissionService submissions, BotMedia bo
 {
     public bool IsConfigured => submissions.IsConfigured;
 
-    /// <summary>Only the topics, from the bot itself.</summary>
-    public Task<IReadOnlyList<BotTopic>> TopicsAsync() => Task.Run(submissions.ReadAsync);
-
-    public async Task<SubmissionReading> ReadAsync(IReadOnlyList<BankTopicDto> bank)
+    /// <param name="bank">To look for similar questions; null: they are not wanted.</param>
+    public async Task<SubmissionReading> ReadAsync(IReadOnlyList<BankTopicDto>? bank)
     {
-        var topics = await TopicsAsync();
+        var topics = await Task.Run(submissions.ReadAsync);
         var (folders, problem, failure) = await ListMediaAsync(topics);
         return new SubmissionReading(topics, topics.SelectMany(t => t.Questions).ToDictionary(q => q.Id, q => FilesOf(q, folders, problem)),
-            await Task.Run(() => FindSimilar(topics, bank)), failure);
+            bank == null ? new Dictionary<Guid, IReadOnlyList<string>>() : await Task.Run(() => FindSimilar(topics, bank)),
+            topics.SelectMany(t => t.Questions).ToDictionary(q => q.Id, q => SubmissionCheck.VersionOf(q, StampOf(q, folders))), failure);
     }
+
+    /// <summary>The bot stores another file under the name of the old one: only its time and size tell.</summary>
+    private static string StampOf(BotQuestion question, IReadOnlyDictionary<string, StoredFolder> folders) => string.Join(' ', SubmissionCheck.FilesOf(question).Select(f => f.MultimediaId).Distinct()
+        .Select(id => folders.TryGetValue(id, out var folder) ? $"{folder.LastModifiedUtc.Ticks} {folder.Size}" : ""));
 
     /// <summary>All folders of the bot at once. Without them its questions are shown all the same.</summary>
     private async Task<(IReadOnlyDictionary<string, StoredFolder> Folders, string Problem, string? Failure)> ListMediaAsync(IReadOnlyList<BotTopic> topics)
@@ -94,11 +97,12 @@ public static class SubmissionCheck
     public static Correction NowOf(BotQuestion q) => q.Correction ?? AsSent(q);
 
     /// <summary>Changes with the type, level, text, answer or files.</summary>
-    public static string VersionOf(BotQuestion q)
+    /// <param name="files">What tells the files from others of the same name; empty for a question without any.</param>
+    public static string VersionOf(BotQuestion q, string files = "")
     {
         var now = NowOf(q);
         string NameOf(BotFile? file) => file == null ? "" : $"{file.MultimediaId}/{file.Name}";
-        return QuestionKey.Fingerprint(now.Type, now.Level, now.Text, now.Answer) + QuestionKey.Fingerprint(now.Type, now.Level, NameOf(q.File), NameOf(q.AnswerFile));
+        return QuestionKey.Fingerprint(now.Type, now.Level, now.Text, now.Answer) + QuestionKey.Fingerprint(now.Type, now.Level, NameOf(q.File) + files, NameOf(q.AnswerFile));
     }
 
     /// <summary>Why the bank cannot take the question with these texts.</summary>

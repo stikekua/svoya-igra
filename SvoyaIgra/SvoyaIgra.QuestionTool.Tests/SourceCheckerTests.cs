@@ -39,7 +39,12 @@ public sealed class SourceCheckerTests : IAsyncLifetime
         Page("/old", $"<html><head><meta charset=windows-1251></head><body>{Quote}{Filler}</body></html>", "text/html", Windows1251());
         Page("/scripts", $"<body><div id=root></div><script>{Quote}</script></body>");
         Page("/pdf", Quote + Filler, "application/pdf");
-        Page("/endless", new string(' ', SourceChecker.MaxBytes) + Quote + Filler);
+        Page("/endless", $"<body>{Filler}" + new string('x', SourceChecker.MaxBytes) + Quote);
+        Page("/numbers", $"<body>Население 1,5 млн человек, это 1 500 000 жителей. В 1912 году было −40 градусов, счёт 3:15.{Filler}</body>");
+        Page("/marks", "<body>" + string.Concat(Enumerable.Repeat("\u0301\u0316", 300_000)) + Quote + Filler + "</body>");
+        Page("/utf7", Quote + Filler, "text/html; charset=utf-7");
+        Page("/strange", $"<body>&#xFFFE;&#xD800;{Quote}{Filler}</body>");
+        _site.MapGet("/zip", context => { context.Response.Headers.ContentEncoding = "gzip"; context.Response.ContentType = "text/html"; return context.Response.WriteAsync(Quote + Filler); });
         _site.MapGet("/closed", context => { context.Response.StatusCode = 403; return context.Response.WriteAsync(Quote + Filler); });
         _site.MapGet("/moved", context => { context.Response.Redirect("/plain"); return Task.CompletedTask; });
         _site.MapGet("/circle", context => { context.Response.Redirect("/circle"); return Task.CompletedTask; });
@@ -75,11 +80,14 @@ public sealed class SourceCheckerTests : IAsyncLifetime
     [InlineData("/scripts", QuoteCheck.Unreachable)]
     [InlineData("/pdf", QuoteCheck.Unreachable)]
     [InlineData("/closed", QuoteCheck.Unreachable)]
-    [InlineData("/nowhere", QuoteCheck.Unreachable)]
+    [InlineData("/nowhere", QuoteCheck.NoPage)]
+    [InlineData("/marks", QuoteCheck.Found)] // in no time
+    [InlineData("/utf7", QuoteCheck.Found)]
+    [InlineData("/strange", QuoteCheck.Found)]
+    [InlineData("/zip", QuoteCheck.Unreachable)]
     [InlineData("/circle", QuoteCheck.Unreachable)]
-    [InlineData("/away", QuoteCheck.Unreachable)]
+    [InlineData("/away", QuoteCheck.NoPage)]
     [InlineData("/slow", QuoteCheck.Unreachable)]
-    [InlineData("http://no-such-host.invalid/", QuoteCheck.Unreachable)]
     public async Task A_quote_is_looked_for_on_the_page_itself(string path, QuoteCheck expected) => Assert.Equal([expected], await CheckAsync(_checker, (path, Quote)));
 
     [Fact]
@@ -91,14 +99,45 @@ public sealed class SourceCheckerTests : IAsyncLifetime
         Assert.Equal(["/plain"], _asked);
     }
 
+    [Theory]
+    [InlineData("Население 1,5 млн человек", true)]
+    [InlineData("население 1.5 млн человек", true)]
+    [InlineData("Население 15 млн человек", false)]
+    [InlineData("5 млн человек, это 1500000 жителей", false)] // the middle of a number
+    [InlineData("это 1500000 жителей", true)]
+    [InlineData("это 1 500 жителей в городе", false)]
+    [InlineData("912 году было −40 градусов", false)]
+    [InlineData("1912 году было -40 градусов", true)]
+    [InlineData("1912 году было 40 градусов", false)]
+    [InlineData("градусов, счёт 3:15", true)]
+    [InlineData("градусов, счёт 315", false)]
+    public async Task Numbers_are_what_they_are(string quote, bool isThere) =>
+        Assert.Equal([isThere ? QuoteCheck.Found : QuoteCheck.Missing], await CheckAsync(_checker, ("/numbers", quote)));
+
+    [Fact]
+    public async Task A_host_that_is_not_there_is_no_page()
+    {
+        using var patient = new SourceChecker(_ => true, _ => true, TimeSpan.FromSeconds(20)); // some networks take their time to say no
+
+        Assert.Equal([QuoteCheck.NoPage], await CheckAsync(patient, ("http://no-such-host.invalid/", Quote)));
+    }
+
+    [Fact]
+    public async Task Where_an_address_leads_is_told()
+    {
+        var checkedClaims = await _checker.CheckAsync([new Claim(ClaimKind.Fact, "T", ClaimResult.Confirmed, [new ClaimSource(_address + "/moved", Quote)])]);
+
+        Assert.Equal(_address + "/plain", checkedClaims[0].Sources[0].FinalUrl);
+    }
+
     [Fact]
     public async Task Pages_of_this_PC_are_not_opened()
     {
         using var onlyPublic = new SourceChecker(SourceChecker.IsPublic, _ => true, TimeSpan.FromSeconds(1));
         using var real = new SourceChecker();
 
-        Assert.Equal([QuoteCheck.Unreachable, QuoteCheck.Unreachable], await CheckAsync(onlyPublic, ("/plain", Quote), (_address.Replace("127.0.0.1", "localhost") + "/plain", Quote)));
-        Assert.Equal([QuoteCheck.Unreachable], await CheckAsync(real, ("/plain", Quote))); // not https either
+        Assert.Equal([QuoteCheck.NoPage, QuoteCheck.NoPage], await CheckAsync(onlyPublic, ("/plain", Quote), (_address.Replace("127.0.0.1", "localhost") + "/plain", Quote)));
+        Assert.Equal([QuoteCheck.NoPage], await CheckAsync(real, ("/plain", Quote))); // not https either
         Assert.Empty(_asked);
     }
 

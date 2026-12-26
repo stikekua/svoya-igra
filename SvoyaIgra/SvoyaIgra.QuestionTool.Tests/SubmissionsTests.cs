@@ -150,6 +150,25 @@ public sealed class SubmissionsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_later_advice_leaves_nothing_of_the_one_that_was_taken()
+    {
+        var q = FakeSubmissions.Question("Q1", 1, answer: "A1");
+        _bot.Topic("Вода", q);
+        Advise(q, AdviceVerdict.Fix, "Уточните", new Correction(QuestionType.Text, QuestionDifficulty.Level3, "Другой", "A1"));
+        var screen = await OpenedAsync();
+        screen.TakeAdviceCommand.Execute(null);
+        screen.TakeAdviceCommand.Execute(null); // asks: the fields are not empty any more
+        Assert.True(screen.Confirmation.IsOpen);
+
+        Advise(q, AdviceVerdict.Good); // the agent has thought better of it
+        Assert.False(screen.Confirmation.IsOpen);
+        screen.TakeAdviceCommand.Execute(null);
+        await screen.Confirmation.ConfirmCommand.ExecuteAsync(null);
+
+        Assert.Equal(("Q1", "", "100"), (screen.Selected!.Text, screen.Selected.Note, screen.Selected.Level.Name));
+    }
+
+    [Fact]
     public async Task What_an_agent_says_to_the_reviewer_does_not_go_to_the_author()
     {
         var q = FakeSubmissions.Question("Q1");

@@ -33,7 +33,7 @@ public sealed record AgentClaim(
     IReadOnlyList<AgentSource>? Sources = null);
 
 /// <summary>The advice as it was taken: after the program has opened the pages.</summary>
-/// <param name="Claims">With what was found: Found, Missing or Unreachable.</param>
+/// <param name="Claims">With what was found: Found, Missing (the page does not say so), NoPage or Unreachable (the page does not open for a program).</param>
 public sealed record AgentAdviceTaken(AdviceVerdict Verdict, IReadOnlyList<Claim> Claims);
 
 /// <summary>

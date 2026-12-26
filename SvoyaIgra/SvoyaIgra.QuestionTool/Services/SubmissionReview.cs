@@ -19,10 +19,10 @@ public sealed class SubmissionReview(SubmissionReader reader, BotMedia botMedia,
 
     public async Task<IReadOnlyList<AgentSubmission>> ListAsync()
     {
-        var topics = await WaitingAsync();
+        var (topics, versions) = await WaitingAsync();
         return await ui.RunAsync(() => Task.FromResult<IReadOnlyList<AgentSubmission>>(topics.Select(t => new AgentSubmission(t.Id, t.Name, t.Lang,
             t.Rounds == TopicRounds.Any ? null : (int)t.Rounds, t.State == TopicState.InReview ? "in review" : "waiting", t.Questions.Count,
-            t.Questions.Count(q => SubmissionCheck.IsOpen(q) && advices.Of(q) == null),
+            t.Questions.Count(q => SubmissionCheck.IsOpen(q) && advices.Of(q, versions[q.Id]) == null),
             Enumerable.Range(1, BoardRules.LevelsCount).Except(t.Questions.Where(q => q.Mark != QuestionMark.Rejected).Select(q => (int)SubmissionCheck.NowOf(q).Level)).ToList())).ToList()));
     }
 
@@ -39,9 +39,9 @@ public sealed class SubmissionReview(SubmissionReader reader, BotMedia botMedia,
         return await ui.RunAsync(() => Task.FromResult<IReadOnlyList<AgentSubmissionQuestion>>(topic.Questions.Select(q =>
         {
             var (now, files) = (SubmissionCheck.NowOf(q), reading.Files[q.Id]);
-            return new AgentSubmissionQuestion(q.Id, now.Type, (int)now.Level, now.Text, now.Answer, q.Mark.ToString(), q.Note, SubmissionCheck.VersionOf(q),
+            return new AgentSubmissionQuestion(q.Id, now.Type, (int)now.Level, now.Text, now.Answer, q.Mark.ToString(), q.Note, reading.Versions[q.Id],
                 SubmissionCheck.ProblemsOf(now, q, files), reading.SimilarTo(q.Id),
-                [.. FileOf(q.File, files.QuestionProblem), .. FileOf(q.AnswerFile, files.AnswerProblem)], advices.Of(q) != null);
+                [.. FileOf(q.File, files.QuestionProblem), .. FileOf(q.AnswerFile, files.AnswerProblem)], advices.Of(q, reading.Versions[q.Id]) != null);
         }).ToList()));
     }
 
@@ -54,7 +54,7 @@ public sealed class SubmissionReview(SubmissionReader reader, BotMedia botMedia,
 
     public async Task<byte[]> PictureAsync(Guid questionId, MultimediaForEnum place)
     {
-        var question = await FindAsync(questionId);
+        var (question, version) = await FindAsync(questionId);
         var file = SubmissionCheck.FilesOf(question).FirstOrDefault(f => f.For == place) ?? throw new AgentRefusedException("У вопроса нет такого файла");
         if (QuestionMedia.KindOf(file.Name) != MediaType.Image) throw new AgentRefusedException("Это не картинка: видео и звук посмотрит человек");
         if (botMedia.Store is not { } store || file.MultimediaId.Length == 0) throw new AgentRefusedException("Файла нет в хранилище бота");
@@ -69,7 +69,7 @@ public sealed class SubmissionReview(SubmissionReader reader, BotMedia botMedia,
         }
         return await ui.RunAsync(() =>
         {
-            _seen.Add((SubmissionCheck.VersionOf(question), place));
+            _seen.Add((version, place));
             return Task.FromResult(picture);
         });
     }
@@ -77,9 +77,9 @@ public sealed class SubmissionReview(SubmissionReader reader, BotMedia botMedia,
     public async Task<AgentAdviceTaken> AdviseAsync(Guid questionId, string version, AdviceVerdict verdict, string? note, AgentCorrection? correction, IReadOnlyList<AgentClaim> claims)
     {
         if (!Enum.IsDefined(verdict) || claims.Any(c => c == null || !Enum.IsDefined(c.Kind) || !Enum.IsDefined(c.Result))) throw new AgentRefusedException("Такого итога нет");
-        var question = await FindAsync(questionId);
+        var (question, versionNow) = await FindAsync(questionId);
         if (!SubmissionCheck.IsOpen(question)) throw new AgentRefusedException("Этот вопрос человек уже отметил");
-        if (SubmissionCheck.VersionOf(question) != version) throw new AgentRefusedException("Вопрос с тех пор изменился: прочитайте тему ещё раз");
+        if (versionNow != version) throw new AgentRefusedException("Вопрос с тех пор изменился: прочитайте тему ещё раз");
 
         var now = SubmissionCheck.NowOf(question);
         var corrected = correction == null ? now : new Correction(correction.Type ?? now.Type, (QuestionDifficulty?)correction.Level ?? now.Level, correction.Text?.Trim() ?? now.Text, correction.Answer?.Trim() ?? now.Answer);
@@ -119,12 +119,17 @@ public sealed class SubmissionReview(SubmissionReader reader, BotMedia botMedia,
         }
     }
 
-    private async Task<IReadOnlyList<BotTopic>> WaitingAsync()
+    private async Task<(IReadOnlyList<BotTopic> Topics, IReadOnlyDictionary<Guid, string> Versions)> WaitingAsync()
     {
         Check();
-        return (await SaidAsync(reader.TopicsAsync)).Where(t => SubmissionCheck.IsWaiting(t.State)).ToList();
+        var reading = await SaidAsync(() => reader.ReadAsync(null));
+        return (reading.Topics.Where(t => SubmissionCheck.IsWaiting(t.State)).ToList(), reading.Versions);
     }
 
-    private async Task<BotQuestion> FindAsync(Guid questionId) =>
-        (await WaitingAsync()).SelectMany(t => t.Questions).FirstOrDefault(q => q.Id == questionId) ?? throw new AgentRefusedException("Этого вопроса нет среди тех, что ждут проверки");
+    private async Task<(BotQuestion Question, string Version)> FindAsync(Guid questionId)
+    {
+        var (topics, versions) = await WaitingAsync();
+        return topics.SelectMany(t => t.Questions).FirstOrDefault(q => q.Id == questionId) is { } question ? (question, versions[questionId])
+            : throw new AgentRefusedException("Этого вопроса нет среди тех, что ждут проверки");
+    }
 }

@@ -82,8 +82,8 @@ public sealed class AgentReviewTests : IAsyncLifetime
 
     private static readonly object[] Proved = [Claimed(urls: [A, B]), Claimed("OnlyAnswer")];
 
-    private (string, object?)[] Advice(BotQuestion q, string verdict, object[] claims, string? note = null, object? correction = null) =>
-        [("questionId", q.Id), ("version", SubmissionCheck.VersionOf(q)), ("verdict", verdict), ("claims", claims), ("note", note), ("correction", correction)];
+    private (string, object?)[] Advice(BotQuestion q, string verdict, object[] claims, string? note = null, object? correction = null, string? version = null) =>
+        [("questionId", q.Id), ("version", version ?? SubmissionCheck.VersionOf(q)), ("verdict", verdict), ("claims", claims), ("note", note), ("correction", correction)];
 
     private BotQuestion Now(BotQuestion q) => _bot.Topics.SelectMany(t => t.Questions).Single(x => x.Id == q.Id);
 
@@ -93,6 +93,7 @@ public sealed class AgentReviewTests : IAsyncLifetime
         _bank.Topic("Реки", questions: _bank.Question("Самая длинная река?", answer: "Нил"));
         var asked = FakeSubmissions.Question("Длиннейшая река мира", 1, answer: "Нил", mark: QuestionMark.Fixed, note: "Уточните");
         var topic = _bot.Topic("Вода", TopicState.Submitted, asked, FakeSubmissions.Question("", 2, answer: "Море"), FakeSubmissions.Question("Q3", 2, mark: QuestionMark.Good));
+        _bot.Set(topic, t => t with { StateNote = "Приметное замечание о теме" });
         _bot.Topic("Принятая", TopicState.Accepted, FakeSubmissions.Question("Q"));
         _bot.Topic("Возвращённая", TopicState.Returned, FakeSubmissions.Question("Q"));
 
@@ -109,6 +110,7 @@ public sealed class AgentReviewTests : IAsyncLifetime
 
         Assert.All(new[] { listed, read }, said => Assert.DoesNotContain("Анна", said));
         Assert.All(new[] { listed, read }, said => Assert.DoesNotContain("777", said));
+        Assert.All(new[] { listed, read }, said => Assert.DoesNotContain("Примет", said));
         Assert.Contains("не ждёт", await AskAsync("read_submission", true, ("topicId", _bot.Topics[1].Id)));
     }
 
@@ -122,10 +124,10 @@ public sealed class AgentReviewTests : IAsyncLifetime
 
         Assert.Equal("Good", taken.GetProperty("verdict").GetString());
         Assert.Equal("Found", taken.GetProperty("claims")[0].GetProperty("sources")[0].GetProperty("check").GetString());
-        var advice = _advices.Of(q)!;
+        var advice = _advices.Of(q, SubmissionCheck.VersionOf(q))!;
         Assert.Equal((AdviceVerdict.Good, new Correction(QuestionType.Text, QuestionDifficulty.Level1, "Самая длинная река?", "Нил")), (advice.Verdict, advice.Correction));
-        Assert.Equal(advice with { Claims = [] }, new AdviceStore(_path).Of(q)! with { Claims = [] }); // also after a restart
-        Assert.Equal(advice.Claims[0].Sources, new AdviceStore(_path).Of(q)!.Claims[0].Sources);
+        Assert.Equal(advice with { Claims = [] }, new AdviceStore(_path).Of(q, SubmissionCheck.VersionOf(q))! with { Claims = [] }); // also after a restart
+        Assert.Equal(advice.Claims[0].Sources, new AdviceStore(_path).Of(q, SubmissionCheck.VersionOf(q))!.Claims[0].Sources);
         Assert.Empty(_bot.Marks);
         Assert.Empty(_bot.Moves);
         Assert.Equal(0, (await CallAsync("list_submissions"))[0].GetProperty("toAdvise").GetInt32());
@@ -144,7 +146,7 @@ public sealed class AgentReviewTests : IAsyncLifetime
 
         // With a better source it is good after all.
         await CallAsync("advise_submission", Advice(q, "Good", [Claimed(urls: [A, "https://c.net/x"]), Claimed("OnlyAnswer")]));
-        Assert.Equal(AdviceVerdict.Good, _advices.Of(q)!.Verdict);
+        Assert.Equal(AdviceVerdict.Good, _advices.Of(q, SubmissionCheck.VersionOf(q))!.Verdict);
     }
 
     [Fact]
@@ -159,7 +161,7 @@ public sealed class AgentReviewTests : IAsyncLifetime
         Assert.Contains("исправленный вопрос: нет ответа", await AskAsync("advise_submission", true, Advice(q, "Good", Proved, correction: new { answer = " " })));
 
         Assert.Empty(_sources.Opened);
-        Assert.Null(_advices.Of(q));
+        Assert.Null(_advices.Of(q, SubmissionCheck.VersionOf(q)));
     }
 
     [Fact]
@@ -172,9 +174,9 @@ public sealed class AgentReviewTests : IAsyncLifetime
         _bot.Set(topic, t => t with { Questions = [q with { Text = "Другая река?" }] }); // its author changed it
 
         Assert.Contains("изменился", await AskAsync("advise_submission", true, Advice(q, "Good", Proved)));
-        Assert.Null(_advices.Of(Now(q)));
-        _advices.Sweep(_bot.Topics);
-        Assert.Null(new AdviceStore(_path).Of(q));
+        Assert.Null(_advices.Of(Now(q), SubmissionCheck.VersionOf(Now(q))));
+        _advices.Sweep(await new SubmissionReader(_bot, new BotMedia(_store)).ReadAsync(null));
+        Assert.Null(new AdviceStore(_path).Of(q, SubmissionCheck.VersionOf(q)));
 
         _bot.Set(topic, t => t with { Questions = [q with { Mark = QuestionMark.Good }] });
         Assert.Contains("уже отметил", await AskAsync("advise_submission", true, Advice(Now(q), "Good", Proved)));
@@ -189,16 +191,39 @@ public sealed class AgentReviewTests : IAsyncLifetime
         var film = FakeSubmissions.Question("Кто это?", 2, QuestionType.Text, "Он", answerMedia: folder); // a sound with the answer
         _bot.Topic("Вода", q, film);
 
-        Assert.Contains("файлы", await AskAsync("advise_submission", true, Advice(q, "Good", Proved)));
+        async Task<string[]> VersionsAsync() => (await CallAsync("read_submission", ("topicId", _bot.Topics[0].Id))).EnumerateArray().Select(x => x.GetProperty("version").GetString()!).ToArray();
+        var versions = await VersionsAsync();
+        Assert.Contains("файлы", await AskAsync("advise_submission", true, Advice(q, "Good", Proved, version: versions[0])));
         var seen = await _agent.CallToolAsync("see_submission_picture", new Dictionary<string, object?> { ["questionId"] = q.Id, ["place"] = "Question" });
         var picture = Assert.IsType<ImageContentBlock>(Assert.Single(seen.Content));
         Assert.Equal("image/jpeg", picture.MimeType);
         Assert.Equal(1, BitmapDecoder.Create(new MemoryStream(picture.DecodedData.ToArray()), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0].PixelWidth);
-        await CallAsync("advise_submission", Advice(q, "Good", Proved));
+        await CallAsync("advise_submission", Advice(q, "Good", Proved, version: versions[0]));
 
         Assert.Contains("человек", await AskAsync("see_submission_picture", true, ("questionId", film.Id), ("place", "Answer")));
-        Assert.Contains("файлы", await AskAsync("advise_submission", true, Advice(film, "Good", Proved)));
-        await CallAsync("advise_submission", Advice(film, "Unsure", Proved, "Звук не слышал"));
+        Assert.Contains("файлы", await AskAsync("advise_submission", true, Advice(film, "Good", Proved, version: versions[1])));
+        await CallAsync("advise_submission", Advice(film, "Unsure", Proved, "Звук не слышал", version: versions[1]));
+
+        // Its author sends another picture: the bot stores it under the same name.
+        File.SetLastWriteTimeUtc(_store.GetMultimediaPath(folder, MultimediaForEnum.Question, "question.bmp")!, DateTime.UtcNow.AddMinutes(1));
+        Assert.Equal(2, (await CallAsync("list_submissions"))[0].GetProperty("toAdvise").GetInt32());
+        Assert.Contains("изменился", await AskAsync("advise_submission", true, Advice(q, "Good", Proved, version: versions[0])));
+        Assert.Contains("файлы", await AskAsync("advise_submission", true, Advice(q, "Good", Proved, version: (await VersionsAsync())[0])));
+    }
+
+    [Fact]
+    public void Two_copies_of_the_program_keep_each_others_advices()
+    {
+        Advice Of(BotQuestion q) => new(q.Id, SubmissionCheck.VersionOf(q), AdviceVerdict.Good, "", null, [], DateTime.Now);
+        var (one, two) = (FakeSubmissions.Question("Q1"), FakeSubmissions.Question("Q2"));
+        var other = new AdviceStore(_path); // started before there was any
+        _advices.Put(Of(one));
+
+        other.Put(Of(two));
+        other.Remove(two.Id);
+
+        Assert.NotNull(other.Of(one, SubmissionCheck.VersionOf(one)));
+        Assert.NotNull(new AdviceStore(_path).Of(one, SubmissionCheck.VersionOf(one)));
     }
 
     [Fact]
@@ -259,6 +284,7 @@ public sealed class AgentReviewTests : IAsyncLifetime
         }
 
         var first = Start();
+        Assert.False(first.ToggleReviewCommand.CanExecute(null)); // where no server runs another copy may have one
         await first.ToggleCommand.ExecuteAsync(null);
         Assert.False(await SeesAsync(first));
         await first.ToggleReviewCommand.ExecuteAsync(null);
@@ -273,7 +299,19 @@ public sealed class AgentReviewTests : IAsyncLifetime
         Assert.False(await SeesAsync(second));
         await second.StopAsync();
 
+        // Closed is closed, also when that cannot be kept.
+        var third = Start();
+        await third.ToggleCommand.ExecuteAsync(null);
+        await third.ToggleReviewCommand.ExecuteAsync(null);
+        await using (File.Open(settings, FileMode.Open, FileAccess.Read, FileShare.Read)) await third.ToggleReviewCommand.ExecuteAsync(null);
+        Assert.True(errors.IsError);
+        Assert.False(third.IsOn);
+        await third.StopAsync();
+
         _bot.IsConfigured = false; // the bot was taken out of the settings
-        Assert.False(Start().ToggleReviewCommand.CanExecute(null));
+        var last = Start();
+        await last.ToggleCommand.ExecuteAsync(null);
+        Assert.False(last.ToggleReviewCommand.CanExecute(null));
+        await last.StopAsync();
     }
 }

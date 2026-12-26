@@ -21,7 +21,7 @@ public partial class AgentsViewModel : ScreenViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToggleLabel), nameof(Status))]
-    [NotifyCanExecuteChangedFor(nameof(CopyCommandCommand), nameof(NewKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CopyCommandCommand), nameof(NewKeyCommand), nameof(ToggleReviewCommand))]
     private bool _isOn;
 
     /// <summary>The questions of the bot are open to agents too; it counts while the access is on.</summary>
@@ -65,19 +65,21 @@ public partial class AgentsViewModel : ScreenViewModel
         else
         {
             _settings = _store.Load(); // another copy of the program may have changed the key
+            IsReviewOn = _settings.IsReviewOn && HasBot;
             await StartAsync();
         }
         Keep(_settings with { IsOn = IsOn });
     });
 
-    /// <summary>The commands for the bot come and go with the server: agents ask for the list when they connect.</summary>
-    [RelayCommand(CanExecute = nameof(HasBot))]
+    private bool CanToggleReview() => HasBot && IsOn;
+
+    /// <summary>The commands for the bot come and go with the server, which is stopped first: closed must be closed, whatever fails then. As with a new key, only where the server runs.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleReview))]
     private Task ToggleReviewAsync() => RunAsync(async () =>
     {
+        await StopServerAsync();
         IsReviewOn = !IsReviewOn;
         Keep(_settings with { IsReviewOn = IsReviewOn });
-        if (!IsOn) return;
-        await StopServerAsync();
         await StartAsync();
     });
 
