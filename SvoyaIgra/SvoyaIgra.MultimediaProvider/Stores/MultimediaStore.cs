@@ -42,14 +42,27 @@ public class MultimediaStore: IMultimediaStore
 
     public async Task SaveMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName, Stream fileStream)
     {
-        var path = Path.Combine(_multimediaStoreOptions.RootPath, multimediaId, multimediaFor.ToString(), fileName);
-        if (File.Exists(path))
+        var folder = Path.Combine(_multimediaStoreOptions.RootPath, multimediaId, multimediaFor.ToString());
+        Directory.CreateDirectory(folder);
+        // Whole or not at all: a failed copy leaves the file that was there. Names with a dot in front are not listed.
+        var temp = Path.Combine(folder, $".{Guid.NewGuid():N}.part");
+        try
         {
-            File.Delete(path);
+            await using (var file = new FileStream(temp, FileMode.CreateNew))
+            {
+                await fileStream.CopyToAsync(file);
+            }
+            File.Move(temp, Path.Combine(folder, fileName), overwrite: true);
         }
-        await using var file = new FileStream(path, FileMode.CreateNew);
-        await fileStream.CopyToAsync(file);
+        finally
+        {
+            File.Delete(temp);
+        }
     }
+
+    public Task<IReadOnlyList<(MultimediaForEnum For, string Name)>> ListAsync(string multimediaId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<(MultimediaForEnum For, string Name)>>(
+            ListMultimedia(multimediaId).OrderBy(f => f.Item1).ThenBy(f => f.Item2, StringComparer.Ordinal).ToList());
 
     public IEnumerable<(MultimediaForEnum, string)> ListMultimedia(string multimediaId)
     {

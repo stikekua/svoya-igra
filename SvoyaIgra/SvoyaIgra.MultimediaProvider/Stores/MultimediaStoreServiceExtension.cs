@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using SvoyaIgra.MultimediaProvider.Services;
 
 namespace SvoyaIgra.MultimediaProvider.Stores;
 
@@ -40,6 +41,7 @@ public static class MultimediaStoreServiceExtension
             default:
                 throw new InvalidOperationException($"Unknown MultimediaStore:Provider '{options.Provider}'");
         }
+        services.AddSingleton<QuestionMedia>();
         return services;
     }
 }

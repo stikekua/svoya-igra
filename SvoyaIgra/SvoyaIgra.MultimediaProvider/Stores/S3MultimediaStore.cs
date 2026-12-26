@@ -117,6 +117,9 @@ public sealed class S3MultimediaStore : IMultimediaStore, IDisposable
         }
     }
 
+    public async Task<IReadOnlyList<(MultimediaForEnum For, string Name)>> ListAsync(string multimediaId, CancellationToken cancellationToken = default) =>
+        (await ListRemoteAsync(MultimediaIds.Normalize(multimediaId), cancellationToken)).Select(f => (f.For, f.Name)).ToList();
+
     public string? GetFolderPath(string multimediaId) => Path.Combine(_cacheRoot, MultimediaIds.Normalize(multimediaId));
 
     public string[] GetMultimedias()

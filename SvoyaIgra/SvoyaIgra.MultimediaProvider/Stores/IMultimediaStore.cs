@@ -13,6 +13,12 @@ public interface IMultimediaStore
 
     IEnumerable<(MultimediaForEnum, string)> ListMultimedia(string multimediaId);
 
+    /// <summary>
+    /// The files as the store has them now, in the order question, answer, name. Unlike <see cref="ListMultimedia"/> it never
+    /// answers from the cache: a server that cannot be reached is an exception.
+    /// </summary>
+    Task<IReadOnlyList<(MultimediaForEnum For, string Name)>> ListAsync(string multimediaId, CancellationToken cancellationToken = default);
+
     string? GetFolderPath(string multimediaId);
 
     string[] GetMultimedias();
