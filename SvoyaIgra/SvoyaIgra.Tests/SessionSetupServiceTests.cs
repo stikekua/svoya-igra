@@ -1,3 +1,4 @@
+using SvoyaIgra.Shared.Rules;
 using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Dal.Dto;
@@ -269,6 +270,80 @@ public abstract class SessionSetupServiceTests<TDb>(TDb db) : DalTestBase<TDb>(d
         var finals = await Dal.Setup.GetTopicOptionsAsync(id, 4, 0);
         Assert.Single(finals.Options); // 6 final topics, 5 on the board
         Assert.Equal(5, (await Dal.Setup.GetTopicLevelCountsAsync(replacement)).Count);
+    }
+
+    [Fact]
+    public async Task The_fill_puts_a_topic_only_in_a_round_it_is_for()
+    {
+        // Exactly 18, and only one way to share them out: every 12 and 23 has to give way.
+        var kinds = new[] { (TopicRounds.First, 3), (TopicRounds.FirstOrSecond, 5), (TopicRounds.SecondOrThird, 7), (TopicRounds.Third, 3) };
+        var rounds = new Dictionary<int, TopicRounds>();
+        foreach (var (kind, count) in kinds)
+            for (var i = 0; i < count; i++) rounds.Add(await Seed.RoundTopicForAsync(kind, $"{kind} {i}"), kind);
+        for (var i = 0; i < 5; i++) await Seed.FinalTopicAsync($"Final {i}");
+        var id = await Dal.Setup.CreateSessionAsync("ru", null);
+
+        await Dal.Setup.FillRandomAsync(id, onlyEmpty: false);
+
+        var board = await Dal.Setup.GetBoardAsync(id);
+        Assert.Equal(95, board.Count);
+        Assert.All(board.Where(c => !c.Key.IsFinal), c => Assert.True(TopicRoundRules.Fits(rounds[c.TopicId], c.Key.Round)));
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(id), p => p.Text.Contains("for round"));
+    }
+
+    [Fact]
+    public async Task Too_few_topics_for_a_round_leave_it_short_and_the_check_says_so()
+    {
+        for (var i = 0; i < 20; i++) await Seed.RoundTopicForAsync(TopicRounds.FirstOrSecond, $"Early {i}");
+        await Seed.RoundTopicForAsync(TopicRounds.Any, "Any");
+        var id = await Dal.Setup.CreateSessionAsync("ru", null);
+
+        await Dal.Setup.FillRandomAsync(id, onlyEmpty: false);
+
+        var board = await Dal.Setup.GetBoardAsync(id);
+        Assert.Equal([6, 6, 1], new[] { 1, 2, 3 }.Select(r => board.Where(c => c.Key.Round == r).Select(c => c.TopicId).Distinct().Count()));
+        Assert.Equal(5, (await Dal.Setup.CheckAsync(id)).Count(p => p.IsError && p.Cell?.Round == 3 && p.Text.Contains("too few free topics for this round")));
+
+        // One more for round 3: only the empty rows are filled, the others stay.
+        var late = await Seed.RoundTopicForAsync(TopicRounds.Third, "Late");
+        await Dal.Setup.FillRandomAsync(id, onlyEmpty: true);
+        var after = await Dal.Setup.GetBoardAsync(id);
+        Assert.Contains(after, c => c.TopicId == late && c.Key.Round == 3);
+        Assert.Equal(board.Select(c => (c.Key, c.TopicId)), after.Where(c => c.TopicId != late).Select(c => (c.Key, c.TopicId)));
+    }
+
+    [Fact]
+    public async Task By_hand_a_topic_can_be_in_any_round_and_the_check_only_warns()
+    {
+        var id = await SessionWithBoardAsync();
+        var early = await Seed.RoundTopicForAsync(TopicRounds.FirstOrSecond, "Я early");
+        var late = await Seed.RoundTopicForAsync(TopicRounds.Third, "А late");
+
+        var first = (await Dal.Setup.GetTopicOptionsAsync(id, 1, 0)).Options;
+        var third = (await Dal.Setup.GetTopicOptionsAsync(id, 3, 0)).Options;
+        Assert.Equal((late, TopicRounds.Third), (first[^1].TopicId, first[^1].Rounds)); // the first by name, but not for round 1
+        Assert.Equal(early, third[^1].TopicId);
+
+        await Dal.Setup.ReplaceTopicAsync(id, 3, 0, early);
+        var warning = Assert.Single(await Dal.Setup.CheckAsync(id), p => p.Text.Contains("for round"));
+        Assert.Equal((false, "Я early is for round 1, 2, not 3."), (warning.IsError, warning.Text));
+        await Dal.Setup.MoveTopicAsync(id, 3, 0, 2, 0);
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(id), p => p.Text.Contains("for round"));
+    }
+
+    [Fact]
+    public async Task A_Cat_can_come_from_a_topic_for_another_round()
+    {
+        for (var i = 0; i < 18; i++) await Seed.RoundTopicForAsync(TopicRounds.Any, $"Any {i}");
+        var id = await Dal.Setup.CreateSessionAsync("ru", null);
+        await Dal.Setup.FillRandomAsync(id, onlyEmpty: false);
+        var late = await Seed.RoundTopicForAsync(TopicRounds.Third, "Late");
+
+        var question = await Dal.Setup.RandomCatQuestionAsync(id);
+        Assert.Equal(late, question!.TopicId);
+        await Dal.Setup.SetSpecialAsync(id, new CellKey(1, 0, 1), SpecialKind.Cat, question.Id, 100);
+
+        Assert.DoesNotContain(await Dal.Setup.CheckAsync(id), p => p.Text.Contains("for round"));
     }
 
     [Fact]

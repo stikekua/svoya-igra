@@ -12,6 +12,9 @@ namespace SvoyaIgra.Dal.Bo
 
         public TopicDifficulty Difficulty { get; set; }
 
+        /// <summary>The rounds it is for; a hint of its author or the host.</summary>
+        public TopicRounds Rounds { get; set; }
+
         public IEnumerable<Question> Questions { get; set; }
     }
 }

@@ -48,18 +48,35 @@ public class TopicService : ITopicService
         return CreateTopicAsync(name, difficulty, "ru");
     }
 
-    public async Task<TopicDto?> CreateTopicAsync(string name, TopicDifficulty difficulty, string lang)
+    public async Task<TopicDto?> CreateTopicAsync(string name, TopicDifficulty difficulty, string lang, TopicRounds rounds = TopicRounds.Any)
     {
+        CheckRounds(name, difficulty, rounds);
         await using var db = await _dbContextFactory.CreateDbContextAsync();
         var topic = new Topic
         {
             Name = name,
             Difficulty = difficulty,
             Lang = lang,
+            Rounds = rounds,
         };
         db.Set<Topic>().Add(topic);
         await db.SaveChangesAsync();
         return topic.ToDto();
+    }
+
+    public async Task SetRoundsAsync(int id, TopicRounds rounds)
+    {
+        await using var db = await _dbContextFactory.CreateDbContextAsync();
+        var topic = await db.Set<Topic>().FirstOrDefaultAsync(t => t.Id == id) ?? throw new SetupRuleException("This topic no longer exists.");
+        CheckRounds(topic.Name, topic.Difficulty, rounds);
+        topic.Rounds = rounds;
+        await db.SaveChangesAsync();
+    }
+
+    private static void CheckRounds(string name, TopicDifficulty difficulty, TopicRounds rounds)
+    {
+        if (!Enum.IsDefined(rounds)) throw new SetupRuleException($"{name}: {(int)rounds} is not a choice of rounds.");
+        if (difficulty == TopicDifficulty.Final && rounds != TopicRounds.Any) throw new SetupRuleException($"{name} is a final topic: it has no round.");
     }
 
     public Task<TopicDto?> UpdateTopicAsync(int id, string name, TopicDifficulty difficulty)

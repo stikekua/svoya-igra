@@ -15,6 +15,9 @@ namespace SvoyaIgra.Dal.Dto
         public TopicDifficulty Difficulty { get; set; }
 
         [JsonConverter(typeof(JsonStringEnumConverter))]
+        public TopicRounds Rounds { get; set; }
+
+        [JsonConverter(typeof(JsonStringEnumConverter))]
         public IEnumerable<QuestionDto>? Questions { get; set; }
     }
 }

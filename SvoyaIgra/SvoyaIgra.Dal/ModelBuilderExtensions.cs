@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using SvoyaIgra.Shared.Entities;
+using Microsoft.EntityFrameworkCore;
 using SvoyaIgra.Dal.Bo;
 using SvoyaIgra.Shared.Constants;
 
@@ -14,6 +15,7 @@ namespace SvoyaIgra.Dal
             modelBuilder.Entity<Topic>().ToTable("Topic", DbConstants.SchemaQBank).HasKey(x => x.Id);
             modelBuilder.Entity<Topic>().Property(x => x.Name).IsRequired().HasMaxLength(DbConstants.StringLength);
             modelBuilder.Entity<Topic>().Property(x => x.Lang).HasMaxLength(DbConstants.LangCodeLength);
+            modelBuilder.Entity<Topic>().Property(x => x.Rounds).HasDefaultValue(TopicRounds.Any);
 
             modelBuilder.Entity<Question>().ToTable("Question", DbConstants.SchemaQBank).HasKey(x => x.Id);
             modelBuilder.Entity<Question>().HasOne(q => q.Topic).WithMany(t => t.Questions).HasForeignKey(q => q.TopicId);

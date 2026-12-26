@@ -25,6 +25,9 @@ public sealed class Seed(TestDatabase db)
         return await TopicAsync(name, lang, TopicDifficulty.Round, levels);
     }
 
+    /// <summary>A complete round topic for these rounds.</summary>
+    public Task<int> RoundTopicForAsync(TopicRounds rounds, string name) => TopicAsync(name, "ru", TopicDifficulty.Round, [1, 2, 3, 4, 5], rounds: rounds);
+
     /// <summary>A round topic with no questions at all.</summary>
     public Task<int> EmptyRoundTopicAsync(string name, string lang = "ru") =>
         TopicAsync(name, lang, TopicDifficulty.Round, []);
@@ -83,11 +86,11 @@ public sealed class Seed(TestDatabase db)
         return ids;
     }
 
-    private async Task<int> TopicAsync(string name, string lang, TopicDifficulty difficulty, int[] levels, int? authorId = null)
+    private async Task<int> TopicAsync(string name, string lang, TopicDifficulty difficulty, int[] levels, int? authorId = null, TopicRounds rounds = TopicRounds.Any)
     {
         authorId ??= _authorId ??= await AuthorAsync();
         await using var ctx = db.CreateContext();
-        var topic = new Topic { Name = name, Lang = lang, Difficulty = difficulty };
+        var topic = new Topic { Name = name, Lang = lang, Difficulty = difficulty, Rounds = rounds };
         ctx.Add(topic);
         await ctx.SaveChangesAsync();
         foreach (var level in levels)

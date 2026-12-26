@@ -26,7 +26,7 @@ public sealed record BoardCellDto(
 
 public sealed record QuestionOptionDto(QuestionDto Question, string AuthorName, IReadOnlyList<PlayedBeforeDto> PlayedBefore);
 
-public sealed record TopicOptionDto(int TopicId, string Name, IReadOnlyList<PlayedBeforeDto> PlayedBefore);
+public sealed record TopicOptionDto(int TopicId, string Name, IReadOnlyList<PlayedBeforeDto> PlayedBefore, TopicRounds Rounds);
 
 /// <summary>What can be chosen, and how many were left out because their author plays today.</summary>
 public sealed record OptionsDto<T>(IReadOnlyList<T> Options, int HiddenCount);

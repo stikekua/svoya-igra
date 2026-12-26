@@ -16,7 +16,7 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -192,6 +192,11 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<int>("Rounds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.HasKey("Id");
 
                     b.ToTable("Topic", "QBank");
@@ -202,7 +207,8 @@ namespace SvoyaIgra.DbMigrations.Migrations.QBank
                             Id = 1,
                             Difficulty = 1,
                             Lang = "ru",
-                            Name = "Tema1"
+                            Name = "Tema1",
+                            Rounds = 0
                         });
                 });
 
