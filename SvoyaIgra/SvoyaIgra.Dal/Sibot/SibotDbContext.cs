@@ -21,7 +21,7 @@ public sealed class SibotDbContext(DbContextOptions<SibotDbContext> options) : D
         modelBuilder.Entity<SibotQuestion>().HasOne(q => q.Review).WithOne().HasForeignKey<SibotReview>(r => r.QuestionId);
         modelBuilder.Entity<SibotReview>().ToTable("Reviews", Schema).HasKey(r => r.QuestionId);
         modelBuilder.Entity<SibotReview>().Property(r => r.QuestionId).ValueGeneratedNever();
-        modelBuilder.Entity<SibotReview>().Property(r => r.ReviewedAt).HasColumnType(Timestamp);
+        modelBuilder.Entity<SibotReview>().Property(r => r.ReviewedAt).HasColumnType(Timestamp).IsConcurrencyToken();
         modelBuilder.Entity<SibotReview>().Property(r => r.NotifiedAt).HasColumnType(Timestamp);
     }
 

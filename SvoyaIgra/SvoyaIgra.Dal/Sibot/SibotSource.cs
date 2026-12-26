@@ -29,21 +29,41 @@ public sealed class SibotSource(IDbContextFactory<SibotDbContext>? dbContextFact
                 t.Questions.OrderBy(q => q.Difficulty).ThenBy(q => q.CreatedAt).ThenBy(q => q.Id).Select(QuestionOf).ToList())).ToList();
     }
 
-    public async Task DecideAsync(BotQuestion question, SubmissionStatus status, string? note = null, Func<Task>? together = null)
+    public async Task DecideAsync(BotTopic topic, BotQuestion question, SubmissionStatus status, string? note = null, Func<Task>? together = null)
     {
         if (dbContextFactory == null) throw new InvalidOperationException("The bot is not configured");
         await using var db = await dbContextFactory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
-        var stored = await db.Set<SibotQuestion>().Include(q => q.Review).FirstOrDefaultAsync(q => q.Id == question.Id)
-            ?? throw new BankRuleException("Автор удалил этот вопрос в боте");
-        if (QuestionOf(stored) != question) throw new BankRuleException("Вопрос в боте изменился, пока он был на экране: посмотрите его ещё раз");
+        await CheckAsync(db, topic, question, withReview: true);
 
-        var review = stored.Review ?? db.Add(new SibotReview { QuestionId = stored.Id }).Entity;
+        var review = await db.Set<SibotReview>().FirstOrDefaultAsync(r => r.QuestionId == question.Id) ?? db.Add(new SibotReview { QuestionId = question.Id }).Entity;
         (review.Status, review.Note, review.NotifiedAt) = (NameOf(status), string.IsNullOrWhiteSpace(note) ? null : note.Trim(), null);
-        review.ReviewedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified); // the column has no time zone
-        await db.SaveChangesAsync(); // what cannot be written fails before anything else is done
+        // The clock of the bot's server: the bot counts the time to take a decision back from it.
+        review.ReviewedAt = await db.Database.SqlQuery<DateTime>($"""SELECT now() AT TIME ZONE 'utc' AS "Value" """).SingleAsync();
+        try
+        {
+            await db.SaveChangesAsync(); // what cannot be written fails before anything else is done
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new BankRuleException(Changed); // decided about in another window
+        }
+        // The bot locks a question to edit it, so an edit that came first is there now, and a later one waits for the end of this.
+        await CheckAsync(db, topic, question, withReview: false);
         if (together != null) await together();
         await transaction.CommitAsync();
+    }
+
+    private const string Changed = "Вопрос в боте изменился, пока он был на экране: посмотрите его ещё раз";
+
+    private static async Task CheckAsync(SibotDbContext db, BotTopic topic, BotQuestion question, bool withReview)
+    {
+        var stored = await db.Set<SibotQuestion>().AsNoTracking().Include(q => q.Review).FirstOrDefaultAsync(q => q.Id == question.Id)
+            ?? throw new BankRuleException("Автор удалил этот вопрос в боте");
+        var now = QuestionOf(stored);
+        if (!withReview) now = now with { Status = question.Status, Note = question.Note, ReviewedAt = question.ReviewedAt }; // that is written already
+        var isSameTopic = await db.Set<SibotTopic>().AnyAsync(t => t.Id == stored.TopicId && t.Name == topic.Name && t.Language == topic.Lang && t.Difficulty == topic.Round);
+        if (now != question || !isSameTopic) throw new BankRuleException(Changed);
     }
 
     private static BotQuestion QuestionOf(SibotQuestion q) => new(q.Id, TypeOf(q.Type), q.Difficulty, q.Text, q.Answer,

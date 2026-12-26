@@ -34,7 +34,7 @@ public sealed class FakeSubmissions : ISubmissionService
 
     public Task<IReadOnlyList<BotTopic>> ReadAsync() => Task.FromResult<IReadOnlyList<BotTopic>>(Topics.ToList());
 
-    public async Task DecideAsync(BotQuestion question, SubmissionStatus status, string? note = null, Func<Task>? together = null)
+    public async Task DecideAsync(BotTopic topic, BotQuestion question, SubmissionStatus status, string? note = null, Func<Task>? together = null)
     {
         if (Topics.SelectMany(t => t.Questions).Single(q => q.Id == question.Id) != question) throw new BankRuleException("Автор изменил вопрос");
         if (together != null) await together();
@@ -234,6 +234,7 @@ public sealed class SubmissionsTests : IDisposable
         await screen.ApproveCommand.ExecuteAsync(null);
 
         Assert.Null(_errors.Text);
+        Assert.Equal("Одобрено: 1, уже были в банке: 1", screen.Result);
         Assert.Equal(["Corrected"], _bank.Topics.SelectMany(t => t.Questions).Select(q => q.Text));
         Assert.Empty(screen.Topics);
     }

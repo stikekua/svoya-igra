@@ -98,6 +98,8 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
 
     private ISubmissionService Bot => Source(Config(("ConnectionStrings:SibotDbContext", db.ConnectionString)));
 
+    private async Task<BotTopic> TopicAsync() => Assert.Single(await ReadAsync());
+
     private async Task<BotQuestion> OneAsync() => Assert.Single(Assert.Single(await ReadAsync()).Questions);
 
     [Fact]
@@ -108,7 +110,7 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
         var question = await OneAsync();
         Assert.Equal((SubmissionStatus.New, null, null), (question.Status, question.Note, question.ReviewedAt));
 
-        await Bot.DecideAsync(question, SubmissionStatus.Returned, "Уточни год");
+        await Bot.DecideAsync(await TopicAsync(), question, SubmissionStatus.Returned, "Уточни год");
         var returned = await OneAsync();
         Assert.Equal((SubmissionStatus.Returned, "Уточни год"), (returned.Status, returned.Note));
         Assert.InRange(returned.ReviewedAt!.Value, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(1));
@@ -117,29 +119,57 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
         var corrected = await OneAsync();
         Assert.Equal((SubmissionStatus.Fixed, "Уточни год"), (corrected.Status, corrected.Note));
 
-        await Bot.DecideAsync(corrected, SubmissionStatus.Approved);
+        await Bot.DecideAsync(await TopicAsync(), corrected, SubmissionStatus.Approved);
         Assert.Equal((SubmissionStatus.Approved, null), ((await OneAsync()).Status, (await OneAsync()).Note));
         await RunAsync("DO $$ BEGIN IF NOT EXISTS (SELECT FROM \"Sibot\".\"Reviews\" WHERE \"NotifiedAt\" IS NULL) THEN RAISE 'the author is not told again'; END IF; END $$");
 
-        await Bot.DecideAsync(await OneAsync(), SubmissionStatus.New);
+        await Bot.DecideAsync(await TopicAsync(), await OneAsync(), SubmissionStatus.New);
         Assert.Equal(SubmissionStatus.New, (await OneAsync()).Status);
     }
 
     [Theory]
-    [InlineData("\"Text\" = 'Better'")]
-    [InlineData("\"MediaFileId\" = 'another'")] // a replaced file keeps its key
+    [InlineData("\"Questions\" SET \"Text\" = 'Better'")]
+    [InlineData("\"Topics\" SET \"Language\" = 'en'")] // it would go to a topic of another language
+    [InlineData("\"Questions\" SET \"MediaFileId\" = 'another'")] // a replaced file keeps its key
     public async Task A_question_changed_since_it_was_read_is_not_decided_about(string change)
     {
         await UserAsync("anna", null);
         await QuestionAsync("picture", 1, "T", "0c0c0c0c-0000-0000-0000-000000000002/Question/question.jpg");
-        var question = await OneAsync();
-        await RunAsync($"UPDATE \"Sibot\".\"Questions\" SET {change}");
+        var topic = await TopicAsync();
+        var question = topic.Questions[0];
+        await RunAsync($"UPDATE \"Sibot\".{change}");
         var isStored = false;
 
-        await Assert.ThrowsAsync<BankRuleException>(() => Bot.DecideAsync(question, SubmissionStatus.Approved, null, () => { isStored = true; return Task.CompletedTask; }));
+        await Assert.ThrowsAsync<BankRuleException>(() => Bot.DecideAsync(topic, question, SubmissionStatus.Approved, null, () => { isStored = true; return Task.CompletedTask; }));
 
         Assert.False(isStored);
         Assert.Equal(SubmissionStatus.New, (await OneAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // there is a decision already
+    public async Task An_edit_that_was_saved_while_the_decision_waited_for_it_is_seen(bool isReviewed)
+    {
+        await UserAsync("anna", null);
+        await QuestionAsync("text", 1, "T");
+        if (isReviewed) await Bot.DecideAsync(await TopicAsync(), await OneAsync(), SubmissionStatus.New);
+        var topic = await TopicAsync();
+        await using var ctx = db.CreateContext(); // the bot, saving an edit
+        await using var edit = await ctx.Database.BeginTransactionAsync();
+        await ctx.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "Sibot"."Questions" FOR UPDATE""");
+        await ctx.Database.ExecuteSqlRawAsync("""SELECT 1 FROM "Sibot"."Reviews" FOR UPDATE""");
+        await ctx.Database.ExecuteSqlRawAsync("""UPDATE "Sibot"."Questions" SET "Text" = 'Better'""");
+
+        var isStored = false;
+        var decision = Bot.DecideAsync(topic, topic.Questions[0], SubmissionStatus.Approved, null, () => { isStored = true; return Task.CompletedTask; });
+        await Task.Delay(500);
+        Assert.False(decision.IsCompleted);
+        await edit.CommitAsync();
+
+        await Assert.ThrowsAsync<BankRuleException>(() => decision);
+        Assert.False(isStored);
+        Assert.Equal(("Better", SubmissionStatus.New), ((await OneAsync()).Text, (await OneAsync()).Status));
     }
 
     [Fact]
@@ -148,7 +178,7 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
         await UserAsync("anna", null);
         await QuestionAsync("text", 1, "T");
 
-        await Assert.ThrowsAsync<IOException>(async () => await Bot.DecideAsync(await OneAsync(), SubmissionStatus.Approved, null, () => throw new IOException("the bank")));
+        await Assert.ThrowsAsync<IOException>(async () => await Bot.DecideAsync(await TopicAsync(), await OneAsync(), SubmissionStatus.Approved, null, () => throw new IOException("the bank")));
 
         Assert.Equal(SubmissionStatus.New, (await OneAsync()).Status);
     }
@@ -165,7 +195,8 @@ public sealed class SibotSourceTests_PostgreSql(PostgreSqlTestDatabase db) : ICl
         var own = new Npgsql.NpgsqlConnectionStringBuilder(db.ConnectionString) { Options = "-c role=reviewer" };
         var bot = Source(Config(("ConnectionStrings:SibotDbContext", own.ConnectionString)));
 
-        await bot.DecideAsync(Assert.Single(Assert.Single(await bot.ReadAsync()).Questions), SubmissionStatus.Rejected, "Нет");
+        var topic = Assert.Single(await bot.ReadAsync());
+        await bot.DecideAsync(topic, topic.Questions[0], SubmissionStatus.Rejected, "Нет");
 
         Assert.Equal(SubmissionStatus.Rejected, (await OneAsync()).Status);
     }

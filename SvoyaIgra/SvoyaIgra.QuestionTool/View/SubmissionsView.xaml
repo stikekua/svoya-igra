@@ -97,15 +97,15 @@
                     </DockPanel>
 
                     <WrapPanel>
-                        <ComboBox Width="90" Margin="0,0,8,8" ItemsSource="{Binding Levels}" SelectedItem="{Binding Selected.Level}" DisplayMemberPath="Name" ToolTip="Цена в первом раунде"/>
-                        <ComboBox Width="150" Margin="0,0,8,8" ItemsSource="{Binding Types}" SelectedItem="{Binding Selected.Type}" DisplayMemberPath="Name" ToolTip="Тип"/>
+                        <ComboBox Width="90" Margin="0,0,8,8" ItemsSource="{Binding Levels}" IsEnabled="{Binding Selected.Question.IsWaiting}" SelectedItem="{Binding Selected.Level}" DisplayMemberPath="Name" ToolTip="Цена в первом раунде"/>
+                        <ComboBox Width="150" Margin="0,0,8,8" ItemsSource="{Binding Types}" IsEnabled="{Binding Selected.Question.IsWaiting}" SelectedItem="{Binding Selected.Type}" DisplayMemberPath="Name" ToolTip="Тип"/>
                         <TextBlock Text="{Binding Selected.StatusName}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,8,0,0"/>
                     </WrapPanel>
                     <TextBlock Text="Вопрос" Style="{StaticResource fieldLabel}"/>
-                    <TextBox Text="{Binding Selected.Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="58" MaxHeight="200"
+                    <TextBox IsEnabled="{Binding Selected.Question.IsWaiting}" Text="{Binding Selected.Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="58" MaxHeight="200"
                              VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,0,0,10"/>
                     <TextBlock Text="Ответ" Style="{StaticResource fieldLabel}"/>
-                    <TextBox Text="{Binding Selected.Answer, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBox IsEnabled="{Binding Selected.Question.IsWaiting}" Text="{Binding Selected.Answer, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <TextBlock Text="{Binding Selected.Comment}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource dimTextColor}" Margin="0,0,0,8">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
@@ -145,7 +145,7 @@
                                 ToolTip="Автор получит комментарий в Telegram и исправит вопрос"/>
                         <Button DockPanel.Dock="Left" Content="Отклонить" Command="{Binding RejectCommand}" Style="{StaticResource secondaryButton}"/>
                         <Button DockPanel.Dock="Right" Content="Вернуть" Command="{Binding ReopenCommand}" Style="{StaticResource secondaryButton}" Margin="8,0,2,0" ToolTip="Снова на проверку"/>
-                        <TextBox Text="{Binding Selected.Note, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000" Tag="Автору: что исправить или почему нет"/>
+                        <TextBox IsEnabled="{Binding Selected.Question.IsWaiting}" Text="{Binding Selected.Note, UpdateSourceTrigger=PropertyChanged}" MaxLength="1000" Tag="Автору: что исправить или почему нет"/>
                     </DockPanel>
                     <view:ConfirmationBar DataContext="{Binding Confirmation}"/>
 

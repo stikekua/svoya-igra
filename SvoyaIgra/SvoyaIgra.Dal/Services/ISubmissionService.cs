@@ -13,9 +13,9 @@ public interface ISubmissionService
 
     Task<IReadOnlyList<BotTopic>> ReadAsync();
 
-    /// <summary>Refused if the question is not any more as it was read.</summary>
+    /// <summary>Refused if the question or its topic is not any more as it was read.</summary>
     /// <param name="status"><see cref="SubmissionStatus.New"/>: an earlier decision is taken back.</param>
     /// <param name="note">What the author reads.</param>
     /// <param name="together">Done before the decision is final; if it fails, there is none.</param>
-    Task DecideAsync(BotQuestion question, SubmissionStatus status, string? note = null, Func<Task>? together = null);
+    Task DecideAsync(BotTopic topic, BotQuestion question, SubmissionStatus status, string? note = null, Func<Task>? together = null);
 }

@@ -264,7 +264,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
 
     private async Task StoreAsync(IReadOnlyList<SubmissionRow> rows)
     {
-        var done = 0;
+        var (done, known) = (0, 0);
         var isStale = false;
         Result = "";
         Files = []; // one that is played could not be fetched anew
@@ -277,18 +277,18 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
                 {
                     row = next;
                     var (topic, question) = (row.Topic, row.Question);
-                    await submissions.DecideAsync(question, SubmissionStatus.Approved, null, async () =>
+                    await submissions.DecideAsync(topic.Topic, question, SubmissionStatus.Approved, null, async () =>
                     {
                         // The folder comes first: if the bank refuses, it is one more that nobody uses, on the screen «Медиа».
                         var files = botMedia.Store == null ? [] : new[] { (File: question.File, row.Files.QuestionProblem), (File: question.AnswerFile, row.Files.AnswerProblem) }
                             .Where(f => f.File != null && f.Item2.Length == 0).Select(f => (f.File!.MultimediaId, f.File.For, f.File.Name)).ToList();
                         var id = files.Count == 0 ? MultimediaIds.Empty : await media.CopyFromAsync(botMedia.Store!, row.Type.Value, files);
                         // One the topic has already is not added again: that is also how a decision the bot did not take is repeated.
-                        await Task.Run(() => bankService.ImportAsync(new BankImport(topic.Author.Value == null ? topic.NewAuthorName : topic.Author.Name, topic.Topic.Lang,
+                        known += (await Task.Run(() => bankService.ImportAsync(new BankImport(topic.Author.Value == null ? topic.NewAuthorName : topic.Author.Name, topic.Topic.Lang,
                         [
                             new BankImportTopic(topic.Target.Value, topic.IsNewTopic ? topic.NewName : topic.Target.Name, TopicDifficulty.Round,
                                 [new BankImportQuestion(row.Type.Value, row.Level.Value, row.Text.Trim(), row.Answer.Trim(), MultimediaIds.IsEmpty(id) ? null : id)], topic.Topic.Rounds),
-                        ])));
+                        ])))).Added == 0 ? 1 : 0;
                     });
                     done++;
                 }
@@ -306,7 +306,7 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
         });
         if (Selected != null && Files.Count == 0) Loading = ShowFilesAsync(Selected);
         var left = _all.FirstOrDefault(t => t.Topic.Id == rows[0].Topic.Topic.Id)?.Rows.Count(r => r.Question.IsWaiting) ?? 0;
-        Result = $"Одобрено: {done}{(left > 0 ? $", ждут ещё: {left}" : "")}";
+        Result = $"Одобрено: {done}{(known > 0 ? $", уже были в банке: {known}" : "")}{(left > 0 ? $", ждут ещё: {left}" : "")}";
     }
 
     private DateTime _closeAsked;
@@ -340,14 +340,14 @@ public partial class SubmissionsViewModel(ISubmissionService submissions, BotMed
 
     private async Task DecideAsync(SubmissionStatus status, string? note, string result)
     {
-        var question = Selected!.Question;
+        var (topic, question) = (Selected!.Topic.Topic, Selected.Question);
         Result = "";
         note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         if (await RunAsync(async () =>
             {
                 try
                 {
-                    await Task.Run(() => submissions.DecideAsync(question, status, note));
+                    await Task.Run(() => submissions.DecideAsync(topic, question, status, note));
                 }
                 catch (BankRuleException)
                 {
