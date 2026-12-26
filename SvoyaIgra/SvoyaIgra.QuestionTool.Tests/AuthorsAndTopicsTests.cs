@@ -1,0 +1,146 @@
+using SvoyaIgra.QuestionTool.Services;
+using SvoyaIgra.QuestionTool.ViewModel;
+using SvoyaIgra.Shared.Entities;
+
+namespace SvoyaIgra.QuestionTool.Tests;
+
+public sealed class AuthorsAndTopicsTests
+{
+    private readonly FakeBank _bank = new();
+    private readonly FakeNavigator _navigator = new();
+    private readonly ErrorStripViewModel _errors = new();
+    private readonly AuthorsViewModel _authors;
+    private readonly TopicsViewModel _topics;
+
+    public AuthorsAndTopicsTests()
+    {
+        var state = new BankState(_bank);
+        _authors = new AuthorsViewModel(state, _bank, _navigator, _errors);
+        _topics = new TopicsViewModel(state, _bank, _navigator, _errors);
+    }
+
+    [Fact]
+    public async Task Authors_are_listed_with_their_question_counts()
+    {
+        _bank.Topic("A", questions: [_bank.Question("1", author: "Б"), _bank.Question("2", author: "Б"), _bank.Question("3", author: "а")]);
+        _bank.Author("Новый");
+
+        await _authors.OpenAsync();
+
+        Assert.Equal([("а", 1), ("Б", 2), ("Новый", 0)], _authors.Authors.Select(a => (a.Name, a.Questions)));
+    }
+
+    [Fact]
+    public async Task A_new_author_is_created_and_selected()
+    {
+        await _authors.OpenAsync();
+        _authors.NewName = " Kuanysh ";
+
+        await _authors.CreateCommand.ExecuteAsync(null);
+
+        Assert.Equal("Kuanysh", Assert.Single(_authors.Authors).Name);
+        Assert.Equal("Kuanysh", _authors.Selected?.Name);
+        Assert.Equal("", _authors.NewName);
+    }
+
+    [Fact]
+    public async Task A_taken_name_selects_the_existing_author()
+    {
+        _bank.Author("Kuanysh");
+        await _authors.OpenAsync();
+        _authors.NewName = "kuanysh";
+
+        await _authors.CreateCommand.ExecuteAsync(null);
+
+        Assert.Equal("Kuanysh", Assert.Single(_authors.Authors).Name);
+        Assert.Equal("Kuanysh", _authors.Selected?.Name);
+        Assert.Equal(("Автор уже есть", false), (_errors.Text, _errors.IsError));
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData(50, true)]
+    [InlineData(51, false)]
+    public void An_empty_or_too_long_name_cannot_be_created(object name, bool can)
+    {
+        _authors.NewName = _topics.NewName = name as string ?? new string('я', (int)name);
+
+        Assert.Equal((can, can), (_authors.CreateCommand.CanExecute(null), _topics.CreateCommand.CanExecute(null)));
+    }
+
+    [Fact]
+    public async Task Topics_show_the_questions_of_each_level()
+    {
+        _bank.Topic("Кино", questions: _bank.Levels("q", 1, 1, 2, 5));
+        _bank.Topic("Финал", "en", TopicDifficulty.Final, _bank.Question("f", 6));
+
+        await _topics.OpenAsync();
+
+        Assert.Equal([2, 1, 0, 0, 1], _topics.Topics[0].Levels);
+        Assert.Equal(("ru", "раунд", 4, true), (_topics.Topics[0].Lang, _topics.Topics[0].Kind, _topics.Topics[0].Questions, _topics.Topics[0].IsIncomplete));
+        Assert.Equal(("en", "финал", 1, false), (_topics.Topics[1].Lang, _topics.Topics[1].Kind, _topics.Topics[1].Questions, _topics.Topics[1].IsIncomplete));
+    }
+
+    [Fact]
+    public async Task The_same_name_language_and_kind_is_not_created()
+    {
+        _bank.Topic("Кино");
+        await _topics.OpenAsync();
+        _topics.NewName = "кино";
+
+        await _topics.CreateCommand.ExecuteAsync(null);
+
+        Assert.Single(_bank.Topics);
+        Assert.Equal("Кино", _topics.Selected?.Name);
+        Assert.Equal("Тема уже есть", _errors.Text);
+    }
+
+    [Theory]
+    [InlineData("en", TopicDifficulty.Round)]
+    [InlineData("ru", TopicDifficulty.Final)]
+    public async Task Another_language_or_kind_is_created_with_a_warning(string lang, TopicDifficulty kind)
+    {
+        _bank.Topic("Кино");
+        await _topics.OpenAsync();
+        (_topics.NewName, _topics.NewLang, _topics.NewKind) = ("Кино", lang, kind);
+
+        await _topics.CreateCommand.ExecuteAsync(null);
+
+        Assert.Equal((lang, kind), (_bank.Topics[1].Lang, _bank.Topics[1].Difficulty));
+        Assert.Equal(_bank.Topics[1].Id, _topics.Selected?.Id);
+        Assert.Contains("уже есть", _errors.Text);
+    }
+
+    [Fact]
+    public async Task Opening_an_author_or_a_topic_goes_to_the_questions_with_the_filter()
+    {
+        var author = _bank.Author("Kuanysh");
+        _bank.Topic("Кино");
+        await _authors.OpenAsync();
+        await _topics.OpenAsync();
+
+        await _authors.OpenQuestionsCommand.ExecuteAsync(_authors.Authors[0]);
+        await _topics.OpenQuestionsCommand.ExecuteAsync(_topics.Topics[0]);
+
+        Assert.Equal([(Screen.Questions, new QuestionFilter(AuthorId: author)), (Screen.Questions, new QuestionFilter(Topic: "Кино"))], _navigator.Opened);
+    }
+
+    [Fact]
+    public async Task An_error_goes_to_the_strip_and_the_screen_works_on()
+    {
+        _bank.Author("Kuanysh");
+        _bank.Fails = new InvalidOperationException("no server");
+
+        await _authors.OpenAsync();
+
+        Assert.Contains("no server", _errors.Text);
+        Assert.True(_errors.IsError);
+        Assert.False(_authors.IsBusy);
+
+        await _authors.OpenAsync();
+
+        Assert.Single(_authors.Authors);
+        Assert.Null(_errors.Text);
+    }
+}

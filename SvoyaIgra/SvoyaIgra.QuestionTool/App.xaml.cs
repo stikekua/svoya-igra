@@ -1,16 +1,10 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Configuration;
-using System.Data;
 using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
 using System.Windows;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using SvoyaIgra.Dal;
+using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 
 namespace SvoyaIgra.QuestionTool
@@ -20,57 +14,66 @@ namespace SvoyaIgra.QuestionTool
     /// </summary>
     public partial class App : Application
     {
-        private static IConfiguration _config;
+        public static IServiceProvider ServiceProvider { get; private set; } = null!;
 
-        public static IServiceProvider ServiceProvider { get; private set; }
+        private IHost? _host;
 
-        private readonly IHost host;
-
-        public App()
+        // Not in the constructor: the tests take only the resources of the App and want no configuration.
+        private static IHost CreateHost()
         {
             DotNetEnv.Env.NoClobber().TraversePath().Load(); // real environment variables win over .env
-            var builder = new ConfigurationBuilder()
+            var config = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())
                 .AddJsonFile("appsettings.json", false, true)
-                .AddEnvironmentVariables();
-            _config = builder.Build();
+                .AddEnvironmentVariables()
+                .Build();
 
-            host = Host.CreateDefaultBuilder().ConfigureServices((hostContext, services) =>
+            return Host.CreateDefaultBuilder().ConfigureServices((_, services) =>
             {
-                // DbContexts
-                services.AddSvoyaIgraDb(_config);
+                services.AddSvoyaIgraDb(config);
 
-                // Di
-                services.ConfigureAppOptions(_config);
-                services.AddDiRegistration(_config);
+                services.ConfigureAppOptions(config);
+                services.AddDiRegistration(config);
+
+                services.AddSingleton<Navigator>();
+                services.AddSingleton<INavigator>(p => p.GetRequiredService<Navigator>());
+                services.AddSingleton<BankState>();
+                services.AddSingleton<ErrorStripViewModel>();
 
                 // Register all ViewModels.
                 services.AddSingleton<MainViewModel>();
-                services.AddSingleton<DashboardViewModel>();
-                services.AddSingleton<AuthorsViewModel>();
-                services.AddSingleton<TopicsViewModel>();
+                services.AddSingleton<SummaryViewModel>();
                 services.AddSingleton<QuestionsViewModel>();
+                services.AddSingleton<TopicsViewModel>();
+                services.AddSingleton<AuthorsViewModel>();
                 services.AddSingleton<ImportViewModel>();
 
                 // Register all the Windows of the applications.
                 services.AddTransient<MainWindow>();
             }).Build();
-
-            ServiceProvider = host.Services;
         }
 
         protected override async void OnStartup(StartupEventArgs e)
         {
-            await host.StartAsync();
-
-            var window = ServiceProvider.GetRequiredService<MainWindow>();
-            window.Show();
-
             base.OnStartup(e);
+            _host = CreateHost();
+            ServiceProvider = _host.Services;
+            await _host.StartAsync();
+
+            var main = ServiceProvider.GetRequiredService<MainViewModel>();
+            ServiceProvider.GetRequiredService<MainWindow>().Show();
+            // Before the window is there an error ends the program, as a wrong configuration should.
+            DispatcherUnhandledException += (_, args) =>
+            {
+                main.Errors.Show(args.Exception);
+                args.Handled = true;
+            };
+            await main.Current.View.OpenAsync();
         }
+
         protected override async void OnExit(ExitEventArgs e)
         {
-            await host.StopAsync();
+            if (_host != null) await _host.StopAsync();
             base.OnExit(e);
         }
     }

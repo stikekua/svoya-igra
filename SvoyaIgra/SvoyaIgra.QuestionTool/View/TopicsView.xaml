@@ -1,20 +1,42 @@
-﻿<UserControl x:Class="SvoyaIgra.QuestionTool.View.TopicsView"
+<UserControl x:Class="SvoyaIgra.QuestionTool.View.TopicsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             xmlns:local="clr-namespace:SvoyaIgra.QuestionTool.View"
-             mc:Ignorable="d" 
-             d:DesignHeight="450" d:DesignWidth="800"
-             DataContext="{Binding Source={StaticResource Locator}, Path=TopicsViewModel}"
-             >
-    <Grid>
-        <TextBlock Text="Topics"
-                   VerticalAlignment="Center"
-                   HorizontalAlignment="Center"
-                   FontWeight="Medium"
-                   Foreground="{StaticResource titleColor2}"
-                   FontSize="22"
-                   Margin="10,0,0,0"/>
-    </Grid>
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:viewModel="clr-namespace:SvoyaIgra.QuestionTool.ViewModel"
+             mc:Ignorable="d"
+             d:DesignHeight="600" d:DesignWidth="800" d:DataContext="{d:DesignInstance viewModel:TopicsViewModel}">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+            <TextBox Width="300" Tag="Имя новой темы" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}"/>
+            <ComboBox Width="70" Margin="8,0,0,0" ItemsSource="{Binding Languages}" SelectedItem="{Binding NewLang}"/>
+            <ComboBox Width="90" Margin="8,0,0,0" ItemsSource="{Binding Kinds}" DisplayMemberPath="Name" SelectedValuePath="Kind"
+                      SelectedValue="{Binding NewKind}"/>
+            <Button Style="{StaticResource primaryButton}" Command="{Binding CreateCommand}" Content="Создать"/>
+        </StackPanel>
+        <DataGrid ItemsSource="{Binding Topics}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True"
+                  SelectionMode="Single" SelectionUnit="FullRow" CanUserAddRows="False" MouseDoubleClick="OnDoubleClick"
+                  ToolTip="Двойной щелчок открывает вопросы">
+            <DataGrid.CellStyle>
+                <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsIncomplete}" Value="True">
+                            <Setter Property="Foreground" Value="{StaticResource warningColor}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.CellStyle>
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Имя" Width="*" Binding="{Binding Name}"/>
+                <DataGridTextColumn Header="Язык" Width="60" Binding="{Binding Lang}"/>
+                <DataGridTextColumn Header="Вид" Width="80" Binding="{Binding Kind}"/>
+                <DataGridTextColumn Header="100" Width="50" Binding="{Binding Levels[0]}"/>
+                <DataGridTextColumn Header="200" Width="50" Binding="{Binding Levels[1]}"/>
+                <DataGridTextColumn Header="300" Width="50" Binding="{Binding Levels[2]}"/>
+                <DataGridTextColumn Header="400" Width="50" Binding="{Binding Levels[3]}"/>
+                <DataGridTextColumn Header="500" Width="50" Binding="{Binding Levels[4]}"/>
+                <DataGridTextColumn Header="Всего" Width="70" Binding="{Binding Questions}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </DockPanel>
 </UserControl>

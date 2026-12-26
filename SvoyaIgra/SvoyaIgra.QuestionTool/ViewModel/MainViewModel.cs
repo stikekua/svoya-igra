@@ -1,65 +1,54 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FontAwesome.Sharp;
+using SvoyaIgra.QuestionTool.Services;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
+
+public partial class MenuItemViewModel(Screen screen, string title, IconChar icon, ScreenViewModel view) : ObservableObject
+{
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public Screen Screen { get; } = screen;
+    public string Title { get; } = title;
+    public IconChar Icon { get; } = icon;
+    public ScreenViewModel View { get; } = view;
+}
 
 public partial class MainViewModel : ObservableObject
 {
     [ObservableProperty]
-    private object _currentView;
-    [ObservableProperty]
-    private IconChar _icon;
-    [ObservableProperty]
-    private string _caption;
+    private MenuItemViewModel _current;
 
-    public ViewModelLocator ViewModelLocator { get; set; }
-    
+    public IReadOnlyList<MenuItemViewModel> Menu { get; }
 
-    public MainViewModel()
+    public ErrorStripViewModel Errors { get; }
+
+    public MainViewModel(Navigator navigator, ErrorStripViewModel errors, SummaryViewModel summary, QuestionsViewModel questions,
+        TopicsViewModel topics, AuthorsViewModel authors, ImportViewModel import)
     {
-        ViewModelLocator = new ViewModelLocator();
-
-        DashboardView(null);
+        Errors = errors;
+        Menu =
+        [
+            new(Screen.Summary, "Сводка", IconChar.Home, summary),
+            new(Screen.Questions, "Вопросы", IconChar.QuestionCircle, questions),
+            new(Screen.Topics, "Темы", IconChar.Folder, topics),
+            new(Screen.Authors, "Авторы", IconChar.User, authors),
+            new(Screen.Import, "Импорт", IconChar.FileImport, import),
+        ];
+        _current = Menu[0];
+        _current.IsSelected = true;
+        navigator.Handler = OpenAsync;
     }
 
     [RelayCommand]
-    private void DashboardView(object obj)
-    {
-        CurrentView = ViewModelLocator.DashboardViewModel;
-        Caption = "Dashboard";
-        Icon = IconChar.Home;
-    }
+    private Task ShowAsync(MenuItemViewModel item) => OpenAsync(item.Screen, null);
 
-    [RelayCommand]
-    private void AuthorsView(object obj)
+    private Task OpenAsync(Screen screen, QuestionFilter? filter)
     {
-        CurrentView = ViewModelLocator.AuthorsViewModel;
-        Caption = "Authors";
-        Icon = IconChar.User;
-    }
-
-    [RelayCommand]
-    private void TopicsView(object obj)
-    {
-        CurrentView = ViewModelLocator.TopicsViewModel;
-        Caption = "Topics";
-        Icon = IconChar.Folder;
-    }
-
-    [RelayCommand]
-    private void QuestionsView(object obj)
-    {
-        CurrentView = ViewModelLocator.QuestionsViewModel;
-        Caption = "Questions";
-        Icon = IconChar.QuestionCircle;
-    }
-
-    [RelayCommand]
-    private void ImportView(object obj)
-    {
-        CurrentView = ViewModelLocator.ImportViewModel;
-        Caption = "Import";
-        Icon = IconChar.FileImport;
+        Current = Menu.First(m => m.Screen == screen);
+        foreach (var item in Menu) item.IsSelected = item == Current;
+        return Current.View.OpenAsync();
     }
 }

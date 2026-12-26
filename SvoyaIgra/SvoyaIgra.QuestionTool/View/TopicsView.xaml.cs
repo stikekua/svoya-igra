@@ -1,28 +1,17 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using SvoyaIgra.QuestionTool.ViewModel;
 
-namespace SvoyaIgra.QuestionTool.View
+namespace SvoyaIgra.QuestionTool.View;
+
+public partial class TopicsView : UserControl
 {
-    /// <summary>
-    /// Interaction logic for TopicsView.xaml
-    /// </summary>
-    public partial class TopicsView : UserControl
+    public TopicsView() => InitializeComponent();
+
+    /// <summary>On a row; the header and the empty part of the table open nothing.</summary>
+    private void OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        public TopicsView()
-        {
-            InitializeComponent();
-        }
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is TopicRow row) ((TopicsViewModel)DataContext).OpenQuestionsCommand.Execute(row);
     }
 }

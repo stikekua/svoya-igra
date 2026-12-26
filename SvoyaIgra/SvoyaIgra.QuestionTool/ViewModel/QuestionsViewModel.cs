@@ -1,8 +1,6 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
-
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
-public partial class QuestionsViewModel : ObservableObject
+public partial class QuestionsViewModel(ErrorStripViewModel errors) : ScreenViewModel(errors)
 {
-    
+    public override Task OpenAsync() => Task.CompletedTask;
 }

@@ -1,44 +1,55 @@
-﻿using System.Collections.ObjectModel;
-using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.Threading.Tasks;
-using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
+using SvoyaIgra.QuestionTool.Services;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
-public partial class AuthorsViewModel : ObservableObject
+public sealed record AuthorRow(int Id, string Name, int Questions);
+
+public partial class AuthorsViewModel(BankState bank, IAuthorService authors, INavigator navigator, ErrorStripViewModel errors) : ScreenViewModel(errors)
 {
-    [ObservableProperty] 
-    public ObservableCollection<AuthorDto> _authors = new ObservableCollection<AuthorDto>();
+    [ObservableProperty]
+    private IReadOnlyList<AuthorRow> _authors = [];
 
     [ObservableProperty]
-    private string _newAuthorName;
+    private AuthorRow? _selected;
 
-    private IAuthorService _authorService;
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CreateCommand))]
+    private string _newName = "";
 
-    public AuthorsViewModel(IAuthorService authorService)
+    public override Task OpenAsync() => RunAsync(LoadAsync);
+
+    private async Task LoadAsync()
     {
-        _authorService = authorService;
+        await bank.LoadAsync();
+        var questions = bank.Questions.CountBy(q => q.AuthorId).ToDictionary();
+        var selected = Selected?.Id;
+        Authors = (await authors.GetAllAuthorsAsync()).Select(a => new AuthorRow(a.Id, a.Name, questions.GetValueOrDefault(a.Id)))
+            .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        Selected = Authors.FirstOrDefault(a => a.Id == selected);
     }
+
+    private bool CanCreate() => IsName(NewName);
+
+    [RelayCommand(CanExecute = nameof(CanCreate))]
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        var name = NewName.Trim();
+        await LoadAsync(); // somebody else may have added the name
+        if (Authors.FirstOrDefault(a => SameName(a.Name, name)) is { } taken)
+        {
+            Selected = taken;
+            Errors.Show("Автор уже есть");
+            return;
+        }
+        var created = await authors.CreateAuthorAsync(name);
+        await LoadAsync();
+        Selected = Authors.FirstOrDefault(a => a.Id == created?.Id);
+        NewName = "";
+    });
 
     [RelayCommand]
-    private async Task LoadAuthors(object obj)
-    {
-        var authors = await _authorService.GetAllAuthorsAsync();
-        Authors = new ObservableCollection<AuthorDto>(authors);
-    }
-
-    [RelayCommand]
-    private async Task CreateAuthor(object obj)
-    {
-        if (string.IsNullOrWhiteSpace(NewAuthorName)) return;
-        if (Authors.Count == 0) return;
-        if (Authors.FirstOrDefault(x => x.Name == NewAuthorName) != null) return;
-        
-        var author = await _authorService.CreateAuthorAsync(NewAuthorName);
-        Authors.Add(author);
-        NewAuthorName = "";
-    }
+    private Task OpenQuestionsAsync(AuthorRow author) => navigator.OpenAsync(Screen.Questions, new QuestionFilter(AuthorId: author.Id));
 }

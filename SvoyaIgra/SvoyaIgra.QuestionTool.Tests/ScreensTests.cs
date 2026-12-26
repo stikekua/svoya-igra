@@ -1,0 +1,92 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.Input;
+using SvoyaIgra.GameSmoke;
+using SvoyaIgra.QuestionTool.Services;
+using SvoyaIgra.QuestionTool.ViewModel;
+using SvoyaIgra.Shared.Entities;
+
+namespace SvoyaIgra.QuestionTool.Tests;
+
+/// <summary>Every screen is laid out with rows in it; what WPF tells only a debugger (a failed binding, a missing resource) fails the test.</summary>
+public sealed class ScreensTests
+{
+    private readonly FakeBank _bank = new();
+    private readonly ErrorStripViewModel _errors = new();
+
+    [Fact]
+    public void Every_screen_opens_without_a_failed_binding()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+                WpfTrace.Start();
+                new App().InitializeComponent();
+                ShowAll();
+            }
+            catch (Exception e)
+            {
+                failure = e;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromMinutes(1)), "the screens hang");
+
+        if (failure != null) Assert.Fail(failure.ToString());
+        Assert.Empty(WpfTrace.Messages());
+    }
+
+    private void ShowAll()
+    {
+        _bank.Topic("Кино", questions: _bank.Levels("Вопрос о кино", 1, 2, 3));
+        _bank.Topic("Финал", kind: TopicDifficulty.Final, questions: _bank.Question("Вопрос финала", 6));
+        var state = new BankState(_bank);
+        var navigator = new Navigator();
+        var main = new MainViewModel(navigator, _errors, new SummaryViewModel(_errors), new QuestionsViewModel(_errors),
+            new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors), new ImportViewModel(_errors));
+        var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
+        window.Show();
+        foreach (var item in main.Menu)
+        {
+            Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(item));
+            Assert.Null(_errors.Text);
+            Picture(window, item.Screen.ToString());
+            // Without a template the name of the class would be shown.
+            Assert.Equal($"{item.Screen}View", Views(window).Single().GetType().Name);
+        }
+        _errors.ShowError("Ошибка для примера: сервер не отвечает");
+        Picture(window, "Error");
+        window.Close();
+    }
+
+    private static IEnumerable<UserControl> Views(DependencyObject parent) =>
+        parent is UserControl view ? [view]
+            : Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(parent)).SelectMany(i => Views(VisualTreeHelper.GetChild(parent, i)));
+
+    /// <summary>Lays the window out and saves it to %TEMP%\svoyaigra-questiontool, to look at after a change of a view.</summary>
+    private static void Picture(Window window, string name)
+    {
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        var content = (FrameworkElement)window.Content;
+        var bitmap = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(content);
+        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bitmap) } };
+        using var file = File.Create(Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "svoyaigra-questiontool")).FullName, $"{name}.png"));
+        encoder.Save(file);
+    }
+
+    private static void Wait(Task task)
+    {
+        var frame = new DispatcherFrame();
+        task.ContinueWith(_ => frame.Continue = false, TaskScheduler.FromCurrentSynchronizationContext());
+        if (!task.IsCompleted) Dispatcher.PushFrame(frame);
+        task.GetAwaiter().GetResult();
+    }
+}
