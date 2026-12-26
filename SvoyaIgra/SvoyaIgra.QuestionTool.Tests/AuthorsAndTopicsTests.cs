@@ -269,4 +269,17 @@ public sealed class AuthorsAndTopicsTests
 
         Assert.False(_topics.Confirmation.IsOpen);
     }
+
+    [Fact]
+    public async Task Reading_again_keeps_the_name_that_is_being_typed()
+    {
+        _bank.Topic("Кино");
+        await _topics.OpenAsync();
+        _topics.Selected = _topics.Topics[0];
+        _topics.EditName = "Кинофи";
+
+        await _topics.OpenAsync();
+
+        Assert.Equal("Кинофи", _topics.EditName);
+    }
 }

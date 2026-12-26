@@ -110,7 +110,7 @@ public class TopicService : ITopicService
         var (from, into) = (await TopicAsync(db, fromId), await TopicAsync(db, intoId));
         if (from.Lang != into.Lang || from.Difficulty != into.Difficulty) throw new BankRuleException("Влить можно только в тему того же языка и вида");
         var games = (await OpenGamesOfAsync(db, fromId)).IntersectBy((await OpenGamesOfAsync(db, intoId)).Select(g => g.Id), g => g.Id).ToList();
-        if (games.Count > 0) throw new BankRuleException($"Обе темы стоят на доске игры «{games[0].Name}»: тема была бы на ней дважды");
+        if (games.Count > 0) throw new BankRuleException($"Обе темы стоят на доске игры «{games[0].Name}»: тема была бы на ней дважды. Доиграйте её или замените там одну из тем");
 
         foreach (var question in await db.Set<Question>().Where(q => q.TopicId == fromId).ToListAsync()) question.TopicId = intoId;
         foreach (var cell in await db.Set<GameSessionCell>().Where(c => c.TopicId == fromId).ToListAsync()) cell.TopicId = intoId;

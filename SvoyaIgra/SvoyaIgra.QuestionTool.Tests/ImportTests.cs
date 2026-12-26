@@ -270,4 +270,24 @@ public sealed class ImportTests : IDisposable
         Assert.Equal(q.Id, _bank.Imports.Single().Topics.Single().Questions.Single().UpdateId);
         Assert.Equal("Добавлено 0, обновлено 1, пропущено 0, медиа добавлено 0", _import.Result);
     }
+
+    [Fact]
+    public async Task The_user_decides_about_questions_changed_on_both_sides()
+    {
+        _bank.Topic("Кино", questions: _bank.Levels("Кино", 1, 2, 3, 4, 5));
+        var q = _bank.Topics[0].Questions[0];
+        var old = SvoyaIgra.Shared.Rules.QuestionKey.Fingerprint(q.Type, q.Difficulty, "as exported", q.Answer);
+        var path = Path.Combine(_store.Root, "set.csv");
+        File.WriteAllText(path, $"Round;Topic;QuestionDifficulty;QuestionType;Question;Answer;Key\r\n1;Кино;1;Text;Лучше;{q.Answer};{q.Id}-{old}\r\n");
+        await _import.OpenAsync();
+        await _import.LoadAsync(path);
+        Assert.Equal((1, true, false), (_import.Conflicts, _import.HasConflicts, _import.ImportCommand.CanExecute(null)));
+
+        _import.TakeConflicts = true;
+
+        Assert.True(_import.ImportCommand.CanExecute(null)); // and no author is asked for
+        await _import.ImportCommand.ExecuteAsync(null);
+        Assert.Equal("Лучше", _bank.Topics[0].Questions.Single(x => x.Id == q.Id).Text);
+        Assert.False(_import.HasConflicts); // the file says now what the bank does
+    }
 }

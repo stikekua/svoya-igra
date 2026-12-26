@@ -19,11 +19,14 @@ public sealed record AuthorOption(int Id, string Name);
 /// The texts and the place of the question on the card. What is written and not saved is a draft of its question: it waits
 /// while the user looks at others. A question that is not in the bank yet is a draft with a negative Id.
 /// </summary>
-public partial class QuestionEditViewModel(BankState bank, IQuestionService questions, ErrorStripViewModel errors) : ObservableObject
+public partial class QuestionEditViewModel : ObservableObject
 {
     /// <param name="Original">The question the draft was begun on.</param>
     private sealed record Draft(BankQuestionDto Original, BankQuestionDto Now);
 
+    private readonly BankState _bank;
+    private readonly IQuestionService _questions;
+    private readonly ErrorStripViewModel _errors;
     private readonly Dictionary<int, Draft> _drafts = [];
     private readonly HashSet<int> _saving = [];
     private BankQuestionDto? _question;
@@ -67,6 +70,17 @@ public partial class QuestionEditViewModel(BankState bank, IQuestionService ques
 
     public ConfirmationViewModel Confirmation { get; } = new();
 
+    public QuestionEditViewModel(BankState bank, IQuestionService questions, ErrorStripViewModel errors)
+    {
+        (_bank, _questions, _errors) = (bank, questions, errors);
+        _bank.UnsavedIn = topicId => _drafts.Values.Count(d => d.Now.TopicId == topicId);
+        _bank.TopicMoved += (from, into) =>
+        {
+            BankQuestionDto Moved(BankQuestionDto q) => q.TopicId == from ? q with { TopicId = into } : q;
+            foreach (var (id, draft) in _drafts.ToList()) _drafts[id] = new Draft(Moved(draft.Original), Moved(draft.Now));
+        };
+    }
+
     /// <summary>A draft came, changed or went.</summary>
     public event Action<int>? DraftChanged;
 
@@ -77,20 +91,21 @@ public partial class QuestionEditViewModel(BankState bank, IQuestionService ques
     /// <summary>Questions that are not in the bank yet.</summary>
     public IEnumerable<BankQuestionDto> NewQuestions => _drafts.Values.Select(d => d.Now).Where(q => q.Id < 0);
 
-    /// <summary>The question as it is in the fields, also unsaved.</summary>
-    public BankQuestionDto? Current => _question == null || Topic == null || Author == null || Type == null || Level == null ? null : _question with
+    /// <summary>The question as it is in the fields, also unsaved. What is not chosen (its topic may be gone) is as it was.</summary>
+    public BankQuestionDto? Current => _question == null ? null : _question with
     {
-        Text = Text, Answer = Answer, Type = Type.Value, Difficulty = Level.Value, TopicId = Topic.Id, AuthorId = Author.Id, AuthorName = Author.Name,
+        Text = Text, Answer = Answer, Type = Type?.Value ?? _question.Type, Difficulty = Level?.Value ?? _question.Difficulty,
+        TopicId = Topic?.Id ?? _question.TopicId, AuthorId = Author?.Id ?? _question.AuthorId, AuthorName = Author?.Name ?? _question.AuthorName,
     };
 
     /// <summary>A question for the first level the topic has none for, by the author used last.</summary>
     public BankQuestionDto AddNew(int topicId)
     {
-        var topic = bank.Topics.Single(t => t.Id == topicId);
-        var taken = topic.Questions.Select(q => (int)q.Difficulty).ToHashSet();
+        var topic = _bank.Topics.FirstOrDefault(t => t.Id == topicId) ?? throw new BankRuleException("Этой темы больше нет в базе");
+        var taken = topic.Questions.Concat(NewQuestions.Where(q => q.TopicId == topicId)).Select(q => (int)q.Difficulty).ToHashSet();
         var level = topic.Difficulty == TopicDifficulty.Final ? BoardRules.FinalLevel : Enumerable.Range(1, BoardRules.LevelsCount).FirstOrDefault(l => !taken.Contains(l), 1);
-        var author = bank.Authors.FirstOrDefault(a => a.Id == _lastAuthor)
-            ?? bank.Authors.MaxBy(a => bank.Questions.Count(q => q.AuthorId == a.Id)) ?? throw new BankRuleException("Сначала создайте автора на экране «Авторы»");
+        var author = _bank.Authors.FirstOrDefault(a => a.Id == _lastAuthor)
+            ?? _bank.Authors.MaxBy(a => _bank.Questions.Count(q => q.AuthorId == a.Id)) ?? throw new BankRuleException("Сначала создайте автора на экране «Авторы»");
         var question = new BankQuestionDto(--_newId, topicId, QuestionType.Text, (QuestionDifficulty)level, "", "", author.Id, author.Name, null);
         _drafts[question.Id] = new Draft(question, question);
         return question;
@@ -117,20 +132,30 @@ public partial class QuestionEditViewModel(BankState bank, IQuestionService ques
                 _drafts[question.Id] = draft with { Original = question };
             }
         }
-        var games = bank.OpenGamesOf(question.Id);
-        GamesRemark = games.Count == 0 ? "" : $"Стоит на доске: {NamesOf(games)}. Изменённый текст попадёт и туда";
+        ShowGames(question.Id);
         Fill(shown);
         Update();
+    }
+
+    /// <summary>Which open games have it, and what a change here does there.</summary>
+    private void ShowGames(int questionId)
+    {
+        var lines = _bank.UsesOf(questionId).Where(u => !u.Game.IsFinished).DistinctBy(u => u.Game.Id).Select(u => $"«{u.Game.Name}»: " +
+            (u.Game.IsAway ? "пакет уже выгружен, там останется старый текст"
+            : u.Use.TextPatch != null || u.Use.AnswerPatch != null ? "там у вопроса свой текст"
+            : u.Game.IsStarted ? "игра уже началась, новый текст появится, если загрузить её заново"
+            : "новый текст попадёт и туда")).ToList();
+        GamesRemark = lines.Count == 0 ? "" : $"Стоит на доске. {string.Join("; ", lines)}";
     }
 
     private void Fill(BankQuestionDto shown)
     {
         _isFilling = true;
-        var kind = bank.Topics.FirstOrDefault(t => t.Id == shown.TopicId)?.Difficulty ?? TopicDifficulty.Round;
+        var kind = _bank.Topics.FirstOrDefault(t => t.Id == shown.TopicId)?.Difficulty ?? TopicDifficulty.Round;
         Levels = (kind == TopicDifficulty.Final ? [QuestionDifficulty.LevelFinal] : Enumerable.Range(1, BoardRules.LevelsCount).Select(l => (QuestionDifficulty)l))
             .Select(l => new Option<QuestionDifficulty>(l, BankCounts.PriceOf(l))).ToList();
-        Topics = bank.Topics.Where(t => t.Difficulty == kind).Select(t => new TopicOption(t.Id, t.Name)).ToList();
-        Authors = bank.Authors.Select(a => new AuthorOption(a.Id, a.Name)).ToList();
+        Topics = _bank.Topics.Where(t => t.Difficulty == kind).Select(t => new TopicOption(t.Id, t.Name)).ToList();
+        Authors = _bank.Authors.Select(a => new AuthorOption(a.Id, a.Name)).ToList();
         (Text, Answer) = (shown.Text, shown.Answer);
         Type = Types.First(t => t.Value == shown.Type);
         Level = Levels.FirstOrDefault(l => l.Value == shown.Difficulty);
@@ -159,8 +184,10 @@ public partial class QuestionEditViewModel(BankState bank, IQuestionService ques
     private void Update()
     {
         IsDirty = _question != null && _drafts.ContainsKey(_question.Id);
-        var kind = bank.Topics.FirstOrDefault(t => t.Id == Topic?.Id)?.Difficulty ?? TopicDifficulty.Round;
-        Problems = Current is not { } now ? "выберите тему, цену и автора" : string.Join("; ", QuestionCheck.ProblemsOf(kind, now.Type, now.Difficulty, now.Text, now.Answer));
+        var kind = _bank.Topics.FirstOrDefault(t => t.Id == Topic?.Id)?.Difficulty ?? TopicDifficulty.Round;
+        Problems = Current is not { } now ? "" : string.Join("; ",
+            [.. Topic == null ? ["выберите тему"] : Array.Empty<string>(), .. Level == null ? ["выберите цену"] : Array.Empty<string>(), .. Author == null ? ["выберите автора"] : Array.Empty<string>(),
+             .. QuestionCheck.ProblemsOf(kind, now.Type, now.Difficulty, now.Text, now.Answer)]);
         SaveCommand.NotifyCanExecuteChanged();
         DeleteCommand.NotifyCanExecuteChanged();
     }
@@ -178,47 +205,64 @@ public partial class QuestionEditViewModel(BankState bank, IQuestionService ques
     private async Task SaveAsync()
     {
         var (question, now) = (_question!, Current!);
-        var games = bank.OpenGamesOf(question.Id);
-        if (games.Count > 0 && (now.TopicId, now.Difficulty) != (question.TopicId, question.Difficulty))
+        if (question.Id > 0 && (now.TopicId, now.Difficulty) != (question.TopicId, question.Difficulty))
         {
-            Confirmation.Ask($"Вопрос стоит на доске: {NamesOf(games)}. Там он останется на старом месте, а в банке переедет.", "Всё равно сохранить",
-                () => StoreAsync(question, now));
-            return;
+            if (await OpenGamesNowAsync(question) is not { } games || _question?.Id != question.Id) return;
+            if (games.Count > 0)
+            {
+                Confirmation.Ask($"Вопрос стоит на доске: {NamesOf(games)}. Там он останется на старом месте, а в банке переедет.", "Всё равно сохранить",
+                    () => StoreAsync(question, now));
+                return;
+            }
         }
         await StoreAsync(question, now);
+    }
+
+    /// <summary>The open games that have the question, asked for now; null: they could not be read.</summary>
+    private async Task<IReadOnlyList<BankGameDto>?> OpenGamesNowAsync(BankQuestionDto question)
+    {
+        try
+        {
+            await _bank.LoadGamesAsync();
+            return _bank.OpenGamesOf(question.Id);
+        }
+        catch (Exception e)
+        {
+            _errors.Show(e);
+            return null;
+        }
     }
 
     private async Task StoreAsync(BankQuestionDto question, BankQuestionDto now)
     {
         if (!_saving.Add(question.Id)) return;
         Update();
-        errors.Close();
+        _errors.Close();
         try
         {
             now = now with { Text = now.Text.Trim(), Answer = now.Answer.Trim() };
             var id = question.Id < 0
-                ? (await questions.CreateQuestionAsync(new CreateQuestionRequestDto
+                ? (await _questions.CreateQuestionAsync(new CreateQuestionRequestDto
                 {
                     TopicId = now.TopicId, AuthorId = now.AuthorId, Type = now.Type, Difficulty = now.Difficulty, Text = now.Text, Answer = now.Answer,
                     MultimediaId = MultimediaIds.Empty,
                 }))?.Id
-                : (await questions.UpdateQuestionAsync(new UpdateQuestionRequestDto
+                : (await _questions.UpdateQuestionAsync(new UpdateQuestionRequestDto
                 {
                     Id = now.Id, TopicId = now.TopicId, AuthorId = now.AuthorId, Type = now.Type, Difficulty = now.Difficulty, Text = now.Text, Answer = now.Answer,
                 }))?.Id;
             _lastAuthor = now.AuthorId;
             // The files may have changed meanwhile: they are not part of what was saved.
-            var stored = now with { Id = id ?? throw new BankRuleException("Этого вопроса больше нет в базе"), MultimediaId = bank.Questions.FirstOrDefault(q => q.Id == id)?.MultimediaId };
+            var stored = now with { Id = id ?? throw new BankRuleException("Этого вопроса больше нет в базе"), MultimediaId = _bank.Questions.FirstOrDefault(q => q.Id == id)?.MultimediaId };
             // What was written since the click is a draft on the new text.
-            if (_drafts.TryGetValue(question.Id, out var draft) && question.Id > 0
-                && Differs(draft.Now with { Text = draft.Now.Text.Trim(), Answer = draft.Now.Answer.Trim() }, now)) _drafts[question.Id] = draft with { Original = stored };
-            else _drafts.Remove(question.Id);
-            await bank.PutAsync(question.Id, stored);
-            DraftChanged?.Invoke(question.Id);
+            if (_drafts.Remove(question.Id, out var draft) && Differs(draft.Now with { Text = draft.Now.Text.Trim(), Answer = draft.Now.Answer.Trim() }, now))
+                _drafts[stored.Id] = new Draft(stored, draft.Now with { Id = stored.Id });
+            await _bank.PutAsync(question.Id, stored);
+            DraftChanged?.Invoke(stored.Id);
         }
         catch (Exception e)
         {
-            errors.Show(e);
+            _errors.Show(e);
         }
         finally
         {
@@ -242,24 +286,23 @@ public partial class QuestionEditViewModel(BankState bank, IQuestionService ques
     private bool CanDelete() => _question != null && !IsNew && !_saving.Contains(_question.Id);
 
     [RelayCommand(CanExecute = nameof(CanDelete))]
-    private Task DeleteAsync()
+    private async Task DeleteAsync()
     {
         var question = _question!;
-        var games = bank.OpenGamesOf(question.Id);
+        if (await OpenGamesNowAsync(question) is not { } games || _question?.Id != question.Id) return;
         Confirmation.Ask($"Удалить вопрос «{question.Text}» — «{question.Answer}»? Вернуть его будет нельзя."
             + (games.Count == 0 ? "" : $" Он стоит на доске: {NamesOf(games)}, там клетка останется пустой."), "Удалить", async () =>
         {
             try
             {
-                await questions.DeleteQuestionAsync(question.Id);
+                await _questions.DeleteQuestionAsync(question.Id);
                 _drafts.Remove(question.Id);
-                bank.Remove(question.Id);
+                _bank.Remove(question.Id);
             }
             catch (Exception e)
             {
-                errors.Show(e);
+                _errors.Show(e);
             }
         });
-        return Task.CompletedTask;
     }
 }

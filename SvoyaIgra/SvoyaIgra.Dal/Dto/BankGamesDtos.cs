@@ -19,7 +19,9 @@ public sealed record BankGamesDto(IReadOnlyList<BankGameDto> Games, IReadOnlyLis
 /// <param name="Name">Its name, or its date if it has none.</param>
 /// <param name="IsFinished">Its results were shown; until then its board can still be played.</param>
 /// <param name="People">The host and who played.</param>
-public sealed record BankGameDto(Guid Id, string Name, DateTime Date, bool IsFinished, IReadOnlyList<GamePersonDto> People);
+/// <param name="IsAway">Its package was exported: what changes here does not reach it any more.</param>
+public sealed record BankGameDto(Guid Id, string Name, DateTime Date, bool IsFinished, IReadOnlyList<GamePersonDto> People,
+    bool IsStarted = false, bool IsAway = false);
 
 public sealed record GamePersonDto(int Id, string Name);
 

@@ -73,6 +73,9 @@ public partial class QuestionCardViewModel : ObservableObject
 
     public QuestionEditViewModel Edit { get; }
 
+    /// <summary>The user wants to write a new question into this topic.</summary>
+    public event Action<int>? NewRequested;
+
     /// <summary>The user wants to see another question.</summary>
     public event Action<int>? OpenRequested;
 
@@ -158,6 +161,12 @@ public partial class QuestionCardViewModel : ObservableObject
     {
         if (Edit.Current is not { } question) return;
         _dialogs.ShowPreview(new PreviewViewModel(question, Edit.Topic!.Name, QuestionPlace.Shown.FirstOrDefault(), AnswerPlace.Shown.FirstOrDefault(), _themes.Load()));
+    }
+
+    [RelayCommand]
+    private void NewInTopic()
+    {
+        if (Question is { } question) NewRequested?.Invoke(question.TopicId);
     }
 
     [RelayCommand]
@@ -265,8 +274,9 @@ public partial class QuestionCardViewModel : ObservableObject
         var files = await _media.ListAsync(id);
         if (await _questions.SetQuestionMultimediaIdAsync(question.Id, id) == null)
             throw new InvalidOperationException("Этого вопроса больше нет в базе");
-        var changed = question with { MultimediaId = MultimediaIds.IsEmpty(id) ? null : id };
-        _bank.SetMedia(changed, files);
+        var now = MultimediaIds.IsEmpty(id) ? null : id;
+        _bank.SetMedia(question.Id, now, files);
+        var changed = _bank.Find(question.Id) ?? question with { MultimediaId = now }; // with the texts saved meanwhile
         if (Question?.Id == question.Id) // also when the user has been away meanwhile
         {
             if (isUndo) _former.TryPop(out _);
@@ -337,7 +347,7 @@ public partial class QuestionCardViewModel : ObservableObject
         return AloneAsync(question, async () =>
         {
             var count = await UploadAsync(question.MultimediaId!);
-            _bank.SetMedia(question, await _media.ListAsync(question.MultimediaId));
+            _bank.SetMedia(question.Id, question.MultimediaId, await _media.ListAsync(question.MultimediaId));
             if (Question?.Id == question.Id) await LoadAsync();
             _errors.Show($"Выгружено файлов: {count}");
         });

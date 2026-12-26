@@ -63,9 +63,8 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
         var topics = await bank.GetBankAsync();
         var games = await bank.GetGamesAsync();
         Authors = (await authors.GetAllAuthorsAsync()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        (Topics, Games) = (topics, games);
-        _games = games.Games.ToDictionary(g => g.Id);
-        _uses = games.Uses.ToLookup(u => u.QuestionId);
+        Topics = topics;
+        SetGames(games);
         foreach (var (id, question) in _changedSince.ToList()) Replace(id, question); // changed after it was read
         FindPatched();
         SimilarCheck = FindSimilarAsync(++_similarSearch);
@@ -74,9 +73,32 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
         MediaCheck = CheckMediaAsync(++_check, Questions.Where(q => QuestionFiles.NeedsQuestionFile(q.Type)).ToList());
     }
 
-    /// <summary>The question was switched to other media, which are these files.</summary>
-    public void SetMedia(BankQuestionDto question, IReadOnlyList<MediaFile> files)
+    public BankQuestionDto? Find(int questionId) => Questions.FirstOrDefault(q => q.Id == questionId);
+
+    /// <summary>The boards as they are now: another program may have prepared a game since the bank was read.</summary>
+    public async Task LoadGamesAsync() => SetGames(await bank.GetGamesAsync());
+
+    private void SetGames(BankGamesDto games)
     {
+        Games = games;
+        _games = games.Games.ToDictionary(g => g.Id);
+        _uses = games.Uses.ToLookup(u => u.QuestionId);
+        FindPatched();
+    }
+
+    /// <summary>The questions of one topic are in another now.</summary>
+    public event Action<int, int>? TopicMoved;
+
+    public void MovedTopic(int fromId, int intoId) => TopicMoved?.Invoke(fromId, intoId);
+
+    /// <summary>How many questions of a topic are written and not saved; set by who keeps them.</summary>
+    public Func<int, int> UnsavedIn { get; set; } = _ => 0;
+
+    /// <summary>The question was switched to other media, which are these files. Its texts are those it has now.</summary>
+    public void SetMedia(int questionId, string? multimediaId, IReadOnlyList<MediaFile> files)
+    {
+        if (Find(questionId) is not { } current) return;
+        var question = current with { MultimediaId = multimediaId };
         var lacks = QuestionFiles.NeedsQuestionFile(question.Type) && QuestionFiles.Shown(question.Type, MultimediaForEnum.Question,
             files.Where(f => f.For == MultimediaForEnum.Question).Select(f => (f.Name, f.Kind))).Count == 0;
         _changed[question.Id] = lacks;
@@ -89,10 +111,25 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
     /// <summary>A question was saved or, with a negative <paramref name="oldId"/>, created.</summary>
     public async Task PutAsync(int oldId, BankQuestionDto question)
     {
-        var lacks = (await Task.Run(() => FindWithoutMediaAsync(QuestionFiles.NeedsQuestionFile(question.Type) ? [question] : []))).Count > 0;
-        _changed[question.Id] = lacks;
-        if (WithoutMedia != null) WithoutMedia = WithoutMedia.Where(id => id != question.Id).Concat(lacks ? [question.Id] : Array.Empty<int>()).ToHashSet();
-        Changed(oldId, question);
+        // Its files may be changed while this waits for the store, and the store may not answer: the texts are saved all the same.
+        var before = Find(question.Id) is { } known ? known.MultimediaId : question.MultimediaId;
+        bool? lacks = null;
+        try
+        {
+            var checkedNow = question with { MultimediaId = before };
+            lacks = (await Task.Run(() => FindWithoutMediaAsync(QuestionFiles.NeedsQuestionFile(question.Type) ? [checkedNow] : []))).Count > 0;
+        }
+        catch (Exception)
+        {
+            // The mark stays as it was; the next check of the whole bank says what is wrong with the store.
+        }
+        var media = Find(question.Id) is { } current ? current.MultimediaId : question.MultimediaId;
+        if (lacks is { } isWithout && media == before)
+        {
+            _changed[question.Id] = isWithout;
+            if (WithoutMedia != null) WithoutMedia = WithoutMedia.Where(id => id != question.Id).Concat(isWithout ? [question.Id] : Array.Empty<int>()).ToHashSet();
+        }
+        Changed(oldId, question with { MultimediaId = media });
     }
 
     public void Remove(int questionId)
@@ -136,9 +173,9 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
     /// <summary>Games that are not over and have the question on their board.</summary>
     public IReadOnlyList<BankGameDto> OpenGamesOf(int questionId) => UsesOf(questionId).Select(u => u.Game).Where(g => !g.IsFinished).Distinct().ToList();
 
-    /// <summary>Texts of games that are not those of the bank.</summary>
+    /// <summary>The text of the last game that had one of its own, if the bank does not have it. The earlier ones were replaced by it.</summary>
     public IEnumerable<(BankGameDto Game, QuestionUseDto Use)> PatchesOf(BankQuestionDto question) =>
-        UsesOf(question.Id).Where(u => (u.Use.TextPatch ?? question.Text) != question.Text || (u.Use.AnswerPatch ?? question.Answer) != question.Answer);
+        UsesOf(question.Id).Where(u => u.Use.TextPatch != null || u.Use.AnswerPatch != null).Take(1).Where(u => (u.Use.TextPatch ?? question.Text) != question.Text || (u.Use.AnswerPatch ?? question.Answer) != question.Answer);
 
     public IEnumerable<string> NotesOf(int questionId) =>
         Games.Notes.Where(n => n.QuestionId == questionId && _games.ContainsKey(n.GameId)).Select(n => $"{_games[n.GameId].Name}: {n.Text}");

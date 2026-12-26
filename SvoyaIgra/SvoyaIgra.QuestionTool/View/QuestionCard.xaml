@@ -114,6 +114,7 @@
                     <Button DockPanel.Dock="Left" Content="Сохранить" Command="{Binding Edit.SaveCommand}" Style="{StaticResource primaryButton}" Margin="0,0,8,0"/>
                     <Button DockPanel.Dock="Left" Content="Отменить" Command="{Binding Edit.CancelCommand}" Style="{StaticResource secondaryButton}"/>
                     <Button DockPanel.Dock="Left" Content="Вид на экране" Command="{Binding PreviewCommand}" Style="{StaticResource secondaryButton}" ToolTip="Как вопрос увидят игроки"/>
+                    <Button DockPanel.Dock="Left" Content="＋ в тему" Command="{Binding NewInTopicCommand}" Style="{StaticResource secondaryButton}" ToolTip="Новый вопрос в эту же тему"/>
                     <TextBlock Text="{Binding Edit.Problems}" FontSize="13" Foreground="{StaticResource warningColor}" VerticalAlignment="Center" TextWrapping="Wrap">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">

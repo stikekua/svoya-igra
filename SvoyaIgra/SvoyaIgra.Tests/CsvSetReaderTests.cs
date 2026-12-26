@@ -65,12 +65,7 @@ public sealed class CsvSetReaderTests
     }
 
     [Fact]
-    public void One_topic_in_two_rounds_is_an_error()
-    {
-        var set = Read("1;1;A;1;Text;Q;A;\r\n2;1;a;6;Text;Q;A;\r\n");
-
-        Assert.Equal(3, Assert.Single(set.Problems).Line);
-    }
+    public void A_round_topic_and_a_final_one_can_have_one_name() => Assert.Empty(Read("1;1;A;1;Text;Q;A;\r\n2;1;a;6;Text;Q;A;\r\n").Problems);
 
     [Fact]
     public void A_missing_column_is_named()
@@ -172,4 +167,27 @@ public sealed class CsvSetReaderTests
     [Fact]
     public void The_options_of_a_question_are_explained_in_Russian() =>
         Assert.Contains("вариантов 2", Read("1;1;A;1;Choice;\"Q\r\nA) one\r\nB) two\";one;").Problems.Single().Message);
+
+    private static string KeyOf(string text) => $"7-{SvoyaIgra.Shared.Rules.QuestionKey.Fingerprint(QuestionType.Text, QuestionDifficulty.Level1, text, "A")}";
+
+    [Fact]
+    public void A_row_copied_with_its_key_is_a_question_of_its_own()
+    {
+        var set = ReadRaw(Wide + $"1;1;A;1;Text;Copy;A;;;{KeyOf("Q")}\r\n1;1;A;1;Text;Q;A;;;{KeyOf("Q")}\r\n");
+
+        Assert.Equal([null, 7], set.Rows.Select(r => r.Key?.QuestionId));
+        var problem = Assert.Single(set.Problems);
+        Assert.Equal((2, false), (problem.Line, problem.IsError));
+        Assert.Contains("3", problem.Message); // the row it was copied from
+    }
+
+    [Fact]
+    public void Two_changed_rows_with_one_key_are_an_error()
+    {
+        var set = ReadRaw(Wide + $"1;1;A;1;Text;One;A;;;{KeyOf("Q")}\r\n1;1;A;1;Text;Two;A;;;{KeyOf("Q")}\r\n");
+
+        var problem = Assert.Single(set.Problems);
+        Assert.Equal((3, true), (problem.Line, problem.IsError));
+        Assert.Contains("2", problem.Message);
+    }
 }

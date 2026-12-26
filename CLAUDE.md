@@ -135,7 +135,7 @@ Design in `docs/plans/2026-12-26-question-tool.md` (step 1) and `2026-12-26-ques
 - `IQuestionBankService.GetGamesAsync`: where a question was opened (`PlayedAt`), who heard it (players and host), the hosts' notes and the text patches of games, which one click takes into the bank. Sessions named "Smoke" or "Smoke …" (GameSmoke) do not count.
 - `Shared/Rules/SimilarQuestions`: the same answer or nearly the same text in one language.
 - The preview (`PreviewWindow`, `PreviewViewModel`) shows the views of `SvoyaIgra.Game` with the tool's own data context, so the names of its properties are those of `GameViewModel`; renaming what `TextQuestion`, `PictureQuestion`, `OptionsQuestion`, `MusicalQuestion` or `AnswerScreen` bind to breaks it (`ScreensTests` sees it). The Game's content files are not copied beside the tool.
-- Export (`SetExporter`) writes the shown questions as a CSV set with the optional columns `Rounds` and `Key` (`<Id>-<QuestionKey.Fingerprint>`): on import a question whose fingerprint is still the same is updated, any other row is read as a plain one.
+- Export (`SetExporter`) writes the shown questions as a CSV set with the optional columns `Rounds` and `Key` (`<Id>-<QuestionKey.Fingerprint>`): on import a question untouched in the bank is updated, one changed on both sides waits for the user (`takeConflicts`), a copied row is a new question (`CsvSetReader.CheckKeys`).
 - `IMultimediaStore.ListAsync` asks the server and throws when it cannot be reached; `ListMultimedia` may answer from the cache (for the game).
 
 ### Buzzer buttons: firmware ↔ PC protocol

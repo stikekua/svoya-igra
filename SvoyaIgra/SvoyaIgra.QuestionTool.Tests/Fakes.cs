@@ -139,11 +139,14 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         return new QuestionDto { Id = r.Id };
     }
 
-    public Task<QuestionDto?> CreateQuestionAsync(CreateQuestionRequestDto r)
+    public Task CreateWaits { get; set; } = Task.CompletedTask;
+
+    public async Task<QuestionDto?> CreateQuestionAsync(CreateQuestionRequestDto r)
     {
+        await CreateWaits;
         Check();
         Put(new BankQuestionDto(++_id, r.TopicId, r.Type, r.Difficulty, r.Text.Trim(), r.Answer.Trim(), r.AuthorId, Authors.Single(a => a.Id == r.AuthorId).Name, null));
-        return Task.FromResult<QuestionDto?>(new QuestionDto { Id = _id, Text = r.Text.Trim(), Answer = r.Answer.Trim() });
+        return new QuestionDto { Id = _id, Text = r.Text.Trim(), Answer = r.Answer.Trim() };
     }
 
     public Task<QuestionDto?> DeleteQuestionAsync(int id)

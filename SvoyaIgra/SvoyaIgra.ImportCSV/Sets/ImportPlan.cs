@@ -41,6 +41,12 @@ public sealed class ImportPlan
 
     public int Updated => Topics.Sum(t => t.Updated);
 
+    /// <summary>Questions changed in the bank and in the file since the export; the user says which text stays.</summary>
+    public int Conflicts { get; private set; }
+
+    /// <summary>Updates keep the author of the question.</summary>
+    public bool NeedsAuthor => NewQuestions > 0;
+
     public int MediaAdded => Topics.Sum(t => t.MediaAdded);
 
     /// <summary>No error and something to write.</summary>
@@ -53,8 +59,13 @@ public sealed class ImportPlan
 
     private ImportPlan(string lang) => _lang = lang;
 
-    /// <param name="targets">Topics the user sent elsewhere, by their name in the file; a target that cannot be chosen is ignored.</param>
-    public static ImportPlan Build(CsvSet set, IReadOnlyList<BankTopicDto> bank, string lang, SetFiles files, IReadOnlyDictionary<string, int?> targets)
+    /// <summary>A topic of the file for <c>targets</c>: a round topic and a final one can have the same name.</summary>
+    public static string TargetKey(string topicName, TopicDifficulty kind) => kind == TopicDifficulty.Final ? $"{topicName}\u001ffinal" : topicName;
+
+    /// <param name="targets">Topics the user sent elsewhere, by <see cref="TargetKey"/>; a target that cannot be chosen is ignored.</param>
+    /// <param name="takeConflicts">Of <see cref="Conflicts"/> the text of the file is written; false: that of the bank stays.</param>
+    public static ImportPlan Build(CsvSet set, IReadOnlyList<BankTopicDto> bank, string lang, SetFiles files,
+        IReadOnlyDictionary<string, int?> targets, bool takeConflicts = false)
     {
         var chosen = targets.GroupBy(t => t.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last().Value, StringComparer.OrdinalIgnoreCase);
         var plan = new ImportPlan(lang);
@@ -62,7 +73,7 @@ public sealed class ImportPlan
         var questions = bank.SelectMany(t => t.Questions.Select(q => (Topic: t, Question: q))).ToDictionary(q => q.Question.Id);
         var elsewhere = bank.Where(t => t.Lang == lang).SelectMany(t => t.Questions.Select(q => (Topic: t, Key: QuestionKey.Of(q.Text, q.Answer)))).ToLookup(q => q.Key, q => q.Topic);
         var content = new Dictionary<int, TopicContent>(); // two topics of the file may go to one of the bank
-        foreach (var rows in set.Rows.GroupBy(r => r.Topic, StringComparer.OrdinalIgnoreCase))
+        foreach (var rows in set.Rows.GroupBy(r => TargetKey(r.Topic, r.Kind), StringComparer.OrdinalIgnoreCase))
         {
             var (name, kind) = (rows.First().Topic, rows.First().Kind);
             var named = bank.Where(t => string.Equals(t.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -70,7 +81,7 @@ public sealed class ImportPlan
             var same = named.Where(possible.Contains).MinBy(t => t.Id);
             // A second topic of the same name would only hide the first one.
             List<ImportTarget> choices = [.. same == null ? [NewTopic] : Array.Empty<ImportTarget>(), .. possible.Select(t => new ImportTarget(t.Id, t.Name))];
-            var target = chosen.TryGetValue(name, out var id) && choices.FirstOrDefault(c => c.TopicId == id) is { } choice ? choice
+            var target = chosen.TryGetValue(rows.Key, out var id) && choices.FirstOrDefault(c => c.TopicId == id) is { } choice ? choice
                 : same != null ? choices.First(c => c.TopicId == same.Id) : NewTopic;
 
             var problems = new List<ImportProblem>();
@@ -85,6 +96,7 @@ public sealed class ImportPlan
                 problems.Add(new ImportProblem(null, false, $"у темы «{target.Label}» в базе другие раунды, они не меняются", name));
 
             var (added, existing, media, updated) = (new List<BankImportQuestion>(), 0, new List<BankImportQuestion>(), 0);
+            var mediaByKey = 0;
             foreach (var row in rows)
             {
                 var question = new BankImportQuestion(row.Type, row.Level, row.Text, row.Answer, row.MultimediaId);
@@ -92,13 +104,26 @@ public sealed class ImportPlan
                 if (row.Key != null && questions.TryGetValue(row.Key.QuestionId, out var exported))
                 {
                     var (home, q) = exported;
-                    if (row.Key.Fingerprint == QuestionKey.Fingerprint(q.Type, q.Difficulty, q.Text, q.Answer))
+                    var (inBank, inFile) = (QuestionKey.Fingerprint(q.Type, q.Difficulty, q.Text, q.Answer), QuestionKey.Fingerprint(row.Type, row.Level, row.Text, row.Answer));
+                    var isBankUntouched = row.Key.Fingerprint == inBank;
+                    // In another database the Id is somebody else's; under the name of its topic it is this question, changed since.
+                    if (isBankUntouched || inFile == inBank || string.Equals(home.Name.Trim(), name, StringComparison.OrdinalIgnoreCase))
                     {
-                        // Its media are those of the bank: files are changed on the card of the question.
-                        known.Levels.Add(row.Level);
-                        if (row.Key.Fingerprint == QuestionKey.Fingerprint(row.Type, row.Level, row.Text, row.Answer))
+                        known.Levels.Add(q.Difficulty);
+                        var brings = BringsMedia(row, q.MultimediaId) ? row.MultimediaId : null;
+                        if (brings == null && q.MultimediaId != null && !q.MultimediaId.Equals(row.MultimediaId, StringComparison.OrdinalIgnoreCase) && files.Of(row.MultimediaId).Count > 0)
+                            problems.Add(new ImportProblem(row.Line, false, "у вопроса уже есть другие файлы: их меняют в карточке", name));
+
+                        var isFileUntouched = inFile == row.Key.Fingerprint || inFile == inBank;
+                        var isConflict = !isBankUntouched && !isFileUntouched;
+                        if (isConflict) plan.Conflicts++;
+                        if (isFileUntouched || (isConflict && !takeConflicts))
                         {
-                            existing++;
+                            if (isConflict) problems.Add(new ImportProblem(row.Line, false, $"вопрос изменился и в базе: там «{q.Text}» — «{q.Answer}»", name));
+                            else if (brings == null) existing++;
+                            if (brings == null) continue;
+                            mediaByKey++;
+                            plan._import.Add(new BankImportTopic(home.Id, home.Name, home.Difficulty, [new(q.Type, q.Difficulty, q.Text, q.Answer, brings)]));
                             continue;
                         }
                         if (home.Difficulty != row.Kind)
@@ -106,20 +131,15 @@ public sealed class ImportPlan
                             problems.Add(new ImportProblem(row.Line, true, $"вопрос из темы «{home.Name}»: раунд и финал не меняются", name));
                             continue;
                         }
-                        if (home.Id != target.TopicId) problems.Add(new ImportProblem(row.Line, false, $"вопрос обновится, но останется в теме «{home.Name}»", name));
-                        plan._import.Add(new BankImportTopic(home.Id, home.Name, home.Difficulty, [question with { MultimediaId = null, UpdateId = q.Id }]));
+                        problems.Add(new ImportProblem(row.Line, false, $"обновится вопрос «{q.Text}» — «{q.Answer}»" + (home.Id == target.TopicId ? "" : $", он останется в теме «{home.Name}»"), name));
+                        plan._import.Add(new BankImportTopic(home.Id, home.Name, home.Difficulty, [question with { MultimediaId = brings, UpdateId = q.Id }]));
                         updated++;
                         continue;
                     }
-                    // In another database the Id is somebody else's; under the name of its topic it is this question, changed since.
-                    if (string.Equals(home.Name.Trim(), name, StringComparison.OrdinalIgnoreCase))
-                        problems.Add(new ImportProblem(row.Line, false, "вопрос изменился в базе после экспорта: строка читается как обычная", name));
                 }
                 if (known.MediaOf.TryGetValue(key, out var own))
                 {
-                    // An Id without its files, from an import before the files were there, is no media either.
-                    var hasMedia = own != null && !(own.Equals(row.MultimediaId, StringComparison.OrdinalIgnoreCase) && files.IsNotStored(own));
-                    if (!hasMedia && files.Of(row.MultimediaId).Count > 0)
+                    if (BringsMedia(row, own))
                     {
                         media.Add(question);
                         known.MediaOf[key] = Added;
@@ -142,11 +162,15 @@ public sealed class ImportPlan
             if (kind == TopicDifficulty.Round && added.Count > 0 && missing.Count > 0)
                 problems.Add(new ImportProblem(null, false, $"тема «{name}» неполная: нет вопросов за {string.Join(", ", missing.Select(l => l * 100))}", name));
 
-            topics.Add(new ImportPlanTopic(name, kind, target, choices, added.Count, existing, media.Count,
+            topics.Add(new ImportPlanTopic(name, kind, target, choices, added.Count, existing, media.Count + mediaByKey,
                 [.. set.Problems.Where(p => string.Equals(p.Topic, name, StringComparison.OrdinalIgnoreCase)), .. problems], updated));
             if (added.Count + media.Count > 0) plan._import.Add(new BankImportTopic(target.TopicId, name, kind, [.. added, .. media],
                 target.TopicId == null ? rounds ?? TopicRounds.Any : TopicRounds.Any));
         }
+
+        // An Id without its files, from an import before the files were there, is no media either.
+        bool BringsMedia(CsvSetRow row, string? own) => files.Of(row.MultimediaId).Count > 0
+            && (own == null || (own.Equals(row.MultimediaId, StringComparison.OrdinalIgnoreCase) && files.IsNotStored(own)));
 
         plan.Topics = topics;
         plan.Problems = set.Problems.Concat(topics.SelectMany(t => t.Problems)).Distinct()

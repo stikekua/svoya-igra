@@ -187,6 +187,31 @@ public abstract class BankEditTests<TDb>(TDb db) : DalTestBase<TDb>(db) where TD
         Assert.Equal((questions[0].Id, "Опечатка"), (Assert.Single(games.Notes).QuestionId, games.Notes[0].Text)); // not the automatic one of the patch
     }
 
+    [Fact]
+    public async Task An_update_alone_creates_no_author()
+    {
+        await Seed.RoundTopicAsync("Known", levels: [1]);
+        var known = (await Dal.Bank.GetBankAsync())[0].Questions[0];
+
+        await Dal.Bank.ImportAsync(new BankImport("", "ru", [new(known.TopicId, "Known", TopicDifficulty.Round, [new(QuestionType.Text, QuestionDifficulty.Level1, "Better", "A", null, known.Id)])]));
+
+        Assert.Single(await Dal.Authors.GetAllAuthorsAsync());
+    }
+
+    [Fact]
+    public async Task A_game_says_whether_it_runs_or_is_away()
+    {
+        var topic = await Seed.RoundTopicAsync("A", levels: [1]);
+        var question = (await Dal.Bank.GetBankAsync())[0].Questions[0].Id;
+        var (prepared, running, away) = (await GameAsync("P", (topic, question)), await GameAsync("R", (topic, question)), await GameAsync("W", (topic, question)));
+        await Dal.Setup.MarkStartedAsync(running);
+        await Seed.AwayAsync(away, Guid.NewGuid());
+
+        var games = (await Dal.Bank.GetGamesAsync()).Games.ToDictionary(g => g.Id);
+
+        Assert.Equal([(false, false), (true, false), (false, true)], new[] { prepared, running, away }.Select(id => (games[id].IsStarted, games[id].IsAway)));
+    }
+
     [Theory]
     [InlineData("Smoke", false)]
     [InlineData("Smoke away 0028", false)]

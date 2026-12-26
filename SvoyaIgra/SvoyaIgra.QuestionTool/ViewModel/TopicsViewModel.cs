@@ -63,6 +63,8 @@ public partial class TopicsViewModel(BankState bank, ITopicService topics, INavi
 
     public ConfirmationViewModel Confirmation { get; } = new();
 
+    private BankTopicDto? _shown; // the topic the fields were filled from
+
     public bool HasSelected => Selected != null;
     /// <summary>A final topic has no rounds.</summary>
     public bool HasRounds => SelectedTopic?.Difficulty == TopicDifficulty.Round;
@@ -96,7 +98,10 @@ public partial class TopicsViewModel(BankState bank, ITopicService topics, INavi
     {
         Confirmation.Cancel();
         var topic = SelectedTopic;
-        (EditName, EditLang, EditRounds) = (topic?.Name ?? "", topic?.Lang ?? Language.LangCode_Ru, topic?.Rounds ?? TopicRounds.Any);
+        // Reading the bank again must not throw away what is being typed.
+        if (topic == null || _shown?.Id != topic.Id || (EditName, EditLang, EditRounds) == (_shown.Name, _shown.Lang, _shown.Rounds))
+            (EditName, EditLang, EditRounds) = (topic?.Name ?? "", topic?.Lang ?? Language.LangCode_Ru, topic?.Rounds ?? TopicRounds.Any);
+        _shown = topic;
         MergeTargets = topic == null ? [] : bank.Topics.Where(t => t.Id != topic.Id && t.Lang == topic.Lang && t.Difficulty == topic.Difficulty)
             .Select(t => new TopicOption(t.Id, t.Name)).ToList();
         MergeTarget = null;
@@ -110,6 +115,7 @@ public partial class TopicsViewModel(BankState bank, ITopicService topics, INavi
     private Task SaveAsync() => RunAsync(async () =>
     {
         await topics.UpdateTopicAsync(Selected!.Id, EditName.Trim(), EditLang, EditRounds);
+        _shown = null;
         await LoadAsync();
     });
 
@@ -119,6 +125,11 @@ public partial class TopicsViewModel(BankState bank, ITopicService topics, INavi
     private void Delete()
     {
         var topic = Selected!;
+        if (bank.UnsavedIn(topic.Id) > 0)
+        {
+            Errors.Show($"В теме «{topic.Name}» есть вопрос, который не сохранён: сохраните или отмените его на экране «Вопросы»");
+            return;
+        }
         Confirmation.Ask($"Удалить тему «{topic.Name}»? В ней нет вопросов.", "Удалить", () => RunAsync(async () =>
         {
             await topics.DeleteTopicAsync(topic.Id);
@@ -136,6 +147,7 @@ public partial class TopicsViewModel(BankState bank, ITopicService topics, INavi
             "Влить", () => RunAsync(async () =>
             {
                 await topics.MergeTopicsAsync(from.Id, into.Id);
+                bank.MovedTopic(from.Id, into.Id);
                 await LoadAsync();
                 Selected = Topics.FirstOrDefault(t => t.Id == into.Id);
             }));

@@ -16,8 +16,12 @@ public sealed record SimilarQuestion(int Id, SimilarReason Reason);
 /// </summary>
 public static partial class SimilarQuestions
 {
-    /// <summary>The share of common words that makes two texts nearly the same, and how many words it takes to judge.</summary>
-    private const double SameWords = 0.6;
+    /// <summary>
+    /// The share of common words that makes two texts the same question. "The capital of France" and "the capital of Italy"
+    /// have many too: where the answers have nothing in common the texts must be all but equal.
+    /// </summary>
+    private const double SameWords = 0.6, SameWordsOfOtherAnswers = 0.85;
+    /// <summary>How many words it takes to judge.</summary>
     private const int FewestWords = 3;
 
     private static readonly HashSet<string> SaysNothing = ["да", "нет", "yes", "no", "true", "false", "правда", "ложь"];
@@ -39,7 +43,7 @@ public static partial class SimilarQuestions
             foreach (var same in group.GroupBy(i => AnswerKey(i.Answer)).Where(g => g.Key.Length > 1 && !SaysNothing.Contains(g.Key)))
                 AddPairs(same.ToList(), pairs, found);
 
-            var texts = group.Where(i => !QuestionFiles.NeedsQuestionFile(i.Type)).Select(i => (Item: i, Words: WordsOf(i))).Where(t => t.Words.Count >= FewestWords).ToList();
+            var texts = group.Where(i => !QuestionFiles.NeedsQuestionFile(i.Type)).Select(i => (Item: i, Words: WordsOf(i), Answer: Stems(i.Answer))).Where(t => t.Words.Count >= FewestWords).ToList();
             var withWord = new Dictionary<string, List<int>>();
             for (var i = 0; i < texts.Count; i++)
             {
@@ -51,7 +55,10 @@ public static partial class SimilarQuestions
                     others.Add(i);
                 }
                 foreach (var (other, count) in common)
-                    if (count >= SameWords * (texts[i].Words.Count + texts[other].Words.Count - count)) Add(texts[other].Item.Id, texts[i].Item.Id, SimilarReason.Text, pairs, found);
+                {
+                    var share = texts[i].Answer.Overlaps(texts[other].Answer) ? SameWords : SameWordsOfOtherAnswers;
+                    if (count >= share * (texts[i].Words.Count + texts[other].Words.Count - count)) Add(texts[other].Item.Id, texts[i].Item.Id, SimilarReason.Text, pairs, found);
+                }
             }
         }
         return found.ToDictionary(f => f.Key, f => (IReadOnlyList<SimilarQuestion>)f.Value.OrderBy(s => s.Reason).ThenBy(s => s.Id).ToList());
@@ -78,10 +85,13 @@ public static partial class SimilarQuestions
     /// <summary>"«Денди» (Dendy)" and "денди" are one answer.</summary>
     private static string AnswerKey(string answer) => string.Join(' ', Word().Matches(InBrackets().Replace(Plain(answer), " ")).Select(m => m.Value));
 
-    /// <summary>The first letters stand for the word: its ending changes from text to text.</summary>
+    /// <summary>Of the first letters of each word: its ending changes from text to text.</summary>
     private static HashSet<string> WordsOf(BankItem item)
     {
         var text = item.Type == QuestionType.Choice ? ChoiceQuestion.Parse(item.Text, item.Answer, out _)?.Text ?? item.Text : item.Text;
-        return Word().Matches(Plain(text)).Select(m => m.Value).Where(w => w.Length > 2).Select(w => w[..Math.Min(w.Length, 5)]).ToHashSet();
+        return Stems(text);
     }
+
+    private static HashSet<string> Stems(string text) =>
+        Word().Matches(Plain(text)).Select(m => m.Value).Where(w => w.Length > 2).Select(w => w[..Math.Min(w.Length, 5)]).ToHashSet();
 }

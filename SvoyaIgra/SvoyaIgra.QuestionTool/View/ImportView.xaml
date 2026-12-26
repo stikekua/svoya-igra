@@ -85,6 +85,11 @@
 
         <DockPanel Grid.Row="3" Margin="0,12,0,0">
             <Button DockPanel.Dock="Right" Style="{StaticResource primaryButton}" Command="{Binding ImportCommand}" Content="{Binding ImportLabel}"/>
+            <CheckBox IsChecked="{Binding TakeConflicts}" Visibility="{Binding HasConflicts, Converter={StaticResource ToVisibility}}" VerticalContentAlignment="Center"
+                      FontSize="14" Foreground="{StaticResource textColor}" Margin="0,0,16,0"
+                      ToolTip="Эти вопросы после экспорта изменили и в базе, и в файле. Без галочки останется текст базы">
+                <TextBlock><Run Text="Изменённые и в базе брать из файла:"/> <Run Text="{Binding Conflicts, Mode=OneWay}"/></TextBlock>
+            </CheckBox>
             <StackPanel Orientation="Horizontal" Visibility="{Binding HasResult, Converter={StaticResource ToVisibility}}">
                 <TextBlock Text="{Binding Result}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource textColor}" VerticalAlignment="Center"/>
                 <Button Content="Показать в Вопросах" Style="{StaticResource secondaryButton}" Margin="12,0,0,0" Command="{Binding ShowInQuestionsCommand}"/>

@@ -62,4 +62,12 @@ public sealed class SimilarQuestionsTests
         Assert.Empty(Found(Item("Что выпадет на рулетке сегодня?" + options, "Красное яблоко", QuestionType.Choice),
             Item("Какого цвета кровь дракона?" + options, "Зелёное яблоко", QuestionType.Choice)));
     }
+
+    [Fact]
+    public void One_question_asked_of_many_things_is_not_one_question()
+    {
+        Assert.Empty(Found(Item("Как называется столица Франции?", "Париж"), Item("Как называется столица Италии?", "Рим"),
+            Item("В каком году родился Пушкин?", "1799"), Item("В каком году родился Гагарин?", "1934")));
+        Assert.Equal(["5-6 Text"], Found(Item("Монетка в воздухе. Что сейчас выпадет?", "Орёл"), Item("Монетка в воздухе. Что сейчас выпадет?", "Решка")));
+    }
 }

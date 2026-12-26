@@ -60,6 +60,14 @@ public partial class ImportViewModel(BankState bank, IAuthorService authors, Set
     [NotifyPropertyChangedFor(nameof(HasResult))]
     private string _result = "";
 
+    /// <summary>Questions changed in the bank and in the file: take the text of the file.</summary>
+    [ObservableProperty]
+    private bool _takeConflicts;
+
+    public int Conflicts => _plan?.Conflicts ?? 0;
+
+    public bool HasConflicts => Conflicts > 0;
+
     public IReadOnlyList<string> Languages => Language.SupportedLangs;
 
     public bool HasResult => Result.Length > 0;
@@ -75,7 +83,9 @@ public partial class ImportViewModel(BankState bank, IAuthorService authors, Set
     /// <summary>Why the import is off; empty when it is on or there is no file yet.</summary>
     public string WhyNot => _plan == null ? ""
         : Problems.Count(p => p.IsError) is > 0 and var count ? $"Ошибок в файле: {count}. Исправьте его и нажмите «Перечитать»"
+        : !_plan.CanImport && HasConflicts ? "Новое в файле есть только у вопросов, изменённых и в базе"
         : !_plan.CanImport ? "Всё из этого файла уже есть в базе"
+        : !_plan.NeedsAuthor ? ""
         : string.IsNullOrWhiteSpace(Author) ? "Укажите автора"
         : !IsName(Author) ? $"Имя автора длиннее {DbConstants.StringLength} символов" : "";
 
@@ -106,30 +116,34 @@ public partial class ImportViewModel(BankState bank, IAuthorService authors, Set
         var set = await Task.Run(() => CsvSetReader.ReadFile(path));
         var files = await Task.Run(() => importer.ListFilesAsync(set, SetImporter.MediaFolderOf(path)));
         if (path != FilePath) _targets.Clear();
+        TakeConflicts = false;
         (_set, _files, FilePath, Result) = (set, files, path, "");
         MakePlan();
     });
 
     partial void OnLangChanged(string value) => MakePlan();
+    partial void OnTakeConflictsChanged(bool value) => MakePlan();
 
     private void Choose(ImportRow row, ImportTarget target)
     {
-        _targets[row.Plan.Name] = target.TopicId;
+        _targets[ImportPlan.TargetKey(row.Plan.Name, row.Plan.Kind)] = target.TopicId;
         MakePlan();
     }
 
     private void MakePlan()
     {
         if (_set == null) return;
-        _plan = ImportPlan.Build(_set, bank.Topics, Lang, _files!, _targets);
+        _plan = ImportPlan.Build(_set, bank.Topics, Lang, _files!, _targets, TakeConflicts);
         Problems = _plan.Problems;
         Topics = _plan.Topics.Select(t => new ImportRow(t, Choose)).ToList();
         OnPropertyChanged(nameof(ImportLabel));
+        OnPropertyChanged(nameof(Conflicts));
+        OnPropertyChanged(nameof(HasConflicts));
         OnPropertyChanged(nameof(WhyNot));
         ImportCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanImport() => !IsBusy && _plan?.CanImport == true && IsName(Author);
+    private bool CanImport() => !IsBusy && _plan?.CanImport == true && (!_plan.NeedsAuthor || IsName(Author));
 
     [RelayCommand(CanExecute = nameof(CanImport))]
     private Task ImportAsync() => RunAsync(async () =>

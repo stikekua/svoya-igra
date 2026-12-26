@@ -89,14 +89,33 @@ public static class CsvSetReader
             if (row != null) rows.Add(row);
         }
 
-        foreach (var topic in rows.GroupBy(r => r.Topic, StringComparer.OrdinalIgnoreCase))
-            foreach (var other in topic.Where(r => r.Kind != topic.First().Kind).DistinctBy(r => r.Kind))
-                problems.Add(new ImportProblem(other.Line, true, $"тема «{topic.Key}» указана и в раунде, и в финале", topic.Key));
+        CheckKeys(rows, problems);
         foreach (var topic in rows.Where(r => r.Rounds != null).GroupBy(r => r.Topic, StringComparer.OrdinalIgnoreCase))
             foreach (var other in topic.Where(r => r.Rounds != topic.First().Rounds).DistinctBy(r => r.Rounds))
                 problems.Add(new ImportProblem(other.Line, true, $"у темы «{topic.Key}» в разных строках разные {Rounds}", topic.Key));
         if (rows.Count == 0 && problems.Count == 0) return OnlyError("В файле нет вопросов");
         return new CsvSet(rows, problems.OrderBy(p => p.Line).ToList());
+    }
+
+    /// <summary>
+    /// A row copied as a template for another question brings its Key along, and would be written over the question it was
+    /// copied from. The row that is still as it was exported keeps the Key.
+    /// </summary>
+    private static void CheckKeys(List<CsvSetRow> rows, List<ImportProblem> problems)
+    {
+        foreach (var same in rows.Where(r => r.Key != null).GroupBy(r => r.Key!.QuestionId).Where(g => g.Count() > 1).ToList())
+        {
+            var original = same.FirstOrDefault(r => r.Key!.Fingerprint == QuestionKey.Fingerprint(r.Type, r.Level, r.Text, r.Answer));
+            foreach (var copy in same.Where(r => r.Key!.Fingerprint != QuestionKey.Fingerprint(r.Type, r.Level, r.Text, r.Answer)).Skip(original == null ? 1 : 0))
+            {
+                if (original != null)
+                {
+                    rows[rows.IndexOf(copy)] = copy with { Key = null };
+                    problems.Add(new ImportProblem(copy.Line, false, $"{Key} скопирован со строки {original.Line}: это будет новый вопрос", copy.Topic));
+                }
+                else problems.Add(new ImportProblem(copy.Line, true, $"{Key} тот же, что в строке {same.First().Line}: оставьте его у одного вопроса, у другого очистите", copy.Topic));
+            }
+        }
     }
 
     private static CsvSet OnlyError(string message) => new([], [new ImportProblem(null, true, message)]);

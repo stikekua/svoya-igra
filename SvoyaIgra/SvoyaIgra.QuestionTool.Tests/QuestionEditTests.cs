@@ -401,4 +401,189 @@ public sealed class QuestionEditTests : IDisposable
         Assert.Equal(2, _state.Similar.Count);
         Assert.Equal("Q3", Assert.Single(_questions.Card.Similar).Text);
     }
+
+    // ---- findings of the review ----
+
+    [Fact]
+    public async Task A_text_saved_while_a_file_is_being_stored_stays()
+    {
+        await ShowAsync();
+        var gate = new TaskCompletionSource();
+        _store.SaveWaits = gate.Task;
+        var file = _questions.Card.AnswerPlace.DropAsync([_store.Source("a.jpg")]);
+
+        Edit.Text = "New";
+        await Edit.SaveCommand.ExecuteAsync(null);
+        gate.SetResult();
+        await file;
+
+        Assert.NotNull(InBank("A1").MultimediaId);
+        var inMemory = _state.Questions.Single(q => q.Answer == "A1");
+        Assert.Equal(("New", InBank("A1").MultimediaId), (inMemory.Text, inMemory.MultimediaId));
+        Assert.Equal(inMemory, _questions.Card.Question);
+        await SelectAsync("A2");
+        await SelectAsync("A1");
+        Assert.Equal("New", Edit.Text);
+    }
+
+    [Fact]
+    public async Task A_file_stored_while_a_text_is_being_saved_stays()
+    {
+        _bank.Topic("Кино", questions: _bank.Question("Q1", type: QuestionType.Picture, answer: "A1", media: _store.Folder("Question/a.jpg")));
+        await OpenAsync();
+        await SelectAsync("A1");
+        var gate = new TaskCompletionSource();
+        _store.ListWaits[InBank("A1").MultimediaId!] = gate.Task; // the check after the save hangs at the old folder
+        Edit.Text = "New";
+        var save = Edit.SaveCommand.ExecuteAsync(null);
+        await _bank.SetQuestionMultimediaIdAsync(InBank("A1").Id, _store.Folder("Question/b.jpg"));
+        _state.SetMedia(InBank("A1").Id, InBank("A1").MultimediaId, []);
+        gate.SetResult();
+        await save;
+
+        Assert.Equal(InBank("A1").MultimediaId, _state.Questions.Single().MultimediaId);
+        Assert.Equal("New", _state.Questions.Single().Text);
+    }
+
+    [Fact]
+    public async Task A_store_that_does_not_answer_does_not_undo_a_save()
+    {
+        _bank.Topic("Кино", questions: _bank.Question("Q1", type: QuestionType.Picture, answer: "A1", media: _store.Folder("Question/a.jpg")));
+        await OpenAsync();
+        await SelectAsync("A1");
+        _store.ListWaits[InBank("A1").MultimediaId!] = Task.FromException(new IOException("no store"));
+        Edit.Text = "New";
+
+        await Edit.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(("New", "New", false), (InBank("A1").Text, _state.Questions.Single().Text, Edit.IsDirty));
+    }
+
+    [Fact]
+    public async Task What_is_typed_into_a_new_question_while_it_is_saved_is_a_draft_of_it()
+    {
+        await ShowAsync();
+        _questions.NewQuestionCommand.Execute(_questions.Topics[0]);
+        (Edit.Text, Edit.Answer) = ("Q5", "A5");
+        var gate = new TaskCompletionSource();
+        _bank.CreateWaits = gate.Task;
+        var save = Edit.SaveCommand.ExecuteAsync(null);
+        Edit.Text = "Q5 and more";
+        gate.SetResult();
+        await save;
+
+        Assert.Equal("Q5", InBank("A5").Text);
+        Assert.Equal(("Q5 and more", true, false), (Edit.Text, Edit.IsDirty, Edit.IsNew));
+    }
+
+    [Fact]
+    public async Task Each_new_question_takes_a_price_of_its_own()
+    {
+        await ShowAsync();
+        var prices = new List<string>();
+        for (var i = 0; i < 3; i++)
+        {
+            _questions.NewQuestionCommand.Execute(_questions.Topics[0]);
+            prices.Add(Edit.Level!.Name);
+        }
+
+        Assert.Equal(["300", "400", "500"], prices);
+    }
+
+    [Fact]
+    public async Task Drafts_go_with_their_merged_topic()
+    {
+        await ShowAsync();
+        var (from, into) = (_bank.Topics[0].Id, _bank.Topics[1].Id);
+        Edit.Text = "Draft";
+        _questions.NewQuestionCommand.Execute(_questions.Topics[0]);
+        Edit.Text = "New draft";
+
+        await _bank.MergeTopicsAsync(from, into);
+        _state.MovedTopic(from, into);
+        await OpenAsync();
+        await _questions.Card.Loading;
+
+        Assert.Equal(("New draft", "Музыка"), (Edit.Text, Edit.Topic?.Name));
+        await SelectAsync("A1");
+        Assert.Equal(("Draft", "Музыка", ""), (Edit.Text, Edit.Topic?.Name, Edit.Problems));
+        Assert.Equal(2, _questions.DraftCount);
+    }
+
+    [Fact]
+    public async Task A_draft_whose_topic_is_gone_can_still_be_reached_and_written()
+    {
+        await ShowAsync();
+        _questions.NewQuestionCommand.Execute(_questions.Topics[1]);
+        Edit.Text = "Half";
+        _bank.Topics.RemoveAt(1);
+
+        await OpenAsync();
+        var half = _questions.Topics.SelectMany(t => t.Questions).Single(q => q.IsNew);
+        await SelectAsync("A2");
+        _questions.Selected = half;
+        Assert.Contains("выберите тему", Edit.Problems);
+        Edit.Text = "Half and more";
+        await SelectAsync("A2");
+        _questions.Selected = _questions.Topics.SelectMany(t => t.Questions).Single(q => q.IsNew);
+
+        Assert.Equal("Half and more", Edit.Text);
+        Assert.Equal(1, _state.UnsavedIn(half.Question.TopicId));
+    }
+
+    [Fact]
+    public async Task The_card_says_which_games_get_the_new_text()
+    {
+        await ShowAsync();
+        var question = InBank("A1");
+        _bank.Game("Готова", isFinished: false, (question, false));
+        _bank.Games[^1] = _bank.Games[^1] with { IsStarted = false };
+        _bank.Game("Идёт", isFinished: false, (question, false));
+        _bank.Games[^1] = _bank.Games[^1] with { IsStarted = true };
+        _bank.Game("Дача", isFinished: false, (question, false));
+        _bank.Games[^1] = _bank.Games[^1] with { IsAway = true };
+        await OpenAsync();
+
+        Assert.Contains("«Готова»: новый текст попадёт и туда", Edit.GamesRemark);
+        Assert.Contains("«Идёт»: игра уже началась", Edit.GamesRemark);
+        Assert.Contains("«Дача»: пакет уже выгружен", Edit.GamesRemark);
+    }
+
+    [Fact]
+    public async Task A_game_prepared_meanwhile_is_named_before_a_question_is_deleted()
+    {
+        await ShowAsync();
+        _bank.Game("Пятница", isFinished: false, (InBank("A1"), false));
+
+        await Edit.DeleteCommand.ExecuteAsync(null);
+
+        Assert.Contains("«Пятница»", Edit.Confirmation.Text);
+    }
+
+    [Fact]
+    public async Task Of_several_patches_the_last_game_counts()
+    {
+        await ShowAsync();
+        _bank.Game("Первая", isFinished: true, (InBank("A1"), true));
+        _bank.Patch(InBank("A1"), "Old patch", null);
+        _bank.Game("Вторая", isFinished: true, (InBank("A1"), true));
+        _bank.Patch(InBank("A1"), "Last patch", null);
+        await OpenAsync();
+
+        await _questions.Card.TakePatchCommand.ExecuteAsync(Assert.Single(_questions.Card.Patches));
+
+        Assert.Equal("Last patch", InBank("A1").Text);
+        Assert.Empty(_state.Patched);
+    }
+
+    [Fact]
+    public async Task A_new_question_can_be_begun_from_the_card()
+    {
+        await ShowAsync();
+
+        _questions.Card.NewInTopicCommand.Execute(null);
+
+        Assert.True(Edit.IsNew);
+        Assert.Equal("Кино", Edit.Topic!.Name);
+    }
 }

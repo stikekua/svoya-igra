@@ -26,7 +26,7 @@ public partial class QuestionsViewModel : ScreenViewModel
     private readonly HashSet<int> _expanded = []; // topics the user opened; a search opens others only for itself
     private bool _isApplying;
     private int? _pinned; // saved just now: stays in sight although a filter would hide it
-    private bool _closeAsked;
+    private DateTime _closeAsked;
 
     [ObservableProperty]
     private string _search = "";
@@ -96,6 +96,7 @@ public partial class QuestionsViewModel : ScreenViewModel
         };
         card.Edit.DraftChanged += OnDraftChanged;
         card.OpenRequested += Show;
+        card.NewRequested += Begin;
     }
 
     public override Task OpenAsync() => RunAsync(async () =>
@@ -186,7 +187,7 @@ public partial class QuestionsViewModel : ScreenViewModel
 
     private void OnDraftChanged(int questionId)
     {
-        _closeAsked = false;
+        _closeAsked = default;
         OnPropertyChanged(nameof(DraftCount));
         var node = Topics.SelectMany(t => t.Questions).FirstOrDefault(q => q.Question.Id == questionId);
         if (node == null) return;
@@ -196,11 +197,11 @@ public partial class QuestionsViewModel : ScreenViewModel
 
     public int DraftCount => Card.Edit.DraftCount;
 
-    /// <summary>False the first time while something is not saved: the user is told and can close again.</summary>
+    /// <summary>False the first time while something is not saved: the user is told and can close again, soon after.</summary>
     public bool MayClose()
     {
-        if (DraftCount == 0 || _closeAsked) return true;
-        _closeAsked = true;
+        if (DraftCount == 0 || DateTime.UtcNow - _closeAsked < TimeSpan.FromSeconds(30)) return true;
+        _closeAsked = DateTime.UtcNow;
         Errors.Show($"Не сохранено вопросов: {DraftCount}, в списке они с карандашом. Закройте ещё раз, чтобы выйти без них");
         return false;
     }
@@ -228,12 +229,14 @@ public partial class QuestionsViewModel : ScreenViewModel
     }
 
     [RelayCommand]
-    private void NewQuestion(TopicNode topic)
+    private void NewQuestion(TopicNode topic) => Begin(topic.Id);
+
+    private void Begin(int topicId)
     {
         try
         {
-            var question = Card.Edit.AddNew(topic.Id);
-            _expanded.Add(topic.Id);
+            var question = Card.Edit.AddNew(topicId);
+            _expanded.Add(topicId);
             Refresh(question.Id);
         }
         catch (BankRuleException e)
@@ -289,6 +292,11 @@ public partial class QuestionsViewModel : ScreenViewModel
             };
             nodes.Add(node);
         }
+
+        // Another program deleted the topic: what was written for it must not go with it.
+        foreach (var lost in created.Where(g => _bank.Topics.All(t => t.Id != g.Key)))
+            nodes.Add(new TopicNode(new BankTopicDto(lost.Key, "Темы больше нет", "", TopicDifficulty.Round, []), lost.Select(q => new QuestionNode(q, "") { HasDraft = true }).ToList())
+                { IsExpanded = true });
 
         var selected = select ?? Selected?.Question.Id;
         Topics = nodes;

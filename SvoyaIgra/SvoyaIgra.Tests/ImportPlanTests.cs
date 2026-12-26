@@ -196,23 +196,87 @@ public sealed class ImportPlanTests
         var plan = Plan([Row("A", "better") with { Key = KeyOf(q[0]) }, Row("A", "2", 2) with { Key = KeyOf(q[1]) }], [bank]);
 
         Assert.Equal((0, 1, 1), (plan.Topics[0].New, plan.Topics[0].Existing, plan.Topics[0].Updated));
-        Assert.Empty(plan.Problems);
+        Assert.Contains("«1»", Assert.Single(plan.Problems).Message); // what will be written over
         Assert.True(plan.CanImport);
         var update = plan.ToImport("Me").Topics.Single().Questions.Single();
         Assert.Equal((q[0].Id, "better"), (update.UpdateId, update.Text));
     }
 
+    private static readonly BankTopicDto Full = Topic(1, "A", questions: [("1", null), ("2", null), ("3", null), ("4", null), ("5", null)]);
+
+    /// <summary>The key a question had when it was exported with another text.</summary>
+    private static CsvSetKey ExportedAs(string text) => KeyOf(Full.Questions[0] with { Text = text });
+
     [Fact]
-    public void A_key_of_another_database_or_of_a_changed_question_is_read_as_a_plain_row()
+    public void A_key_of_another_database_is_read_as_a_plain_row()
     {
-        var bank = Topic(1, "A", questions: [("1", null), ("2", null), ("3", null), ("4", null), ("5", null)]);
-        var foreign = new CsvSetKey(bank.Questions[0].Id, "00000000");
+        var plan = Plan([.. FiveLevels("B").Select(r => r with { Key = new CsvSetKey(Full.Questions[0].Id, "00000000") })], [Full]);
 
-        var here = Plan([Row("A", "better") with { Key = foreign }], [bank]);
-        Assert.Equal((1, 0), (here.Topics[0].New, here.Topics[0].Updated));
-        Assert.False(Assert.Single(here.Problems).IsError); // the same topic: it was changed since the export
+        Assert.Equal((5, 0, 0), (plan.NewQuestions, plan.Updated, plan.Conflicts));
+        Assert.Empty(plan.Problems);
+    }
 
-        Assert.Empty(Plan([.. FiveLevels("B").Select(r => r with { Key = foreign })], [bank]).Problems);
+    [Fact]
+    public void An_old_text_does_not_come_back_from_the_file()
+    {
+        var plan = Plan([Row("A", "typo") with { Key = ExportedAs("typo") }], [Full]); // corrected in the bank since
+
+        Assert.Equal((0, 1, 0), (plan.NewQuestions, plan.Topics[0].Existing, plan.Conflicts));
+        Assert.Empty(plan.Problems);
+        Assert.False(plan.CanImport);
+    }
+
+    [Fact]
+    public void The_same_file_again_finds_nothing_to_do()
+    {
+        var plan = Plan([Row("A", "1") with { Key = ExportedAs("typo") }], [Full]); // the first import wrote it
+
+        Assert.Equal((0, 1, 0), (plan.NewQuestions, plan.Topics[0].Existing, plan.Conflicts));
+    }
+
+    [Fact]
+    public void Changed_here_and_there_is_for_the_user_to_decide()
+    {
+        CsvSetRow[] rows = [Row("A", "third text") with { Key = ExportedAs("typo") }];
+
+        var kept = Plan(rows, [Full]);
+        Assert.Equal((0, 0, 1, false), (kept.NewQuestions, kept.Updated, kept.Conflicts, kept.CanImport));
+        Assert.Equal((2, false), (Assert.Single(kept.Problems).Line, kept.Problems[0].IsError));
+
+        var taken = ImportPlan.Build(new CsvSet(rows, []), [Full], "ru", Files(), new Dictionary<string, int?>(), takeConflicts: true);
+        Assert.Equal((0, 1, 1, true), (taken.NewQuestions, taken.Updated, taken.Conflicts, taken.CanImport));
+        Assert.Equal(Full.Questions[0].Id, taken.ToImport("").Topics.Single().Questions.Single().UpdateId);
+    }
+
+    [Fact]
+    public void Media_come_with_a_key_too()
+    {
+        var files = Files((Id1, Answer, "a.jpg"));
+        var bank = Topic(1, "A", questions: [("1", null), ("2", null), ("3", Id2), ("4", null), ("5", null)]);
+        var q = bank.Questions;
+
+        var plan = Plan([Row("A", "1", media: Id1) with { Key = KeyOf(q[0]) }, Row("A", "better", 2, media: Id1) with { Key = KeyOf(q[1]) },
+            Row("A", "3", 3, media: Id1) with { Key = KeyOf(q[2]) }], [bank], files);
+
+        Assert.Equal((1, 1, 1), (plan.Topics[0].MediaAdded, plan.Topics[0].Updated, plan.Topics[0].Existing));
+        Assert.Equal([(null, Id1), (q[1].Id, Id1)], plan.ToImport("").Topics.SelectMany(t => t.Questions).Select(x => (x.UpdateId, x.MultimediaId)).OrderBy(x => x.UpdateId));
+        Assert.Contains(plan.Problems, p => p.Line == 4 && p.Message.Contains("в карточке")); // it has others
+    }
+
+    [Fact]
+    public void A_round_topic_and_a_final_one_of_one_name_go_their_own_ways()
+    {
+        var plan = Plan([.. FiveLevels("A"), Row("A", "last", 6)], [Full, Topic(2, "A", kind: TopicDifficulty.Final)]);
+
+        Assert.Equal([1, 2], plan.Topics.Select(t => t.Target.TopicId));
+        Assert.Equal([5, 1], plan.Topics.Select(t => t.New));
+    }
+
+    [Fact]
+    public void Only_new_questions_need_an_author()
+    {
+        Assert.False(Plan([Row("A", "better") with { Key = KeyOf(Full.Questions[0]) }], [Full]).NeedsAuthor);
+        Assert.True(Plan([Row("A", "new")], [Full]).NeedsAuthor);
     }
 
     [Fact]
@@ -224,7 +288,7 @@ public sealed class ImportPlanTests
 
         var topic = Assert.Single(plan.ToImport("Me").Topics);
         Assert.Equal((1, 1), (topic.TopicId, topic.Questions.Count));
-        Assert.Contains("«A»", Assert.Single(plan.Problems).Message);
+        Assert.Contains(plan.Problems, p => p.Message.Contains("«A»"));
     }
 
     [Fact]

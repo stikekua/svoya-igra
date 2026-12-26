@@ -26,8 +26,7 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
     {
         await using var db = await dbContextFactory.CreateDbContextAsync();
         var authorName = import.AuthorName.Trim();
-        var author = await db.Set<Author>().OrderBy(a => a.Id).FirstOrDefaultAsync(a => a.Name.ToLower() == authorName.ToLower())
-            ?? db.Add(new Author { Name = authorName }).Entity;
+        Author? author = null; // only new questions need one
 
         var knownOf = new Dictionary<Topic, Dictionary<string, Question>>(); // two topics of a file may go to one of the bank
         int added = 0, skipped = 0, mediaAdded = 0, topicsCreated = 0, updated = 0;
@@ -69,6 +68,8 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                     else skipped++;
                     continue;
                 }
+                author ??= await db.Set<Author>().OrderBy(a => a.Id).FirstOrDefaultAsync(a => a.Name.ToLower() == authorName.ToLower())
+                    ?? db.Add(new Author { Name = authorName }).Entity;
                 known[key] = db.Add(new Question
                 {
                     Topic = topic, Author = author, Type = q.Type, Difficulty = q.Difficulty,
@@ -99,7 +100,7 @@ public class QuestionBankService(IDbContextFactory<SvoyaIgraDbContext> dbContext
                 var date = (s.StartedAt ?? s.CreatedAt).ToLocalTime();
                 return new BankGameDto(s.Id, string.IsNullOrWhiteSpace(s.Name) ? $"Игра {date:dd.MM.yyyy}" : s.Name, date, s.FinishedAt != null,
                     members[s.Id].Concat(s.HostPersonId is { } host ? [host] : Array.Empty<int>()).Distinct().Where(people.ContainsKey)
-                        .Select(id => new GamePersonDto(id, people[id])).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList());
+                        .Select(id => new GamePersonDto(id, people[id])).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), s.StartedAt != null, s.AwayPackageId != null);
             }).OrderByDescending(g => g.Date).ToList(),
             cells.Where(c => ids.Contains(c.SessionId)).Select(c => new QuestionUseDto(c.SessionId, c.QuestionId!.Value, c.PlayedAt, c.TextOverride, c.AnswerOverride)).ToList(),
             notes.Where(n => ids.Contains(n.SessionId)).OrderBy(n => n.At).ThenBy(n => n.Seq)
