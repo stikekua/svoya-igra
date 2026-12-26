@@ -100,6 +100,14 @@ public static class BankCounts
 
     public static string KindName(TopicDifficulty kind) => kind == TopicDifficulty.Final ? "финал" : "раунд";
 
+    /// <summary>"1 вопрос", "3 вопроса", "11 вопросов".</summary>
+    public static string Questions(int count) => $"{count} " + (count % 100 is >= 11 and <= 14 ? "вопросов" : (count % 10) switch
+    {
+        1 => "вопрос",
+        2 or 3 or 4 => "вопроса",
+        _ => "вопросов",
+    });
+
     /// <summary>What the question costs in the first round.</summary>
     public static string PriceOf(QuestionDifficulty level) =>
         level == QuestionDifficulty.LevelFinal ? "финал" : BoardRules.Price(1, (int)level).ToString();

@@ -5,6 +5,91 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:viewModel="clr-namespace:SvoyaIgra.QuestionTool.ViewModel"
              mc:Ignorable="d"
+             AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
              d:DesignHeight="600" d:DesignWidth="800" d:DataContext="{d:DesignInstance viewModel:ImportViewModel}">
-    <Grid/>
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="ToVisibility"/>
+    </UserControl.Resources>
+    <Grid Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="3*"/>
+            <RowDefinition Height="2*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,12">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Выбрать…" Style="{StaticResource secondaryButton}" Margin="8,0,0,0" Command="{Binding PickCommand}"/>
+                <Button Content="Перечитать" Style="{StaticResource secondaryButton}" Margin="8,0,16,0" Command="{Binding ReloadCommand}"/>
+                <ComboBox Width="190" IsEditable="True" Tag="Автор вопросов" ItemsSource="{Binding AuthorNames}"
+                          Text="{Binding Author, UpdateSourceTrigger=PropertyChanged}"/>
+                <ComboBox Width="70" Margin="8,0,0,0" ItemsSource="{Binding Languages}" SelectedItem="{Binding Lang}" ToolTip="Язык вопросов"/>
+            </StackPanel>
+            <TextBox Text="{Binding FilePath, Mode=OneWay}" IsReadOnly="True" Tag="Выберите CSV или перетащите его сюда"/>
+        </DockPanel>
+
+        <DataGrid Grid.Row="1" ItemsSource="{Binding Topics}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserSortColumns="False"
+                  SelectionMode="Single" SelectionUnit="FullRow">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Тема в файле" Width="2*" IsReadOnly="True" Binding="{Binding Plan.Name}"/>
+                <DataGridTextColumn Header="Вид" Width="70" IsReadOnly="True" Binding="{Binding Kind}"/>
+                <DataGridTemplateColumn Header="Куда" Width="2*">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox ItemsSource="{Binding Plan.Choices}" SelectedItem="{Binding Target, UpdateSourceTrigger=PropertyChanged}"
+                                      DisplayMemberPath="Label" BorderBrush="Transparent" Background="Transparent" Height="30"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="Новых" Width="70" IsReadOnly="True" Binding="{Binding Plan.New}"/>
+                <DataGridTextColumn Header="Уже есть" Width="80" IsReadOnly="True" Binding="{Binding Plan.Existing}"/>
+                <DataGridTextColumn Header="+ медиа" Width="80" IsReadOnly="True" Binding="{Binding Plan.MediaAdded}"/>
+                <DataGridTextColumn Header="Замечаний" Width="90" IsReadOnly="True" Binding="{Binding Plan.Problems.Count}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding Problems}" Margin="0,12,0,0">
+            <ItemsControl.Template>
+                <ControlTemplate TargetType="ItemsControl">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="True">
+                        <ItemsPresenter/>
+                    </ScrollViewer>
+                </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="0,2">
+                        <TextBlock x:Name="sign" Text="⚠" Width="22" FontSize="14" Foreground="{StaticResource dimTextColor}"/>
+                        <TextBlock x:Name="line" Text="{Binding Line, StringFormat=строка {0}}" Width="90" FontSize="14" Foreground="{StaticResource dimTextColor}"/>
+                        <TextBlock Text="{Binding Message}" FontSize="14" Foreground="{StaticResource textColor}" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Line}" Value="{x:Null}">
+                            <Setter TargetName="line" Property="Text" Value=""/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsError}" Value="True">
+                            <Setter TargetName="sign" Property="Text" Value="✖"/>
+                            <Setter TargetName="sign" Property="Foreground" Value="{StaticResource warningColor}"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <DockPanel Grid.Row="3" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Style="{StaticResource primaryButton}" Command="{Binding ImportCommand}" Content="{Binding ImportLabel}"/>
+            <StackPanel Orientation="Horizontal" Visibility="{Binding HasResult, Converter={StaticResource ToVisibility}}">
+                <TextBlock Text="{Binding Result}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource textColor}" VerticalAlignment="Center"/>
+                <Button Content="Показать в Вопросах" Style="{StaticResource secondaryButton}" Margin="12,0,0,0" Command="{Binding ShowInQuestionsCommand}"/>
+            </StackPanel>
+            <TextBlock Text="{Binding WhyNot}" FontSize="14" Foreground="{StaticResource dimTextColor}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                       TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+    </Grid>
 </UserControl>

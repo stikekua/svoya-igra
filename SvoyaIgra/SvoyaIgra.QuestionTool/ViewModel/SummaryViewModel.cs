@@ -53,7 +53,7 @@ public partial class SummaryViewModel : ScreenViewModel
             .Select(g => (Lang: g.Key, Count: g.Sum(t => t.Questions.Count))).Where(l => l.Count > 0).OrderByDescending(l => l.Count).Select(l => $"{l.Lang} {l.Count}"));
         AuthorCount = authors;
         AuthorAverage = questions.Count == 0 || authors == 0 ? NoQuestions
-            : InAverage((int)Math.Round(questions.Count / (double)authors, MidpointRounding.AwayFromZero));
+            : $"в среднем {BankCounts.Questions((int)Math.Round(questions.Count / (double)authors, MidpointRounding.AwayFromZero))}";
         IncompleteCount = _bank.Topics.Count(BankCounts.IsIncomplete);
         MostOfOneType = Math.Max(1, questions.CountBy(q => q.Type).Select(t => t.Value).DefaultIfEmpty().Max());
         Types = questions.CountBy(q => q.Type).OrderByDescending(t => t.Value).Select(t => new TypeCount(BankCounts.TypeName(t.Key), t.Value)).ToList();
@@ -65,13 +65,6 @@ public partial class SummaryViewModel : ScreenViewModel
         WithoutMedia = _bank.MediaCheckFailed ? "?" : _bank.WithoutMedia?.Count.ToString() ?? "…";
         HasWithoutMedia = _bank.WithoutMedia?.Count > 0;
     }
-
-    private static string InAverage(int count) => $"в среднем {count} " + (count % 100 is >= 11 and <= 14 ? "вопросов" : (count % 10) switch
-    {
-        1 => "вопрос",
-        2 or 3 or 4 => "вопроса",
-        _ => "вопросов",
-    });
 
     [RelayCommand]
     private Task OpenTileAsync(SummaryTile tile) => tile switch

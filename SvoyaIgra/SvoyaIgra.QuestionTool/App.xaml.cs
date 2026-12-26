@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using SvoyaIgra.Dal;
+using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
@@ -40,6 +41,7 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<Navigator>();
                 services.AddSingleton<INavigator>(p => p.GetRequiredService<Navigator>());
                 services.AddSingleton<BankState>();
+                services.AddSingleton<SetImporter>();
                 services.AddSingleton<ErrorStripViewModel>();
                 services.AddSingleton<IToolDialogs, ToolDialogs>();
                 services.AddSingleton(p => new StoreKind(p.GetRequiredService<IOptions<MultimediaStoreOptions>>().Value.Provider == MultimediaStoreProvider.S3));

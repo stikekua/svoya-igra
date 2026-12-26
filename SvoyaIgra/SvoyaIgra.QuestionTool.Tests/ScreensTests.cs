@@ -5,6 +5,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
 using SvoyaIgra.GameSmoke;
+using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
@@ -58,8 +59,9 @@ public sealed class ScreensTests
         var state = new BankState(_bank, store, _errors);
         var navigator = new Navigator();
         var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors), _errors);
+        var import = new ImportViewModel(state, _bank, new SetImporter(_bank, store), navigator, new FakeDialogs(), _errors);
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
-            new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors), new ImportViewModel(_errors));
+            new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors), import);
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
         foreach (var item in main.Menu)
@@ -87,6 +89,13 @@ public sealed class ScreensTests
         questions.Card.SelectedFolder = questions.Card.FreeFolders[0];
         Wait(questions.Card.Loading);
         Picture(window, "FreeFolders");
+        var csv = Path.Combine(store.Root, "set.csv");
+        File.WriteAllText(csv, "Round;Topic;QuestionDifficulty;QuestionType;Question;Answer\r\n1;Кино;1;Text;Новый;A\r\n1;Кино;9;Text;Q;A\r\n1;Музыка;1;Musical;Q;A\r\n");
+        Wait(import.LoadAsync(csv));
+        Assert.Null(_errors.Text);
+        Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Import)));
+        Picture(window, "Import");
+        AssertNoObjectAsText(window);
         _errors.ShowError("Ошибка для примера: сервер не отвечает");
         Picture(window, "Error");
         window.Close();

@@ -9,6 +9,11 @@ public abstract partial class ScreenViewModel(ErrorStripViewModel errors) : Obse
     [ObservableProperty]
     private bool _isBusy;
 
+    partial void OnIsBusyChanged(bool value) => OnBusyChanged();
+
+    /// <summary>For the commands that are off while the screen is busy.</summary>
+    protected virtual void OnBusyChanged() { }
+
     protected ErrorStripViewModel Errors { get; } = errors;
 
     /// <summary>Reads what the screen shows: every time it is opened and by «Обновить».</summary>

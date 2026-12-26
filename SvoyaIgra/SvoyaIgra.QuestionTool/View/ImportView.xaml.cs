@@ -1,28 +1,27 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using SvoyaIgra.QuestionTool.ViewModel;
 
-namespace SvoyaIgra.QuestionTool.View
+namespace SvoyaIgra.QuestionTool.View;
+
+public partial class ImportView : UserControl
 {
-    /// <summary>
-    /// Interaction logic for ImportView.xaml
-    /// </summary>
-    public partial class ImportView : UserControl
+    public ImportView() => InitializeComponent();
+
+    private static string? CsvOf(DragEventArgs e) =>
+        e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files && Path.GetExtension(files[0]).Equals(".csv", StringComparison.OrdinalIgnoreCase)
+            ? files[0] : null;
+
+    private void OnDragOver(object sender, DragEventArgs e)
     {
-        public ImportView()
-        {
-            InitializeComponent();
-        }
+        e.Effects = CsvOf(e) != null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (CsvOf(e) is { } path) await ((ImportViewModel)DataContext).LoadAsync(path);
     }
 }
