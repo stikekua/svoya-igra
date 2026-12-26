@@ -24,4 +24,6 @@ While the Question tool is open, an agent on the same PC can search the bank, ch
 1. Start `SvoyaIgra.QuestionTool` and turn the access on at the screen «Агенты».
 2. Press «Скопировать команду для Claude Code» and run the command in a terminal. Another MCP client needs the same two things from it: the address (Streamable HTTP) and the header `Authorization: Bearer <key>`.
 
+With «Открыть вопросы бота» on the same screen an agent also checks the questions people sent to the Telegram bot and advises the reviewer (in Claude Code the prompt `check_submissions`). It has to look the facts up on the web; the program opens the pages it names and looks for its quotes.
+
 The key belongs to one user on one PC. Do not write it into a file of this repository, which is public.
