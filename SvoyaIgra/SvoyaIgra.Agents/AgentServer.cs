@@ -51,7 +51,8 @@ public sealed class AgentServer(IAgentBank bank, Action<AgentCall> log) : IAsync
         builder.Services.AddRoutingCore();
         builder.Services.AddHostFiltering(o => (o.AllowedHosts, o.AllowEmptyHosts) = (["localhost", "127.0.0.1"], false));
         builder.Services.AddSingleton(bank);
-        builder.Services.AddMcpServer(o => o.ServerInfo = new Implementation { Name = "svoya-igra", Title = "Svoya Igra: question bank", Version = "1.0" })
+        builder.Services.AddMcpServer(o => (o.ServerInfo, o.ServerInstructions) =
+                (new Implementation { Name = "svoya-igra", Title = "Svoya Igra: question bank", Version = "1.0" }, AgentInstructions.Text))
             .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
             .WithTools<BankTools>(Json)
             .WithRequestFilters(filters => filters.AddCallToolFilter(next => async (request, cancellationToken) =>

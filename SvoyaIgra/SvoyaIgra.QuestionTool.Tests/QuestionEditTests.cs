@@ -64,6 +64,82 @@ public sealed class QuestionEditTests : IDisposable
     }
 
     [Fact]
+    public async Task A_question_of_an_agent_comes_into_the_list_and_moves_nothing()
+    {
+        await ShowAsync();
+        var (selected, topic) = (_questions.Selected!.Question.Id, InBank("A1").TopicId);
+        _questions.Topics[0].IsExpanded = true;
+
+        var draft = Edit.ProposeNew(topic, QuestionType.Text, QuestionDifficulty.Level3, "От агента", "Ответ агента");
+
+        var node = Node("Ответ агента");
+        Assert.True(node is { IsNew: true, HasDraft: true, IsFromAgent: true });
+        Assert.Equal((selected, "Q1", false), (_questions.Selected!.Question.Id, Edit.Text, Edit.IsDirty));
+        Assert.True(_questions.Topics[0].IsExpanded);
+        Assert.False(_questions.MayClose()); // it would be lost
+
+        _questions.OnlyFromAgent = true;
+        Assert.Equal(draft.Id, Assert.Single(_questions.Topics.SelectMany(t => t.Questions)).Question.Id);
+
+        _questions.Selected = Node("Ответ агента");
+        Assert.Contains("агент", Edit.Remark);
+        Assert.Equal(("От агента", "Ответ агента", "Kuanysh"), (Edit.Text, Edit.Answer, Edit.Author!.Name));
+        Edit.CancelCommand.Execute(null);
+        Assert.Empty(_questions.Topics);
+        Assert.Empty(Edit.AgentDrafts);
+    }
+
+    [Fact]
+    public async Task A_change_by_an_agent_shows_on_the_open_card_with_the_text_of_the_bank_beside_it()
+    {
+        await ShowAsync();
+
+        Edit.ProposeChange(InBank("A1").Id, null, null, "Q1 лучше", null);
+
+        Assert.Equal(("Q1 лучше", "A1", true), (Edit.Text, Edit.Answer, Edit.IsDirty));
+        Assert.Contains("«Q1» — «A1»", Edit.Remark);
+        Assert.True(Node("A1").IsFromAgent);
+        await Edit.SaveCommand.ExecuteAsync(null);
+        await _questions.Card.Loading;
+        Assert.Equal("Q1 лучше", InBank("A1").Text);
+        Assert.False(Node("A1").IsFromAgent);
+        Assert.Equal("", Edit.Remark);
+    }
+
+    [Fact]
+    public async Task What_the_user_touches_is_theirs()
+    {
+        await ShowAsync();
+        var (mine, other) = (InBank("A1").Id, InBank("A2").Id);
+        Edit.Text = "Пишу";
+        Assert.Contains("правит пользователь", Assert.Throws<BankRuleException>(() => Edit.ProposeChange(mine, null, null, "Агент", null)).Message);
+        Assert.Equal("Пишу", Edit.Text);
+
+        Edit.ProposeChange(other, null, null, "Агент", null);
+        Edit.ProposeChange(other, null, null, null, "Агент ответил"); // its own draft it can change
+        await SelectAsync("A2");
+        Assert.Equal(("Агент", "Агент ответил"), (Edit.Text, Edit.Answer));
+        Edit.Answer = "Моё";
+        Assert.False(Node("A2").IsFromAgent);
+        Assert.True(Node("A2").HasDraft);
+        Assert.Empty(Edit.AgentDrafts);
+        Assert.Throws<BankRuleException>(() => Edit.ProposeChange(other, null, null, "Ещё", null));
+    }
+
+    [Fact]
+    public async Task Agents_cannot_pile_up_more_than_the_user_can_look_at()
+    {
+        await ShowAsync();
+        var topic = InBank("A1").TopicId;
+        for (var i = 0; i < QuestionEditViewModel.MaxAgentDrafts; i++) Edit.ProposeNew(topic, QuestionType.Text, QuestionDifficulty.Level1, $"T{i}", $"R{i}");
+
+        Assert.Contains("CSV", Assert.Throws<BankRuleException>(() => Edit.ProposeNew(topic, QuestionType.Text, QuestionDifficulty.Level1, "T", "R")).Message);
+        Assert.Throws<BankRuleException>(() => Edit.ProposeChange(InBank("A1").Id, null, null, "T", null));
+        Edit.ProposeChange(Edit.AgentDrafts.First().Id, null, null, "T0 лучше", null); // it was one of them already
+        Assert.Equal(QuestionEditViewModel.MaxAgentDrafts, Edit.DraftCount);
+    }
+
+    [Fact]
     public async Task Everything_that_was_changed_is_saved()
     {
         await ShowAsync();

@@ -38,6 +38,10 @@ public partial class QuestionNode(BankQuestionDto question, string topicName) : 
     [ObservableProperty]
     private bool _hasDraft;
 
+    /// <summary>What is not saved was written by an agent.</summary>
+    [ObservableProperty]
+    private bool _isFromAgent;
+
     /// <summary>Not in the bank yet.</summary>
     public bool IsNew => Question.Id < 0;
 

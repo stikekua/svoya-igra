@@ -21,6 +21,9 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
 
     public IReadOnlyList<BankTopicDto> Topics { get; private set; } = [];
 
+    /// <summary>The bank was read at least once.</summary>
+    public bool IsRead { get; private set; }
+
     public IEnumerable<BankQuestionDto> Questions => Topics.SelectMany(t => t.Questions);
 
     /// <summary>By name.</summary>
@@ -63,7 +66,7 @@ public sealed class BankState(IQuestionBankService bank, IAuthorService authors,
         var topics = await bank.GetBankAsync();
         var games = await bank.GetGamesAsync();
         Authors = (await authors.GetAllAuthorsAsync()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-        Topics = topics;
+        (Topics, IsRead) = (topics, true);
         SetGames(games);
         foreach (var (id, question) in _changedSince.ToList()) Replace(id, question); // changed after it was read
         FindPatched();

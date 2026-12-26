@@ -52,6 +52,10 @@ public partial class QuestionsViewModel : ScreenViewModel
     [ObservableProperty]
     private bool _onlyPatched;
 
+    /// <summary>Drafts of agents that wait for the user.</summary>
+    [ObservableProperty]
+    private bool _onlyFromAgent;
+
     [ObservableProperty]
     private IReadOnlyList<HeardOption> _heardBy = [Everybody, Fresh];
 
@@ -95,6 +99,7 @@ public partial class QuestionsViewModel : ScreenViewModel
             if (OnlySimilar) Refresh();
         };
         card.Edit.DraftChanged += OnDraftChanged;
+        card.Edit.DraftProposed += OnDraftProposed;
         card.OpenRequested += Show;
         card.NewRequested += Begin;
     }
@@ -128,7 +133,7 @@ public partial class QuestionsViewModel : ScreenViewModel
         Author = filter.AuthorId is { } id
             ? Authors.FirstOrDefault(a => a.Value == id) ?? new FilterOption<int?>(id, filter.AuthorName ?? "") // the bank is read afterwards
             : AllAuthors;
-        (OnlyWithoutMedia, OnlyIncomplete, OnlySimilar, OnlyPatched, Heard) = (filter.WithoutMedia, filter.Incomplete, filter.Similar, filter.Patched, Everybody);
+        (OnlyWithoutMedia, OnlyIncomplete, OnlySimilar, OnlyPatched, OnlyFromAgent, Heard) = (filter.WithoutMedia, filter.Incomplete, filter.Similar, filter.Patched, filter.FromAgent, Everybody);
         _isApplying = false;
         OnFilterChanged();
     }
@@ -141,6 +146,7 @@ public partial class QuestionsViewModel : ScreenViewModel
     partial void OnOnlyIncompleteChanged(bool value) => OnFilterChanged();
     partial void OnOnlySimilarChanged(bool value) => OnFilterChanged();
     partial void OnOnlyPatchedChanged(bool value) => OnFilterChanged();
+    partial void OnOnlyFromAgentChanged(bool value) => OnFilterChanged();
     partial void OnHeardChanged(HeardOption? value) => OnFilterChanged();
 
     private void OnFilterChanged()
@@ -191,8 +197,16 @@ public partial class QuestionsViewModel : ScreenViewModel
         OnPropertyChanged(nameof(DraftCount));
         var node = Topics.SelectMany(t => t.Questions).FirstOrDefault(q => q.Question.Id == questionId);
         if (node == null) return;
-        node.HasDraft = Card.Edit.HasDraft(questionId);
+        (node.HasDraft, node.IsFromAgent) = (Card.Edit.HasDraft(questionId), Card.Edit.IsFromAgent(questionId));
         if (node is { IsNew: true, HasDraft: false }) Refresh(); // thrown away
+    }
+
+    /// <summary>The rows are made again, the selected one stays selected.</summary>
+    private void OnDraftProposed()
+    {
+        _closeAsked = default;
+        OnPropertyChanged(nameof(DraftCount));
+        Refresh();
     }
 
     public int DraftCount => Card.Edit.DraftCount;
@@ -271,18 +285,18 @@ public partial class QuestionsViewModel : ScreenViewModel
             if (OnlyIncomplete && !BankCounts.IsIncomplete(topic)) continue;
 
             var questions = topic.Questions.Where(q => (Author?.Value is not { } author || q.AuthorId == author) && (!OnlyWithoutMedia || LacksMedia(q))
-                && (!OnlySimilar || _bank.Similar.ContainsKey(q.Id)) && (!OnlyPatched || _bank.Patched.Contains(q.Id))
+                && (!OnlySimilar || _bank.Similar.ContainsKey(q.Id)) && (!OnlyPatched || _bank.Patched.Contains(q.Id)) && (!OnlyFromAgent || Card.Edit.IsFromAgent(q.Id))
                 && (Heard?.OnlyFresh != true || !_bank.WasPlayed(q.Id)) && (Heard?.PersonId is not { } person || !_bank.WasHeardBy(q.Id, person))).ToList();
             var isFoundByName = search.Length == 0 || Found(topic.Name);
             if (!isFoundByName) questions = questions.Where(q => Found(q.Text) || Found(q.Answer)).ToList();
             if (topic.Questions.FirstOrDefault(q => q.Id == _pinned) is { } pinned && !questions.Contains(pinned)) questions.Add(pinned);
-            questions.AddRange(created[topic.Id]);
-            var isNarrowed = !isFoundByName || Author?.Value != null || OnlyWithoutMedia || OnlySimilar || OnlyPatched || Heard is { OnlyFresh: true } or { PersonId: not null };
+            questions.AddRange(created[topic.Id].Where(q => !OnlyFromAgent || Card.Edit.IsFromAgent(q.Id)));
+            var isNarrowed = !isFoundByName || Author?.Value != null || OnlyWithoutMedia || OnlySimilar || OnlyPatched || OnlyFromAgent || Heard is { OnlyFresh: true } or { PersonId: not null };
             if (isNarrowed && questions.Count == 0) continue;
 
-            var node = new TopicNode(topic, questions.Select(q => new QuestionNode(q, topic.Name) { LacksMedia = LacksMedia(q), HasDraft = Card.Edit.HasDraft(q.Id) }).ToList())
+            var node = new TopicNode(topic, questions.Select(q => new QuestionNode(q, topic.Name) { LacksMedia = LacksMedia(q), HasDraft = Card.Edit.HasDraft(q.Id), IsFromAgent = Card.Edit.IsFromAgent(q.Id) }).ToList())
             {
-                IsExpanded = search.Length > 0 || OnlyWithoutMedia || OnlySimilar || OnlyPatched || _expanded.Contains(topic.Id),
+                IsExpanded = search.Length > 0 || OnlyWithoutMedia || OnlySimilar || OnlyPatched || OnlyFromAgent || _expanded.Contains(topic.Id),
             };
             node.PropertyChanged += (_, e) =>
             {
