@@ -15,7 +15,7 @@ public sealed class SummaryTests
 
     public SummaryTests()
     {
-        _state = new BankState(_bank, _store, _errors);
+        _state = new BankState(_bank, _bank, _store, _errors);
         _summary = new SummaryViewModel(_state, _bank, _navigator, _errors);
     }
 
@@ -75,6 +75,20 @@ public sealed class SummaryTests
     }
 
     [Fact]
+    public async Task Similar_questions_and_patches_of_games_want_attention()
+    {
+        var patched = _bank.Question("1", answer: "Прага");
+        _bank.Topic("A", questions: [patched, _bank.Question("2", answer: "прага"), _bank.Question("3", answer: "Рим")]);
+        _bank.Game("Пятница", isFinished: true, (patched, true));
+        _bank.Patch(patched, "other", null);
+
+        await _summary.OpenAsync();
+        await _state.SimilarCheck;
+
+        Assert.Equal((2, 1), (_summary.SimilarCount, _summary.PatchedCount));
+    }
+
+    [Fact]
     public async Task An_empty_bank_is_all_zeros()
     {
         await _summary.OpenAsync();
@@ -98,6 +112,8 @@ public sealed class SummaryTests
             (Screen.Authors, null),
             (Screen.Questions, new QuestionFilter(Incomplete: true)),
             (Screen.Questions, new QuestionFilter(WithoutMedia: true)),
+            (Screen.Questions, new QuestionFilter(Similar: true)),
+            (Screen.Questions, new QuestionFilter(Patched: true)),
         ], _navigator.Opened);
     }
 }

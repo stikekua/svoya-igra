@@ -10,15 +10,33 @@ using SvoyaIgra.Shared.Rules;
 namespace SvoyaIgra.QuestionTool.Services;
 
 /// <summary>The bank as it was read last and which of its questions lack media; one for all screens.</summary>
-public sealed class BankState(IQuestionBankService bank, IMultimediaStore store, ErrorStripViewModel errors)
+public sealed class BankState(IQuestionBankService bank, IAuthorService authors, IMultimediaStore store, ErrorStripViewModel errors)
 {
     private int _check;
-    private readonly Dictionary<int, BankQuestionDto> _switched = []; // questions changed since the bank was asked for
+    private readonly Dictionary<int, BankQuestionDto?> _changedSince = []; // questions changed since the bank was asked for; null: deleted
+    private int _similarSearch;
+    private ILookup<int, QuestionUseDto> _uses = Array.Empty<QuestionUseDto>().ToLookup(u => u.QuestionId);
+    private IReadOnlyDictionary<Guid, BankGameDto> _games = new Dictionary<Guid, BankGameDto>();
     private readonly Dictionary<int, bool> _changed = []; // questions changed while a check runs: does it lack media now
 
     public IReadOnlyList<BankTopicDto> Topics { get; private set; } = [];
 
     public IEnumerable<BankQuestionDto> Questions => Topics.SelectMany(t => t.Questions);
+
+    /// <summary>By name.</summary>
+    public IReadOnlyList<AuthorDto> Authors { get; private set; } = [];
+
+    public BankGamesDto Games { get; private set; } = BankGamesDto.Empty;
+
+    /// <summary>For every question that has some: those like it. Empty until they are found.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<SimilarQuestion>> Similar { get; private set; } = new Dictionary<int, IReadOnlyList<SimilarQuestion>>();
+
+    public event Action? SimilarFound;
+
+    public Task SimilarCheck { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Questions a game had another text for, which the bank does not have.</summary>
+    public IReadOnlySet<int> Patched { get; private set; } = new HashSet<int>();
 
     /// <summary>Ids of the questions without a file the game can show; null while the check runs and after it failed.</summary>
     public IReadOnlySet<int>? WithoutMedia { get; private set; }
@@ -27,6 +45,9 @@ public sealed class BankState(IQuestionBankService bank, IMultimediaStore store,
 
     /// <summary>The check of the media has ended, well or not.</summary>
     public event Action? MediaChecked;
+
+    /// <summary>A question was saved, also in another topic, or created or deleted: its Id before, and what it is now.</summary>
+    public event Action<int, BankQuestionDto?>? QuestionStored;
 
     /// <summary>A question got other files.</summary>
     public event Action<BankQuestionDto>? QuestionChanged;
@@ -38,9 +59,16 @@ public sealed class BankState(IQuestionBankService bank, IMultimediaStore store,
     public async Task LoadAsync()
     {
         _changed.Clear();
-        _switched.Clear();
-        Topics = await bank.GetBankAsync();
-        foreach (var question in _switched.Values.ToList()) Replace(question); // changed after it was read
+        _changedSince.Clear();
+        var topics = await bank.GetBankAsync();
+        var games = await bank.GetGamesAsync();
+        Authors = (await authors.GetAllAuthorsAsync()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        (Topics, Games) = (topics, games);
+        _games = games.Games.ToDictionary(g => g.Id);
+        _uses = games.Uses.ToLookup(u => u.QuestionId);
+        foreach (var (id, question) in _changedSince.ToList()) Replace(id, question); // changed after it was read
+        FindPatched();
+        SimilarCheck = FindSimilarAsync(++_similarSearch);
         WithoutMedia = null;
         MediaCheckFailed = false;
         MediaCheck = CheckMediaAsync(++_check, Questions.Where(q => QuestionFiles.NeedsQuestionFile(q.Type)).ToList());
@@ -53,13 +81,72 @@ public sealed class BankState(IQuestionBankService bank, IMultimediaStore store,
             files.Where(f => f.For == MultimediaForEnum.Question).Select(f => (f.Name, f.Kind))).Count == 0;
         _changed[question.Id] = lacks;
         if (WithoutMedia != null) WithoutMedia = WithoutMedia.Where(id => id != question.Id).Concat(lacks ? [question.Id] : Array.Empty<int>()).ToHashSet();
-        _switched[question.Id] = question;
-        Replace(question);
+        _changedSince[question.Id] = question;
+        Replace(question.Id, question);
         QuestionChanged?.Invoke(question);
     }
 
-    private void Replace(BankQuestionDto question) => Topics = Topics.Select(t => t.Id != question.TopicId ? t
-        : t with { Questions = t.Questions.Select(q => q.Id == question.Id ? q with { MultimediaId = question.MultimediaId } : q).ToList() }).ToList();
+    /// <summary>A question was saved or, with a negative <paramref name="oldId"/>, created.</summary>
+    public async Task PutAsync(int oldId, BankQuestionDto question)
+    {
+        var lacks = (await Task.Run(() => FindWithoutMediaAsync(QuestionFiles.NeedsQuestionFile(question.Type) ? [question] : []))).Count > 0;
+        _changed[question.Id] = lacks;
+        if (WithoutMedia != null) WithoutMedia = WithoutMedia.Where(id => id != question.Id).Concat(lacks ? [question.Id] : Array.Empty<int>()).ToHashSet();
+        Changed(oldId, question);
+    }
+
+    public void Remove(int questionId)
+    {
+        _changed[questionId] = false;
+        if (WithoutMedia != null) WithoutMedia = WithoutMedia.Where(id => id != questionId).ToHashSet();
+        Changed(questionId, null);
+    }
+
+    private void Changed(int oldId, BankQuestionDto? question)
+    {
+        _changedSince[question?.Id ?? oldId] = question;
+        Replace(question?.Id ?? oldId, question);
+        FindPatched();
+        SimilarCheck = FindSimilarAsync(++_similarSearch);
+        QuestionStored?.Invoke(oldId, question);
+    }
+
+    private void Replace(int id, BankQuestionDto? question) => Topics = Topics.Select(t =>
+    {
+        var others = t.Questions.Where(q => q.Id != id);
+        if (question?.TopicId == t.Id) return t with { Questions = others.Append(question).OrderBy(q => q.Difficulty).ThenBy(q => q.Id).ToList() };
+        return t.Questions.Any(q => q.Id == id) ? t with { Questions = others.ToList() } : t;
+    }).ToList();
+
+    private async Task FindSimilarAsync(int search)
+    {
+        var items = Topics.SelectMany(t => t.Questions.Select(q => new BankItem(q.Id, t.Lang, q.Type, q.Text, q.Answer))).ToList();
+        var similar = await Task.Run(() => SimilarQuestions.Find(items));
+        if (search != _similarSearch) return;
+        Similar = similar;
+        SimilarFound?.Invoke();
+    }
+
+    private void FindPatched() => Patched = Questions.Where(q => PatchesOf(q).Any()).Select(q => q.Id).ToHashSet();
+
+    /// <summary>The boards that had the question, the latest game first.</summary>
+    public IEnumerable<(BankGameDto Game, QuestionUseDto Use)> UsesOf(int questionId) =>
+        _uses[questionId].Where(u => _games.ContainsKey(u.GameId)).Select(u => (_games[u.GameId], u)).OrderByDescending(u => u.Item1.Date);
+
+    /// <summary>Games that are not over and have the question on their board.</summary>
+    public IReadOnlyList<BankGameDto> OpenGamesOf(int questionId) => UsesOf(questionId).Select(u => u.Game).Where(g => !g.IsFinished).Distinct().ToList();
+
+    /// <summary>Texts of games that are not those of the bank.</summary>
+    public IEnumerable<(BankGameDto Game, QuestionUseDto Use)> PatchesOf(BankQuestionDto question) =>
+        UsesOf(question.Id).Where(u => (u.Use.TextPatch ?? question.Text) != question.Text || (u.Use.AnswerPatch ?? question.Answer) != question.Answer);
+
+    public IEnumerable<string> NotesOf(int questionId) =>
+        Games.Notes.Where(n => n.QuestionId == questionId && _games.ContainsKey(n.GameId)).Select(n => $"{_games[n.GameId].Name}: {n.Text}");
+
+    public bool WasPlayed(int questionId) => UsesOf(questionId).Any(u => u.Use.PlayedAt != null);
+
+    /// <summary>Played or hosted a game in which the question was opened.</summary>
+    public bool WasHeardBy(int questionId, int personId) => UsesOf(questionId).Any(u => u.Use.PlayedAt != null && u.Game.People.Any(p => p.Id == personId));
 
     private async Task CheckMediaAsync(int check, IReadOnlyList<BankQuestionDto> questions)
     {

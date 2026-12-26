@@ -4,15 +4,35 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:viewModel="clr-namespace:SvoyaIgra.QuestionTool.ViewModel"
+             xmlns:view="clr-namespace:SvoyaIgra.QuestionTool.View"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="800" d:DataContext="{d:DesignInstance viewModel:TopicsViewModel}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="ToVisibility"/>
+    </UserControl.Resources>
     <DockPanel>
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,12,0,0">
+        <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBox Width="300" Tag="Имя новой темы" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}"/>
             <ComboBox Width="70" Margin="8,0,0,0" ItemsSource="{Binding Languages}" SelectedItem="{Binding NewLang}"/>
             <ComboBox Width="90" Margin="8,0,0,0" ItemsSource="{Binding Kinds}" DisplayMemberPath="Name" SelectedValuePath="Kind"
                       SelectedValue="{Binding NewKind}"/>
+            <ComboBox Width="140" Margin="8,0,0,0" ItemsSource="{Binding RoundsOptions}" DisplayMemberPath="Name" SelectedValuePath="Rounds"
+                      SelectedValue="{Binding NewRounds}" Visibility="{Binding HasNewRounds, Converter={StaticResource ToVisibility}}"/>
             <Button Style="{StaticResource primaryButton}" Command="{Binding CreateCommand}" Content="Создать"/>
+        </WrapPanel>
+        <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding HasSelected, Converter={StaticResource ToVisibility}}">
+            <view:ConfirmationBar DataContext="{Binding Confirmation}"/>
+            <WrapPanel Margin="0,12,0,0">
+                <TextBox Width="300" Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Имя выбранной темы"/>
+                <ComboBox Width="70" Margin="8,0,0,0" ItemsSource="{Binding Languages}" SelectedItem="{Binding EditLang}"/>
+                <ComboBox Width="140" Margin="8,0,0,0" ItemsSource="{Binding RoundsOptions}" DisplayMemberPath="Name" SelectedValuePath="Rounds"
+                          SelectedValue="{Binding EditRounds}" Visibility="{Binding HasRounds, Converter={StaticResource ToVisibility}}"
+                          ToolTip="Для каких раундов тема: случайная доска ставит её только туда"/>
+                <Button Style="{StaticResource primaryButton}" Command="{Binding SaveCommand}" Content="Сохранить"/>
+                <Button Style="{StaticResource secondaryButton}" Margin="8,0,24,0" Command="{Binding DeleteCommand}" Content="Удалить" ToolTip="Только тема без вопросов"/>
+                <ComboBox Width="220" ItemsSource="{Binding MergeTargets}" SelectedItem="{Binding MergeTarget}" DisplayMemberPath="Name" ToolTip="Тема, куда перейдут вопросы"/>
+                <Button Style="{StaticResource secondaryButton}" Margin="8,0,0,0" Command="{Binding MergeCommand}" Content="Влить в неё"/>
+            </WrapPanel>
         </StackPanel>
         <DataGrid ItemsSource="{Binding Topics}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True"
                   SelectionMode="Single" SelectionUnit="FullRow" CanUserAddRows="False" MouseDoubleClick="OnDoubleClick"
@@ -30,6 +50,7 @@
                 <DataGridTextColumn Header="Имя" Width="*" Binding="{Binding Name}"/>
                 <DataGridTextColumn Header="Язык" Width="60" Binding="{Binding Lang}"/>
                 <DataGridTextColumn Header="Вид" Width="80" Binding="{Binding Kind}"/>
+                <DataGridTextColumn Header="Раунды" Width="80" Binding="{Binding Rounds}"/>
                 <DataGridTextColumn Header="100" Width="50" Binding="{Binding Levels[0]}"/>
                 <DataGridTextColumn Header="200" Width="50" Binding="{Binding Levels[1]}"/>
                 <DataGridTextColumn Header="300" Width="50" Binding="{Binding Levels[2]}"/>

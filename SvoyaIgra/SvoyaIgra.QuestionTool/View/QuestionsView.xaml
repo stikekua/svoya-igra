@@ -24,11 +24,24 @@
                 <ComboBox ItemsSource="{Binding Authors}" SelectedItem="{Binding Author}" DisplayMemberPath="Name" Margin="0,0,8,0"/>
                 <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Lang}" DisplayMemberPath="Name" Margin="0,0,8,0"/>
             </UniformGrid>
-            <WrapPanel DockPanel.Dock="Top" Margin="0,8,0,8">
-                <ToggleButton Style="{StaticResource secondaryButton}" IsChecked="{Binding OnlyWithoutMedia}" Content="Без медиа"/>
-                <ToggleButton Style="{StaticResource secondaryButton}" IsChecked="{Binding OnlyIncomplete}" Content="Неполные темы"/>
+            <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding HeardBy}" SelectedItem="{Binding Heard}" DisplayMemberPath="Name" Margin="0,8,0,0"
+                      ToolTip="Кто уже слышал вопрос: играл или вёл игру, где он открывался"/>
+            <WrapPanel DockPanel.Dock="Top" Margin="0,8,-8,0">
+                <WrapPanel.Resources>
+                    <Style TargetType="ToggleButton" BasedOn="{StaticResource secondaryButton}">
+                        <Setter Property="Margin" Value="0,0,8,8"/>
+                    </Style>
+                </WrapPanel.Resources>
+                <ToggleButton IsChecked="{Binding OnlyWithoutMedia}" Content="Без медиа"/>
+                <ToggleButton IsChecked="{Binding OnlyIncomplete}" Content="Неполные темы"/>
+                <ToggleButton IsChecked="{Binding OnlySimilar}" Content="Похожие"/>
+                <ToggleButton IsChecked="{Binding OnlyPatched}" Content="Правки из игр"/>
             </WrapPanel>
-            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Status}" Style="{StaticResource fieldLabel}" Margin="0,8,0,0"/>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                <Button DockPanel.Dock="Right" Content="Экспорт…" ToolTip="То, что в списке, в CSV с папкой media" Style="{StaticResource secondaryButton}" Margin="0"
+                        Command="{Binding ExportCommand}"/>
+                <TextBlock Text="{Binding Status}" Style="{StaticResource fieldLabel}" Margin="0" VerticalAlignment="Center"/>
+            </DockPanel>
 
             <TreeView ItemsSource="{Binding Topics}" SelectedItemChanged="OnSelectedItemChanged" Background="Transparent" BorderThickness="0"
                       VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -36,6 +49,9 @@
                 <TreeView.Resources>
                     <HierarchicalDataTemplate DataType="{x:Type viewModel:TopicNode}" ItemsSource="{Binding Questions}">
                         <DockPanel Height="32" Background="Transparent" MouseLeftButtonUp="OnTopicClick">
+                            <Button DockPanel.Dock="Right" Content="＋" ToolTip="Новый вопрос в эту тему" Style="{StaticResource secondaryButton}" Margin="0,3,4,3"
+                                    BorderBrush="Transparent" FontSize="11"
+                                    Command="{Binding DataContext.NewQuestionCommand, RelativeSource={RelativeSource AncestorType=TreeView}}" CommandParameter="{Binding}"/>
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Counter}" FontSize="13" VerticalAlignment="Center" Margin="8,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -69,7 +85,31 @@
                                     </Style>
                                 </fa:IconImage.Style>
                             </fa:IconImage>
-                            <TextBlock Text="{Binding Question.Answer}" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <fa:IconImage DockPanel.Dock="Right" Icon="Pencil" Width="13" Height="13" ToolTip="Не сохранено" Foreground="{StaticResource color4}">
+                                <fa:IconImage.Style>
+                                    <Style TargetType="fa:IconImage">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasDraft}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </fa:IconImage.Style>
+                            </fa:IconImage>
+                            <TextBlock FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="{Binding Question.Answer}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsNew}" Value="True">
+                                                <Setter Property="Text" Value="новый вопрос"/>
+                                                <Setter Property="FontStyle" Value="Italic"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </DockPanel>
                     </DataTemplate>
                 </TreeView.Resources>

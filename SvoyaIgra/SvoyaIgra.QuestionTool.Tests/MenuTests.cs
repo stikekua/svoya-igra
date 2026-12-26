@@ -12,9 +12,9 @@ public sealed class MenuTests
         var bank = new FakeBank();
         bank.Author("Kuanysh");
         var (navigator, errors, store) = (new Navigator(), new ErrorStripViewModel(), new FakeStore());
-        var state = new BankState(bank, store, errors);
+        var state = new BankState(bank, bank, store, errors);
         var authors = new AuthorsViewModel(state, bank, navigator, errors);
-        var questions = new QuestionsViewModel(state, bank.Card(state, store, errors), errors);
+        var questions = new QuestionsViewModel(state, bank.Card(state, store, errors), new SetExporter(store), new FakeDialogs(), errors);
         var main = new MainViewModel(navigator, errors, new SummaryViewModel(state, bank, navigator, errors), questions,
             new TopicsViewModel(state, bank, navigator, errors), authors, new ImportViewModel(state, bank, new SetImporter(bank, store), navigator, new FakeDialogs(), errors));
         Assert.Equal([Screen.Summary], Selected());

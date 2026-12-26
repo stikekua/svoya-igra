@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
+    <!-- The Game is here for its screens (the preview), not for its videos and settings beside the exe. -->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
   </PropertyGroup>
 
   <ItemGroup>
@@ -32,6 +34,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SvoyaIgra.Dal\SvoyaIgra.Dal.csproj" />
+    <ProjectReference Include="..\SvoyaIgra.Game\SvoyaIgra.Game.csproj" />
     <ProjectReference Include="..\SvoyaIgra.ImportCSV\SvoyaIgra.ImportCSV.csproj" />
     <ProjectReference Include="..\SvoyaIgra.MultimediaProvider\SvoyaIgra.MultimediaProvider.csproj" />
   </ItemGroup>

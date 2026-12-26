@@ -34,6 +34,13 @@ public partial class QuestionNode(BankQuestionDto question, string topicName) : 
     [ObservableProperty]
     private bool _isSelected;
 
+    /// <summary>Something is written and not saved.</summary>
+    [ObservableProperty]
+    private bool _hasDraft;
+
+    /// <summary>Not in the bank yet.</summary>
+    public bool IsNew => Question.Id < 0;
+
     /// <summary>Only for the tree.</summary>
     [ObservableProperty]
     private bool _isExpanded;

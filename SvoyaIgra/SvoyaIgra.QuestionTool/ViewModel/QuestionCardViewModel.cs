@@ -11,6 +11,14 @@ using SvoyaIgra.Shared.Rules;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
+/// <summary>A game with the question on its board.</summary>
+public sealed record GameLine(string Name, string Date, string State, string People);
+
+/// <summary>What the question said in one game; the parts the game did not change are those of the bank.</summary>
+public sealed record PatchLine(string GameName, string Text, string Answer, QuestionUseDto Use);
+
+public sealed record SimilarLine(int Id, string Place, string Text, string Answer, string Reason);
+
 /// <param name="Files">Their names, to recognize the folder by.</param>
 public sealed record FreeFolder(string Id, string Files);
 
@@ -28,14 +36,15 @@ public partial class QuestionCardViewModel : ObservableObject
     private readonly QuestionMedia _media;
     private readonly IToolDialogs _dialogs;
     private readonly ErrorStripViewModel _errors;
+    private readonly GameThemes _themes;
     private readonly Stack<string?> _former = []; // the Ids before the changes made on this card
     private readonly HashSet<int> _changing = []; // questions whose files are being changed
     private readonly HashSet<string> _opened = []; // S3: folders opened here and not uploaded since; they are ahead of the server
     private int _loading;                         // counts the loadings
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasQuestion), nameof(IsCardVisible), nameof(Title), nameof(Subtitle))]
-    [NotifyCanExecuteChangedFor(nameof(CopyIdCommand), nameof(UploadFolderCommand))]
+    [NotifyPropertyChangedFor(nameof(HasQuestion), nameof(HasStoredQuestion), nameof(IsCardVisible), nameof(Title), nameof(Subtitle))]
+    [NotifyCanExecuteChangedFor(nameof(CopyIdCommand), nameof(UploadFolderCommand), nameof(OpenFolderCommand))]
     private BankQuestionDto? _question;
 
     [ObservableProperty]
@@ -57,11 +66,23 @@ public partial class QuestionCardViewModel : ObservableObject
     [ObservableProperty]
     private IReadOnlyList<ShownFile> _folderFiles = [];
 
+    [ObservableProperty] private IReadOnlyList<GameLine> _games = [];
+    [ObservableProperty] private IReadOnlyList<PatchLine> _patches = [];
+    [ObservableProperty] private IReadOnlyList<string> _notes = [];
+    [ObservableProperty] private IReadOnlyList<SimilarLine> _similar = [];
+
+    public QuestionEditViewModel Edit { get; }
+
+    /// <summary>The user wants to see another question.</summary>
+    public event Action<int>? OpenRequested;
+
     public MediaPlaceViewModel QuestionPlace { get; }
     public MediaPlaceViewModel AnswerPlace { get; }
 
     public bool IsS3 { get; }
     public bool HasQuestion => Question != null;
+    /// <summary>Only a question of the bank can have files.</summary>
+    public bool HasStoredQuestion => Question?.Id > 0;
     public bool IsCardVisible => HasQuestion && !AreFreeFoldersOpen;
     public string Title => Question is { } q ? $"{_bank.Topics.FirstOrDefault(t => t.Id == q.TopicId)?.Name} · {BankCounts.PriceOf(q.Difficulty)}" : "";
     public string Subtitle => Question is { } q ? $"{BankCounts.TypeName(q.Type)} · {q.AuthorName}" : "";
@@ -70,8 +91,11 @@ public partial class QuestionCardViewModel : ObservableObject
     public Task Loading { get; private set; } = Task.CompletedTask;
 
     public QuestionCardViewModel(BankState bank, IQuestionBankService bankService, IQuestionService questions, IMultimediaStore store,
-        QuestionMedia media, IToolDialogs dialogs, StoreKind storeKind, ErrorStripViewModel errors)
+        QuestionMedia media, IToolDialogs dialogs, StoreKind storeKind, QuestionEditViewModel edit, GameThemes themes, ErrorStripViewModel errors)
     {
+        _themes = themes;
+        Edit = edit;
+        bank.SimilarFound += ShowFacts;
         (_bank, _bankService, _questions, _store, _media, _dialogs, _errors) = (bank, bankService, questions, store, media, dialogs, errors);
         IsS3 = storeKind.IsS3;
         QuestionPlace = new MediaPlaceViewModel(MultimediaForEnum.Question, this, media, dialogs);
@@ -85,13 +109,59 @@ public partial class QuestionCardViewModel : ObservableObject
         {
             _former.Clear();
             AreFreeFoldersOpen = false;
+        }
+        if ((question?.Id, question?.Type) != (Question?.Id, Question?.Type))
+        {
             QuestionPlace.Clear(question?.Type ?? QuestionType.Text);
             AnswerPlace.Clear(question?.Type ?? QuestionType.Text);
         }
         Question = question;
+        OnPropertyChanged(nameof(Title)); // its topic may have another name now
+        Edit.Show(question);
+        ShowFacts();
         UpdateIsChanging();
         return LoadAsync();
     }
+
+    /// <summary>What the games and the rest of the bank say about the question.</summary>
+    private void ShowFacts()
+    {
+        if (Question is not { } question)
+        {
+            (Games, Patches, Notes, Similar) = ([], [], [], []);
+            return;
+        }
+        Games = _bank.UsesOf(question.Id).Select(u => new GameLine(u.Game.Name, $"{u.Game.Date:dd.MM.yyyy}",
+            u.Use.PlayedAt != null ? "сыгран" : u.Game.IsFinished ? "не дошли" : "стоит на доске", string.Join(", ", u.Game.People.Select(p => p.Name)))).ToList();
+        Patches = _bank.PatchesOf(question).Select(u => new PatchLine(u.Game.Name, u.Use.TextPatch ?? question.Text, u.Use.AnswerPatch ?? question.Answer, u.Use)).ToList();
+        Notes = _bank.NotesOf(question.Id).ToList();
+        var others = _bank.Topics.SelectMany(t => t.Questions.Select(q => (Topic: t, Question: q))).ToDictionary(q => q.Question.Id);
+        Similar = _bank.Similar.GetValueOrDefault(question.Id, []).Where(s => others.ContainsKey(s.Id)).Select(s => (Found: s, Other: others[s.Id]))
+            .Select(s => new SimilarLine(s.Found.Id, $"{s.Other.Topic.Name} · {BankCounts.PriceOf(s.Other.Question.Difficulty)}", s.Other.Question.Text, s.Other.Question.Answer,
+                s.Found.Reason == SimilarReason.Answer ? "тот же ответ" : "похожий текст")).ToList();
+    }
+
+    /// <summary>The text of a game into the bank: saved at once, unless something else is being written.</summary>
+    [RelayCommand]
+    private async Task TakePatchAsync(PatchLine patch)
+    {
+        var wasDirty = Edit.IsDirty;
+        if (patch.Use.TextPatch is { } text) Edit.Text = text;
+        if (patch.Use.AnswerPatch is { } answer) Edit.Answer = answer;
+        if (wasDirty) _errors.Show("Текст из игры в полях рядом с вашими правками: проверьте и сохраните");
+        else if (Edit.SaveCommand.CanExecute(null)) await Edit.SaveCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>What is in the fields, saved or not, as the players will see it.</summary>
+    [RelayCommand]
+    private void Preview()
+    {
+        if (Edit.Current is not { } question) return;
+        _dialogs.ShowPreview(new PreviewViewModel(question, Edit.Topic!.Name, QuestionPlace.Shown.FirstOrDefault(), AnswerPlace.Shown.FirstOrDefault(), _themes.Load()));
+    }
+
+    [RelayCommand]
+    private void OpenSimilar(SimilarLine similar) => OpenRequested?.Invoke(similar.Id);
 
     private void UpdateIsChanging()
     {
@@ -103,7 +173,7 @@ public partial class QuestionCardViewModel : ObservableObject
     private Task LoadAsync()
     {
         var loading = ++_loading;
-        return Loading = Question is { } question ? LoadFilesAsync(question, loading) : Task.CompletedTask;
+        return Loading = Question is { Id: > 0 } question ? LoadFilesAsync(question, loading) : Task.CompletedTask;
     }
 
     private async Task LoadFilesAsync(BankQuestionDto question, int loading)
@@ -162,7 +232,7 @@ public partial class QuestionCardViewModel : ObservableObject
     /// <param name="build">Gets the Id of the question, null if it has none, and returns the new one.</param>
     /// <returns>False if nothing was changed.</returns>
     public async Task<bool> ChangeAsync(Func<string?, Task<string>> build) =>
-        Question is { } question && await AloneAsync(question, () => SwitchAsync(question, build));
+        Question is { Id: > 0 } question && await AloneAsync(question, () => SwitchAsync(question, build));
 
     /// <summary>One change of a question at a time; an exception goes to the strip.</summary>
     private async Task<bool> AloneAsync(BankQuestionDto question, Func<Task> action)
@@ -214,7 +284,7 @@ public partial class QuestionCardViewModel : ObservableObject
         return count;
     }
 
-    private bool CanChange() => !IsChanging;
+    private bool CanChange() => !IsChanging && HasStoredQuestion;
 
     private bool CanUndo() => _former.Count > 0 && !IsChanging;
 

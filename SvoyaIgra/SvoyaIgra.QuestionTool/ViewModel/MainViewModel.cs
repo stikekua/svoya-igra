@@ -49,6 +49,9 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand(AllowConcurrentExecutions = true)]
     private Task ShowAsync(MenuItemViewModel item) => OpenAsync(item.Screen, null);
 
+    /// <summary>False the first time while a question is not saved.</summary>
+    public bool MayClose() => _questions.MayClose();
+
     private Task OpenAsync(Screen screen, QuestionFilter? filter)
     {
         if (filter != null) _questions.Apply(filter);

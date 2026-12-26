@@ -66,6 +66,7 @@ public partial class ImportViewModel(BankState bank, IAuthorService authors, Set
 
     public string ImportLabel => _plan switch
     {
+        { NewQuestions: 0, Updated: > 0 } => $"Обновить {BankCounts.Questions(_plan.Updated)}",
         { NewQuestions: > 0 } => $"Импортировать {BankCounts.Questions(_plan.NewQuestions)}",
         { MediaAdded: > 0 } => $"Добавить медиа: {_plan.MediaAdded}",
         _ => "Импортировать",
@@ -138,7 +139,7 @@ public partial class ImportViewModel(BankState bank, IAuthorService authors, Set
         _importedBy = author;
         // Files put where an Id had none are nothing the bank knows of: it counts such a question as skipped.
         var skipped = plan.Topics.Sum(t => t.Existing) + result.Skipped + result.MediaAdded - plan.MediaAdded;
-        Result = $"Добавлено {result.Added}, пропущено {skipped}, медиа добавлено {plan.MediaAdded}";
+        Result = $"Добавлено {result.Added}, {(result.Updated > 0 ? $"обновлено {result.Updated}, " : "")}пропущено {skipped}, медиа добавлено {plan.MediaAdded}";
         var path = FilePath;
         _files = await Task.Run(() => importer.ListFilesAsync(_set!, SetImporter.MediaFolderOf(path))); // the store has them now
         await LoadBankAsync();

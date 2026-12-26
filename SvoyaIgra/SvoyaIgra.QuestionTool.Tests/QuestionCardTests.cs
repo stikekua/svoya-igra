@@ -1,5 +1,6 @@
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.MultimediaProvider.Services;
+using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
@@ -18,9 +19,10 @@ public sealed class QuestionCardTests : IDisposable
 
     public QuestionCardTests()
     {
-        _state = new BankState(_bank, _store, _errors);
-        _card = new QuestionCardViewModel(_state, _bank, _bank, _store, new QuestionMedia(_store), _dialogs, new StoreKind(IsS3: true), _errors);
-        _questions = new QuestionsViewModel(_state, _card, _errors);
+        _state = new BankState(_bank, _bank, _store, _errors);
+        _card = new QuestionCardViewModel(_state, _bank, _bank, _store, new QuestionMedia(_store), _dialogs, new StoreKind(IsS3: true),
+            new QuestionEditViewModel(_state, _bank, _errors), new GameThemes("no-theme-here.json"), _errors);
+        _questions = new QuestionsViewModel(_state, _card, new SetExporter(_store), _dialogs, _errors);
     }
 
     public void Dispose() => _store.Dispose();

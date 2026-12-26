@@ -4,12 +4,14 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
+using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.GameSmoke;
 using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.View;
 using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
+using SvoyaIgra.Shared.Themes;
 
 namespace SvoyaIgra.QuestionTool.Tests;
 
@@ -57,12 +59,18 @@ public sealed class ScreensTests
             _ => null,
         }))]);
         _bank.Topic("Финал", kind: TopicDifficulty.Final, questions: _bank.Question("Вопрос финала", 6));
-        var state = new BankState(_bank, store, _errors);
+        // Something for every block of the card: a game, a patch, a note and a question like another one.
+        var first = _bank.Topics[0].Questions[0];
+        _bank.Remark(_bank.Game("Пятница", isFinished: false, (first, true)), first, "Спорный ответ");
+        _bank.Patch(first, "Вопрос о кино, исправленный на игре", null);
+        _bank.Topic("Ещё кино", questions: _bank.Question("Совсем другой вопрос", answer: first.Answer));
+        var state = new BankState(_bank, _bank, store, _errors);
         var navigator = new Navigator();
-        var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors), _errors);
+        var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors), new SetExporter(store), new FakeDialogs(), _errors);
         var import = new ImportViewModel(state, _bank, new SetImporter(_bank, store), navigator, new FakeDialogs(), _errors);
+        var (topics, authors) = (new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors));
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
-            new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors), import);
+            topics, authors, import);
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
         foreach (var item in main.Menu)
@@ -70,6 +78,11 @@ public sealed class ScreensTests
             Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(item));
             Assert.Null(_errors.Text);
             Wait(state.MediaCheck);
+            Wait(state.SimilarCheck);
+            topics.Selected = topics.Topics.FirstOrDefault();
+            authors.Selected = authors.Authors.FirstOrDefault();
+            topics.MergeTarget = topics.MergeTargets.FirstOrDefault();
+            if (topics.MergeCommand.CanExecute(null)) topics.MergeCommand.Execute(null);
             if (questions.Topics.Count > 0) questions.Topics[0].IsExpanded = true;
             Picture(window, item.Screen.ToString());
             // Without a template the name of the class would be shown.
@@ -88,6 +101,18 @@ public sealed class ScreensTests
         Click<Button>(window, b => b.ToolTip as string == "Играть", node: questions.Topics[0].Questions.First(q => q.Question.Type == QuestionType.Musical));
         Assert.Contains(All<MediaPreview>(window), p => p.IsOpen);
 
+        questions.Selected = questions.Topics[0].Questions[0];
+        Wait(questions.Card.Loading);
+        questions.Card.Edit.Answer = "";
+        questions.Card.Edit.DeleteCommand.Execute(null);
+        Picture(window, "Card-edited");
+        questions.NewQuestionCommand.Execute(questions.Topics[0]);
+        Picture(window, "Card-new");
+        AssertNoObjectAsText(window);
+        questions.Card.Edit.CancelCommand.Execute(null);
+        questions.Selected = questions.Topics[0].Questions.Last();
+        Wait(questions.Card.Loading);
+
         store.Folder("Question/free.bmp", "Answer/free.mp3");
         Wait(((AsyncRelayCommand)questions.Card.ShowFreeFoldersCommand).ExecuteAsync(null));
         questions.Card.SelectedFolder = questions.Card.FreeFolders[0];
@@ -99,6 +124,8 @@ public sealed class ScreensTests
         questions.Card.CloseFreeFoldersCommand.Execute(null);
         Settle();
         Assert.False(free.IsOpen);
+
+        ShowPreviews(store);
 
         // The arrow of a topic and its name change the same thing.
         var topic = questions.Topics[0];
@@ -129,7 +156,40 @@ public sealed class ScreensTests
         AssertNoObjectAsText(window);
         _errors.ShowError("Ошибка для примера: сервер не отвечает");
         Picture(window, "Error");
+        window.Close(); // a draft is left: the first time it only says so
+        Assert.True(window.IsVisible);
         window.Close();
+        Assert.False(window.IsVisible);
+    }
+
+    /// <summary>The screens of the game outside the game, in every theme.</summary>
+    private static void ShowPreviews(TempStore store)
+    {
+        ShownFile File(string name, MediaType kind) => new(name, store.Source(name), kind);
+        BankQuestionDto Question(QuestionType type, string text = "Самая длинная река?\nA) Нил\nB) Амазонка\nC) Волга") =>
+            new(1, 1, type, QuestionDifficulty.Level1, text, "Нил", 1, "Me", null);
+        PreviewViewModel[] previews =
+        [
+            new(Question(QuestionType.Text, "Самая длинная река?"), "Кино", null, File("answer.bmp", MediaType.Image), PlayScreenThemeSettings.Default),
+            new(Question(QuestionType.Picture), "Кино", File("question.bmp", MediaType.Image), null, PlayScreenThemeSettings.Default),
+            new(Question(QuestionType.Choice), "Кино", File("choice.bmp", MediaType.Image), null, PlayScreenThemeSettings.Default),
+            new(Question(QuestionType.Musical), "Кино", File("q.mp3", MediaType.Audio), File("a.mp3", MediaType.Audio), PlayScreenThemeSettings.Default),
+        ];
+        foreach (var preview in previews)
+        {
+            var window = new PreviewWindow(preview) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
+            window.Show();
+            foreach (var theme in preview.Themes)
+            {
+                preview.Theme = theme;
+                foreach (var isAnswer in new[] { false, true })
+                {
+                    preview.IsAnswer = isAnswer;
+                    Picture(window, $"Preview-{preview.CurrentQuestion.QuestionType}-{theme.Name}-{(isAnswer ? "answer" : "question")}");
+                }
+            }
+            window.Close();
+        }
     }
 
     private static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

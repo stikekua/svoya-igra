@@ -1,3 +1,5 @@
+using SvoyaIgra.QuestionTool.ViewModel;
+
 namespace SvoyaIgra.QuestionTool.Services;
 
 /// <summary>What the tool asks Windows for.</summary>
@@ -5,6 +7,9 @@ public interface IToolDialogs
 {
     /// <summary>Null: cancelled.</summary>
     string? PickFile(string title, string filter);
+    /// <summary>Null: cancelled.</summary>
+    string? SaveFile(string title, string filter, string name);
+    void ShowPreview(PreviewViewModel preview);
     void OpenFolder(string path);
     void CopyText(string text);
 }

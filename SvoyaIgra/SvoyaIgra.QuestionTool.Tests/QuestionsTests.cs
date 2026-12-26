@@ -1,3 +1,4 @@
+using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
@@ -14,8 +15,8 @@ public sealed class QuestionsTests
 
     public QuestionsTests()
     {
-        _state = new BankState(_bank, _store, _errors);
-        _questions = new QuestionsViewModel(_state, _bank.Card(_state, _store, _errors), _errors);
+        _state = new BankState(_bank, _bank, _store, _errors);
+        _questions = new QuestionsViewModel(_state, _bank.Card(_state, _store, _errors), new SetExporter(_store), new FakeDialogs(), _errors);
     }
 
     private async Task OpenAsync()

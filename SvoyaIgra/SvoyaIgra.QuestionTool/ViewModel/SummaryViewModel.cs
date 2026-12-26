@@ -6,7 +6,7 @@ using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
 
-public enum SummaryTile { Topics, Questions, Authors, Incomplete, WithoutMedia }
+public enum SummaryTile { Topics, Questions, Authors, Incomplete, WithoutMedia, Similar, Patched }
 
 public sealed record TypeCount(string Name, int Count);
 
@@ -29,6 +29,8 @@ public partial class SummaryViewModel : ScreenViewModel
     /// <summary>Dots while the media are checked.</summary>
     [ObservableProperty] private string _withoutMedia = "…";
     [ObservableProperty] private bool _hasWithoutMedia;
+    [ObservableProperty] private int _similarCount;
+    [ObservableProperty] private int _patchedCount;
     [ObservableProperty] private IReadOnlyList<TypeCount> _types = [];
     /// <summary>The longest bar.</summary>
     [ObservableProperty] private int _mostOfOneType = 1;
@@ -37,6 +39,7 @@ public partial class SummaryViewModel : ScreenViewModel
     {
         (_bank, _authors, _navigator) = (bank, authors, navigator);
         bank.MediaChecked += ShowMedia;
+        bank.SimilarFound += () => SimilarCount = bank.Similar.Count;
     }
 
     public override Task OpenAsync() => RunAsync(async () =>
@@ -57,6 +60,7 @@ public partial class SummaryViewModel : ScreenViewModel
         IncompleteCount = _bank.Topics.Count(BankCounts.IsIncomplete);
         MostOfOneType = Math.Max(1, questions.CountBy(q => q.Type).Select(t => t.Value).DefaultIfEmpty().Max());
         Types = questions.CountBy(q => q.Type).OrderByDescending(t => t.Value).Select(t => new TypeCount(BankCounts.TypeName(t.Key), t.Value)).ToList();
+        PatchedCount = _bank.Patched.Count;
         ShowMedia();
     });
 
@@ -73,6 +77,8 @@ public partial class SummaryViewModel : ScreenViewModel
         SummaryTile.Authors => _navigator.OpenAsync(Screen.Authors),
         SummaryTile.Incomplete => _navigator.OpenAsync(Screen.Questions, new QuestionFilter(Incomplete: true)),
         SummaryTile.WithoutMedia => _navigator.OpenAsync(Screen.Questions, new QuestionFilter(WithoutMedia: true)),
+        SummaryTile.Similar => _navigator.OpenAsync(Screen.Questions, new QuestionFilter(Similar: true)),
+        SummaryTile.Patched => _navigator.OpenAsync(Screen.Questions, new QuestionFilter(Patched: true)),
         _ => _navigator.OpenAsync(Screen.Questions, new QuestionFilter()),
     };
 }

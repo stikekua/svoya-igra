@@ -1,10 +1,15 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using SvoyaIgra.Dal.Dto;
+using SvoyaIgra.ImportCSV.Sets;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.Shared.Constants;
 using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.QuestionTool.ViewModel;
+
+/// <param name="PersonId">Who must not have heard it; null: nobody, if <paramref name="OnlyFresh"/>.</param>
+public sealed record HeardOption(string Name, bool OnlyFresh = false, int? PersonId = null);
 
 /// <param name="Value">What is let through; null: everything.</param>
 public sealed record FilterOption<T>(T? Value, string Name);
@@ -13,9 +18,15 @@ public partial class QuestionsViewModel : ScreenViewModel
 {
     private static readonly FilterOption<int?> AllAuthors = new(null, "Все авторы");
 
+    private static readonly HeardOption Everybody = new("Кто слышал: неважно"), Fresh = new("Ещё не сыграны", OnlyFresh: true);
+
     private readonly BankState _bank;
+    private readonly SetExporter _exporter;
+    private readonly IToolDialogs _dialogs;
     private readonly HashSet<int> _expanded = []; // topics the user opened; a search opens others only for itself
     private bool _isApplying;
+    private int? _pinned; // saved just now: stays in sight although a filter would hide it
+    private bool _closeAsked;
 
     [ObservableProperty]
     private string _search = "";
@@ -36,9 +47,22 @@ public partial class QuestionsViewModel : ScreenViewModel
     private bool _onlyIncomplete;
 
     [ObservableProperty]
+    private bool _onlySimilar;
+
+    [ObservableProperty]
+    private bool _onlyPatched;
+
+    [ObservableProperty]
+    private IReadOnlyList<HeardOption> _heardBy = [Everybody, Fresh];
+
+    [ObservableProperty]
+    private HeardOption? _heard = Everybody;
+
+    [ObservableProperty]
     private IReadOnlyList<FilterOption<int?>> _authors = [AllAuthors];
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExportCommand))]
     private IReadOnlyList<TopicNode> _topics = [];
 
     [ObservableProperty]
@@ -57,13 +81,21 @@ public partial class QuestionsViewModel : ScreenViewModel
     /// <summary>The selected question.</summary>
     public QuestionCardViewModel Card { get; }
 
-    public QuestionsViewModel(BankState bank, QuestionCardViewModel card, ErrorStripViewModel errors) : base(errors)
+    public QuestionsViewModel(BankState bank, QuestionCardViewModel card, SetExporter exporter, IToolDialogs dialogs, ErrorStripViewModel errors) : base(errors)
     {
+        (_exporter, _dialogs) = (exporter, dialogs);
         _bank = bank;
         Card = card;
         (_kind, _author, _lang) = (Kinds[0], AllAuthors, Languages[0]);
         bank.MediaChecked += OnMediaChecked;
         bank.QuestionChanged += OnQuestionChanged;
+        bank.QuestionStored += OnQuestionStored;
+        bank.SimilarFound += () =>
+        {
+            if (OnlySimilar) Refresh();
+        };
+        card.Edit.DraftChanged += OnDraftChanged;
+        card.OpenRequested += Show;
     }
 
     public override Task OpenAsync() => RunAsync(async () =>
@@ -77,6 +109,10 @@ public partial class QuestionsViewModel : ScreenViewModel
         _isApplying = true;
         Authors = authors;
         Author = authors.First(a => a.Value == author.Value);
+        var heard = Heard ?? Everybody;
+        HeardBy = [Everybody, Fresh, .. _bank.Games.Games.SelectMany(g => g.People).DistinctBy(p => p.Id)
+            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).Select(p => new HeardOption($"Не слышал: {p.Name}", PersonId: p.Id))];
+        Heard = HeardBy.FirstOrDefault(h => h == heard, Everybody);
         _isApplying = false;
         Refresh();
         _ = Card.ShowAsync(Selected?.Question); // the files may have changed too
@@ -91,17 +127,27 @@ public partial class QuestionsViewModel : ScreenViewModel
         Author = filter.AuthorId is { } id
             ? Authors.FirstOrDefault(a => a.Value == id) ?? new FilterOption<int?>(id, filter.AuthorName ?? "") // the bank is read afterwards
             : AllAuthors;
-        (OnlyWithoutMedia, OnlyIncomplete) = (filter.WithoutMedia, filter.Incomplete);
+        (OnlyWithoutMedia, OnlyIncomplete, OnlySimilar, OnlyPatched, Heard) = (filter.WithoutMedia, filter.Incomplete, filter.Similar, filter.Patched, Everybody);
         _isApplying = false;
-        Refresh();
+        OnFilterChanged();
     }
 
-    partial void OnSearchChanged(string value) => Refresh();
-    partial void OnKindChanged(FilterOption<TopicDifficulty?>? value) => Refresh();
-    partial void OnAuthorChanged(FilterOption<int?>? value) => Refresh();
-    partial void OnLangChanged(FilterOption<string>? value) => Refresh();
-    partial void OnOnlyWithoutMediaChanged(bool value) => Refresh();
-    partial void OnOnlyIncompleteChanged(bool value) => Refresh();
+    partial void OnSearchChanged(string value) => OnFilterChanged();
+    partial void OnKindChanged(FilterOption<TopicDifficulty?>? value) => OnFilterChanged();
+    partial void OnAuthorChanged(FilterOption<int?>? value) => OnFilterChanged();
+    partial void OnLangChanged(FilterOption<string>? value) => OnFilterChanged();
+    partial void OnOnlyWithoutMediaChanged(bool value) => OnFilterChanged();
+    partial void OnOnlyIncompleteChanged(bool value) => OnFilterChanged();
+    partial void OnOnlySimilarChanged(bool value) => OnFilterChanged();
+    partial void OnOnlyPatchedChanged(bool value) => OnFilterChanged();
+    partial void OnHeardChanged(HeardOption? value) => OnFilterChanged();
+
+    private void OnFilterChanged()
+    {
+        if (_isApplying) return;
+        _pinned = null;
+        Refresh();
+    }
 
     partial void OnSelectedChanged(QuestionNode? oldValue, QuestionNode? newValue)
     {
@@ -126,11 +172,91 @@ public partial class QuestionsViewModel : ScreenViewModel
         node.LacksMedia = LacksMedia(question);
     }
 
+    private void OnQuestionStored(int oldId, BankQuestionDto? now)
+    {
+        if (Selected?.Question.Id != oldId)
+        {
+            Refresh();
+            return;
+        }
+        _pinned = now?.Id;
+        Refresh(now?.Id);
+        _ = Card.ShowAsync(now);
+    }
+
+    private void OnDraftChanged(int questionId)
+    {
+        _closeAsked = false;
+        OnPropertyChanged(nameof(DraftCount));
+        var node = Topics.SelectMany(t => t.Questions).FirstOrDefault(q => q.Question.Id == questionId);
+        if (node == null) return;
+        node.HasDraft = Card.Edit.HasDraft(questionId);
+        if (node is { IsNew: true, HasDraft: false }) Refresh(); // thrown away
+    }
+
+    public int DraftCount => Card.Edit.DraftCount;
+
+    /// <summary>False the first time while something is not saved: the user is told and can close again.</summary>
+    public bool MayClose()
+    {
+        if (DraftCount == 0 || _closeAsked) return true;
+        _closeAsked = true;
+        Errors.Show($"Не сохранено вопросов: {DraftCount}, в списке они с карандашом. Закройте ещё раз, чтобы выйти без них");
+        return false;
+    }
+
+    private bool CanExport() => !IsBusy && Topics.Any(t => t.Questions.Any(q => !q.IsNew));
+
+    protected override void OnBusyChanged() => ExportCommand.NotifyCanExecuteChanged();
+
+    /// <summary>What the filters leave, as a CSV set with its media.</summary>
+    [RelayCommand(CanExecute = nameof(CanExport))]
+    private async Task ExportAsync()
+    {
+        if (_dialogs.SaveFile("Экспорт вопросов", "CSV|*.csv", $"вопросы {DateTime.Now:yyyy-MM-dd}.csv") is not { } path) return;
+        var shown = Topics.SelectMany(t => t.Questions).Select(q => q.Question.Id).ToHashSet();
+        var topics = _bank.Topics.Select(t => t with { Questions = t.Questions.Where(q => shown.Contains(q.Id)).ToList() }).Where(t => t.Questions.Count > 0).ToList();
+        ExportResult? result = null;
+        if (!await RunAsync(async () => result = await Task.Run(() => _exporter.WriteAsync(path, topics)))) return;
+
+        var remarks = new List<string> { $"Выгружено вопросов: {result!.Questions}, файлов: {result.Files}" };
+        if (result.WithoutFiles.Count > 0) remarks.Add($"без файлов в хранилище: {result.WithoutFiles.Count}");
+        if (topics.Select(t => t.Lang).Distinct().Count() > 1) remarks.Add("вопросы на разных языках, а импорт читает файл как один язык");
+        if (topics.SelectMany(t => t.Questions).Select(q => q.AuthorId).Distinct().Count() > 1) remarks.Add("вопросы разных авторов, в другой базе у них будет один");
+        if (DraftCount > 0) remarks.Add("несохранённые правки в файл не попали");
+        Errors.Show(string.Join("; ", remarks));
+    }
+
+    [RelayCommand]
+    private void NewQuestion(TopicNode topic)
+    {
+        try
+        {
+            var question = Card.Edit.AddNew(topic.Id);
+            _expanded.Add(topic.Id);
+            Refresh(question.Id);
+        }
+        catch (BankRuleException e)
+        {
+            Errors.Show(e);
+        }
+    }
+
+    /// <summary>A question of the bank, whatever the filters say.</summary>
+    private void Show(int questionId)
+    {
+        if (Topics.All(t => t.Questions.All(q => q.Question.Id != questionId))) Apply(new QuestionFilter());
+        Selected = Topics.SelectMany(t => t.Questions).FirstOrDefault(q => q.Question.Id == questionId);
+        if (Topics.FirstOrDefault(t => Selected != null && t.Questions.Contains(Selected)) is { } topic) topic.IsExpanded = true;
+    }
+
     private bool LacksMedia(BankQuestionDto question) => _bank.WithoutMedia?.Contains(question.Id) == true;
 
-    private void Refresh()
+    /// <param name="select">The question to select; null: the one that is.</param>
+    private void Refresh(int? select = null)
     {
         if (_isApplying) return;
+        var created = Card.Edit.NewQuestions.ToLookup(q => q.TopicId);
         var search = Search.Trim();
         bool Found(string text) => text.Contains(search, StringComparison.CurrentCultureIgnoreCase);
 
@@ -141,15 +267,19 @@ public partial class QuestionsViewModel : ScreenViewModel
             if (Lang?.Value is { } lang && topic.Lang != lang) continue;
             if (OnlyIncomplete && !BankCounts.IsIncomplete(topic)) continue;
 
-            var questions = topic.Questions.Where(q => (Author?.Value is not { } author || q.AuthorId == author) && (!OnlyWithoutMedia || LacksMedia(q))).ToList();
+            var questions = topic.Questions.Where(q => (Author?.Value is not { } author || q.AuthorId == author) && (!OnlyWithoutMedia || LacksMedia(q))
+                && (!OnlySimilar || _bank.Similar.ContainsKey(q.Id)) && (!OnlyPatched || _bank.Patched.Contains(q.Id))
+                && (Heard?.OnlyFresh != true || !_bank.WasPlayed(q.Id)) && (Heard?.PersonId is not { } person || !_bank.WasHeardBy(q.Id, person))).ToList();
             var isFoundByName = search.Length == 0 || Found(topic.Name);
             if (!isFoundByName) questions = questions.Where(q => Found(q.Text) || Found(q.Answer)).ToList();
-            var isNarrowed = !isFoundByName || Author?.Value != null || OnlyWithoutMedia;
+            if (topic.Questions.FirstOrDefault(q => q.Id == _pinned) is { } pinned && !questions.Contains(pinned)) questions.Add(pinned);
+            questions.AddRange(created[topic.Id]);
+            var isNarrowed = !isFoundByName || Author?.Value != null || OnlyWithoutMedia || OnlySimilar || OnlyPatched || Heard is { OnlyFresh: true } or { PersonId: not null };
             if (isNarrowed && questions.Count == 0) continue;
 
-            var node = new TopicNode(topic, questions.Select(q => new QuestionNode(q, topic.Name) { LacksMedia = LacksMedia(q) }).ToList())
+            var node = new TopicNode(topic, questions.Select(q => new QuestionNode(q, topic.Name) { LacksMedia = LacksMedia(q), HasDraft = Card.Edit.HasDraft(q.Id) }).ToList())
             {
-                IsExpanded = search.Length > 0 || OnlyWithoutMedia || _expanded.Contains(topic.Id),
+                IsExpanded = search.Length > 0 || OnlyWithoutMedia || OnlySimilar || OnlyPatched || _expanded.Contains(topic.Id),
             };
             node.PropertyChanged += (_, e) =>
             {
@@ -160,7 +290,7 @@ public partial class QuestionsViewModel : ScreenViewModel
             nodes.Add(node);
         }
 
-        var selected = Selected?.Question.Id;
+        var selected = select ?? Selected?.Question.Id;
         Topics = nodes;
         Selected = nodes.SelectMany(t => t.Questions).FirstOrDefault(q => q.Question.Id == selected);
         Status = $"Тем: {nodes.Count} · вопросов: {nodes.Sum(t => t.Questions.Count)}"

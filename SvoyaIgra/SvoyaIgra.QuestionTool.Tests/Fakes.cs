@@ -69,16 +69,23 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         Imports.Add(import);
         await ImportWaits;
         Check();
-        var (added, skipped) = (0, 0);
+        var (added, skipped, updated) = (0, 0, 0);
         foreach (var topic in import.Topics)
         {
             var known = Topics.Where(t => t.Name == topic.Name).SelectMany(t => t.Questions).Select(q => (q.Text, q.Answer)).ToHashSet();
-            var questions = topic.Questions.Where(q => !known.Contains((q.Text, q.Answer)))
+            foreach (var q in topic.Questions.Where(q => q.UpdateId != null))
+            {
+                var old = Topics.SelectMany(t => t.Questions).Single(o => o.Id == q.UpdateId);
+                Remove(old.Id);
+                Put(old with { Type = q.Type, Difficulty = q.Difficulty, Text = q.Text, Answer = q.Answer });
+                updated++;
+            }
+            var questions = topic.Questions.Where(q => q.UpdateId == null && !known.Contains((q.Text, q.Answer)))
                 .Select(q => Question(q.Text, (int)q.Difficulty, q.Type, q.MultimediaId, import.AuthorName, q.Answer)).ToArray();
-            (added, skipped) = (added + questions.Length, skipped + topic.Questions.Count - questions.Length);
+            (added, skipped) = (added + questions.Length, skipped + topic.Questions.Count(q => q.UpdateId == null) - questions.Length);
             if (questions.Length > 0) Topic(topic.Name, import.Lang, topic.Difficulty, questions);
         }
-        return new BankImportResult(added, skipped, 0, import.Topics.Count);
+        return new BankImportResult(added, skipped, 0, import.Topics.Count, updated);
     }
 
     public Task<IReadOnlySet<string>> GetUsedMultimediaIdsAsync() =>
@@ -101,11 +108,12 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         return Task.FromResult<AuthorDto?>(Authors[^1]);
     }
 
-    public Task<TopicDto?> CreateTopicAsync(string name, TopicDifficulty difficulty, string lang)
+    public Task<TopicDto?> CreateTopicAsync(string name, TopicDifficulty difficulty, string lang, TopicRounds rounds = TopicRounds.Any)
     {
         Check();
-        var topic = Topic(name, lang, difficulty);
-        return Task.FromResult<TopicDto?>(new TopicDto { Id = topic.Id, Name = name, Lang = lang, Difficulty = difficulty });
+        Topic(name, lang, difficulty);
+        var topic = Topics[^1] = Topics[^1] with { Rounds = rounds };
+        return Task.FromResult<TopicDto?>(new TopicDto { Id = topic.Id, Name = name, Lang = lang, Difficulty = difficulty, Rounds = rounds });
     }
 
     public Task<QuestionDto?> SetQuestionMultimediaIdAsync(int id, string multimediaId)
@@ -118,25 +126,122 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         return Task.FromResult<QuestionDto?>(new QuestionDto { Id = id, MultimediaId = stored! });
     }
 
+    /// <summary>A change of a question waits for it.</summary>
+    public Task UpdateWaits { get; set; } = Task.CompletedTask;
+
+    public async Task<QuestionDto?> UpdateQuestionAsync(UpdateQuestionRequestDto r)
+    {
+        await UpdateWaits;
+        Check();
+        if (Topics.SelectMany(t => t.Questions).FirstOrDefault(q => q.Id == r.Id) is not { } old) return null;
+        Remove(r.Id);
+        Put(old with { TopicId = r.TopicId, AuthorId = r.AuthorId, AuthorName = Authors.Single(a => a.Id == r.AuthorId).Name, Type = r.Type, Difficulty = r.Difficulty, Text = r.Text.Trim(), Answer = r.Answer.Trim() });
+        return new QuestionDto { Id = r.Id };
+    }
+
+    public Task<QuestionDto?> CreateQuestionAsync(CreateQuestionRequestDto r)
+    {
+        Check();
+        Put(new BankQuestionDto(++_id, r.TopicId, r.Type, r.Difficulty, r.Text.Trim(), r.Answer.Trim(), r.AuthorId, Authors.Single(a => a.Id == r.AuthorId).Name, null));
+        return Task.FromResult<QuestionDto?>(new QuestionDto { Id = _id, Text = r.Text.Trim(), Answer = r.Answer.Trim() });
+    }
+
+    public Task<QuestionDto?> DeleteQuestionAsync(int id)
+    {
+        Check();
+        Remove(id);
+        return Task.FromResult<QuestionDto?>(new QuestionDto { Id = id });
+    }
+
+    private void Remove(int id)
+    {
+        for (var i = 0; i < Topics.Count; i++) Topics[i] = Topics[i] with { Questions = Topics[i].Questions.Where(q => q.Id != id).ToList() };
+    }
+
+    private void Put(BankQuestionDto q)
+    {
+        var i = Topics.FindIndex(t => t.Id == q.TopicId);
+        Topics[i] = Topics[i] with { Questions = [.. Topics[i].Questions, q] };
+    }
+
+    public Task UpdateTopicAsync(int id, string name, string lang, TopicRounds rounds)
+    {
+        Check();
+        var i = Topics.FindIndex(t => t.Id == id);
+        if (Topics.Any(t => t.Id != id && t.Name == name && t.Lang == lang)) throw new BankRuleException($"Тема «{name}» уже есть");
+        Topics[i] = Topics[i] with { Name = name, Lang = lang, Rounds = rounds };
+        return Task.CompletedTask;
+    }
+
+    public Task SetRoundsAsync(int id, TopicRounds rounds) => throw new NotSupportedException();
+
+    public Task DeleteTopicAsync(int id)
+    {
+        Check();
+        Topics.RemoveAll(t => t.Id == id);
+        return Task.CompletedTask;
+    }
+
+    public Task MergeTopicsAsync(int fromId, int intoId)
+    {
+        Check();
+        foreach (var q in Topics.Single(t => t.Id == fromId).Questions) Put(q with { TopicId = intoId });
+        return DeleteTopicAsync(fromId);
+    }
+
+    public Task UpdateAuthorAsync(int id, string name)
+    {
+        Check();
+        Authors.Single(a => a.Id == id).Name = name;
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAuthorAsync(int id)
+    {
+        Check();
+        Authors.RemoveAll(a => a.Id == id);
+        return Task.CompletedTask;
+    }
+
+    // ---- games ----
+
+    public List<BankGameDto> Games { get; } = [];
+    public List<QuestionUseDto> Uses { get; } = [];
+    public List<QuestionRemarkDto> Remarks { get; } = [];
+
+    public Task<BankGamesDto> GetGamesAsync() => Task.FromResult(new BankGamesDto(Games.AsEnumerable().Reverse().ToList(), Uses.ToList(), Remarks.ToList()));
+
+    /// <summary>A game with "Ведущий" and "Игрок"; true: the question was opened there.</summary>
+    public BankGameDto Game(string name, bool isFinished, params (BankQuestionDto Question, bool IsPlayed)[] board)
+    {
+        var game = new BankGameDto(Guid.NewGuid(), name, new DateTime(2026, 12, 25).AddDays(Games.Count), isFinished, [new GamePersonDto(1, "Ведущий"), new GamePersonDto(2, "Игрок")]);
+        Games.Add(game);
+        Uses.AddRange(board.Select(b => new QuestionUseDto(game.Id, b.Question.Id, b.IsPlayed ? new DateTime(2026, 12, 25) : null, null, null)));
+        return game;
+    }
+
+    /// <summary>The question had another text in the game it was put into last.</summary>
+    public void Patch(BankQuestionDto question, string? text, string? answer)
+    {
+        var i = Uses.FindLastIndex(u => u.QuestionId == question.Id);
+        Uses[i] = Uses[i] with { TextPatch = text, AnswerPatch = answer };
+    }
+
+    public void Remark(BankGameDto game, BankQuestionDto question, string text) => Remarks.Add(new QuestionRemarkDto(game.Id, question.Id, DateTime.Now, text));
+
     /// <summary>A card on this bank, for the tests that are not about it.</summary>
-    public QuestionCardViewModel Card(BankState state, IMultimediaStore store, ErrorStripViewModel errors) =>
-        new(state, this, this, store, new QuestionMedia(store), new FakeDialogs(), new StoreKind(IsS3: false), errors);
+    public QuestionCardViewModel Card(BankState state, IMultimediaStore store, ErrorStripViewModel errors, FakeDialogs? dialogs = null) =>
+        new(state, this, this, store, new QuestionMedia(store), dialogs ?? new FakeDialogs(), new StoreKind(IsS3: false),
+            new QuestionEditViewModel(state, this, errors), new GameThemes(Path.Combine(Path.GetTempPath(), "no-theme-here.json")), errors);
 
     Task<QuestionDto?> IQuestionService.GetQuestionAsync(int id) => throw new NotSupportedException();
-    Task<QuestionDto?> IQuestionService.CreateQuestionAsync(CreateQuestionRequestDto request) => throw new NotSupportedException();
-    Task<QuestionDto?> IQuestionService.UpdateQuestionAsync(UpdateQuestionRequestDto request) => throw new NotSupportedException();
-    Task<QuestionDto?> IQuestionService.DeleteQuestionAsync(int id) => throw new NotSupportedException();
     Task<IEnumerable<QuestionDto>?> IQuestionService.GetQuestionsByAuthorAsync(int authorId) => throw new NotSupportedException();
     Task<IEnumerable<QuestionDto>?> IQuestionService.GetQuestionsByTopicAsync(int topicId) => throw new NotSupportedException();
     Task<AuthorDto?> IAuthorService.GetAuthorAsync(int id) => throw new NotSupportedException();
     Task<AuthorDto?> IAuthorService.GetAuthorAsync(string name) => throw new NotSupportedException();
-    Task<AuthorDto?> IAuthorService.UpdateAuthorAsync(int id, string name) => throw new NotSupportedException();
-    Task<AuthorDto?> IAuthorService.DeleteAuthorAsync(int id) => throw new NotSupportedException();
     Task<TopicDto?> ITopicService.GetTopicAsync(int id) => throw new NotSupportedException();
     Task<TopicDto?> ITopicService.GetTopicAsync(string name) => throw new NotSupportedException();
     Task<TopicDto?> ITopicService.CreateTopicAsync(string name, TopicDifficulty difficulty) => throw new NotSupportedException();
-    Task<TopicDto?> ITopicService.UpdateTopicAsync(int id, string name, TopicDifficulty difficulty) => throw new NotSupportedException();
-    Task<TopicDto?> ITopicService.DeleteTopicAsync(int id) => throw new NotSupportedException();
     IEnumerable<TopicDto> ITopicService.GetAllTopics() => throw new NotSupportedException();
 }
 

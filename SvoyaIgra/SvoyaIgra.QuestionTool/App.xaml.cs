@@ -42,6 +42,8 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<INavigator>(p => p.GetRequiredService<Navigator>());
                 services.AddSingleton<BankState>();
                 services.AddSingleton<SetImporter>();
+                services.AddSingleton<SetExporter>();
+                services.AddSingleton(new GameThemes(config["Theme:Path"] ?? @"C:\SvoyaIgra\playscreen-theme.json"));
                 services.AddSingleton<ErrorStripViewModel>();
                 services.AddSingleton<IToolDialogs, ToolDialogs>();
                 services.AddSingleton(p => new StoreKind(p.GetRequiredService<IOptions<MultimediaStoreOptions>>().Value.Provider == MultimediaStoreProvider.S3));
@@ -51,6 +53,7 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<SummaryViewModel>();
                 services.AddSingleton<QuestionsViewModel>();
                 services.AddSingleton<QuestionCardViewModel>();
+                services.AddSingleton<QuestionEditViewModel>();
                 services.AddSingleton<TopicsViewModel>();
                 services.AddSingleton<AuthorsViewModel>();
                 services.AddSingleton<ImportViewModel>();

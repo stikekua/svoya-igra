@@ -100,6 +100,20 @@
                         <TextBlock Text="нужен файл, а его нет" Style="{StaticResource tileText}"/>
                     </StackPanel>
                 </Button>
+                <Button Style="{StaticResource tile}" Command="{Binding OpenTileCommand}" CommandParameter="{x:Static viewModel:SummaryTile.Similar}">
+                    <StackPanel>
+                        <TextBlock Text="Похожие вопросы" Style="{StaticResource tileText}"/>
+                        <TextBlock Text="{Binding SimilarCount}" Style="{StaticResource tileNumber}"/>
+                        <TextBlock Text="тот же ответ или текст" Style="{StaticResource tileText}"/>
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource tile}" Command="{Binding OpenTileCommand}" CommandParameter="{x:Static viewModel:SummaryTile.Patched}">
+                    <StackPanel>
+                        <TextBlock Text="Правки из игр" Style="{StaticResource tileText}"/>
+                        <TextBlock Text="{Binding PatchedCount}" Style="{StaticResource tileNumber}"/>
+                        <TextBlock Text="в банк не перенесены" Style="{StaticResource tileText}"/>
+                    </StackPanel>
+                </Button>
             </WrapPanel>
             <TextBlock Text="Вопросы по типам" Style="{StaticResource blockTitle}" Margin="0,8,0,8"/>
             <ItemsControl ItemsSource="{Binding Types}">

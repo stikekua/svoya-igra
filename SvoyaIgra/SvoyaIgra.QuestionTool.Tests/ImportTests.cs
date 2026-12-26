@@ -18,7 +18,7 @@ public sealed class ImportTests : IDisposable
 
     public ImportTests()
     {
-        _import = new ImportViewModel(new BankState(_bank, _store, _errors), _bank, new SetImporter(_bank, _store), _navigator, _dialogs, _errors);
+        _import = new ImportViewModel(new BankState(_bank, _bank, _store, _errors), _bank, new SetImporter(_bank, _store), _navigator, _dialogs, _errors);
     }
 
     public void Dispose() => _store.Dispose();
@@ -250,5 +250,24 @@ public sealed class ImportTests : IDisposable
         await PickAsync(Five("Кино").Take(count).ToArray());
 
         Assert.Equal(expected, _import.ImportLabel);
+    }
+
+    [Fact]
+    public async Task An_exported_file_updates_its_questions()
+    {
+        _bank.Topic("Кино", questions: _bank.Levels("Кино", 1, 2, 3, 4, 5));
+        var q = _bank.Topics[0].Questions[0];
+        var key = new CsvSetKey(q.Id, SvoyaIgra.Shared.Rules.QuestionKey.Fingerprint(q.Type, q.Difficulty, q.Text, q.Answer));
+        var path = Path.Combine(_store.Root, "set.csv");
+        File.WriteAllText(path, $"Round;Topic;QuestionDifficulty;QuestionType;Question;Answer;Rounds;Key\r\n1;Кино;1;Text;Лучше;{q.Answer};;{key}\r\n");
+
+        await _import.OpenAsync();
+        await _import.LoadAsync(path);
+        _import.Author = "Me";
+        Assert.Equal(("Обновить 1 вопрос", 1), (_import.ImportLabel, _import.Topics[0].Plan.Updated));
+        await _import.ImportCommand.ExecuteAsync(null);
+
+        Assert.Equal(q.Id, _bank.Imports.Single().Topics.Single().Questions.Single().UpdateId);
+        Assert.Equal("Добавлено 0, обновлено 1, пропущено 0, медиа добавлено 0", _import.Result);
     }
 }

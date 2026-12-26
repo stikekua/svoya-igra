@@ -2,6 +2,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
 using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.QuestionTool.Services;
+using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
 
 namespace SvoyaIgra.QuestionTool.Tests;
@@ -102,6 +103,12 @@ public sealed class FakeDialogs : IToolDialogs
     public string? Filter { get; private set; }
     public List<string> OpenedFolders { get; } = [];
     public string? Copied { get; private set; }
+
+    public PreviewViewModel? Preview { get; private set; }
+    public void ShowPreview(PreviewViewModel preview) => Preview = preview;
+
+    /// <summary>The same path as for reading.</summary>
+    public string? SaveFile(string title, string filter, string name) => Picks;
 
     public string? PickFile(string title, string filter)
     {

@@ -75,14 +75,62 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding IsCardVisible, Converter={StaticResource ToVisibility}}">
             <StackPanel>
                 <TextBlock Text="{Binding Title}" FontSize="20" Foreground="{StaticResource textColor}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding Subtitle}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,2,0,14"/>
+                <TextBlock Text="{Binding Subtitle}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,2,0,10"/>
+                <WrapPanel DataContext="{Binding Edit}">
+                    <ComboBox Width="230" Margin="0,0,8,8" ItemsSource="{Binding Topics}" SelectedItem="{Binding Topic}" DisplayMemberPath="Name" ToolTip="Тема"/>
+                    <ComboBox Width="90" Margin="0,0,8,8" ItemsSource="{Binding Levels}" SelectedItem="{Binding Level}" DisplayMemberPath="Name" ToolTip="Цена в первом раунде"/>
+                    <ComboBox Width="150" Margin="0,0,8,8" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" DisplayMemberPath="Name" ToolTip="Тип"/>
+                    <ComboBox Width="160" Margin="0,0,8,8" ItemsSource="{Binding Authors}" SelectedItem="{Binding Author}" DisplayMemberPath="Name" ToolTip="Автор"/>
+                </WrapPanel>
                 <TextBlock Text="Вопрос" Style="{StaticResource fieldLabel}"/>
-                <TextBox Text="{Binding Question.Text, Mode=OneWay, FallbackValue=''}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="160"
-                         VerticalScrollBarVisibility="Auto" Margin="0,0,0,12"/>
+                <TextBox Text="{Binding Edit.Text, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="58" MaxHeight="200"
+                         VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" SpellCheck.IsEnabled="False" Margin="0,0,0,10"/>
                 <TextBlock Text="Ответ" Style="{StaticResource fieldLabel}"/>
-                <TextBox Text="{Binding Question.Answer, Mode=OneWay, FallbackValue=''}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                <TextBox Text="{Binding Edit.Answer, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <TextBlock Text="{Binding Edit.GamesRemark}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource dimTextColor}" Margin="0,0,0,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Edit.GamesRemark}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding Edit.Remark}" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource warningColor}" Margin="0,0,0,8">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Edit.Remark}" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <DockPanel Margin="0,0,0,4">
+                    <Button DockPanel.Dock="Right" Content="Удалить" Command="{Binding Edit.DeleteCommand}" Style="{StaticResource secondaryButton}" Margin="0"/>
+                    <Button DockPanel.Dock="Left" Content="Сохранить" Command="{Binding Edit.SaveCommand}" Style="{StaticResource primaryButton}" Margin="0,0,8,0"/>
+                    <Button DockPanel.Dock="Left" Content="Отменить" Command="{Binding Edit.CancelCommand}" Style="{StaticResource secondaryButton}"/>
+                    <Button DockPanel.Dock="Left" Content="Вид на экране" Command="{Binding PreviewCommand}" Style="{StaticResource secondaryButton}" ToolTip="Как вопрос увидят игроки"/>
+                    <TextBlock Text="{Binding Edit.Problems}" FontSize="13" Foreground="{StaticResource warningColor}" VerticalAlignment="Center" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Edit.IsDirty}" Value="False">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                    </TextBlock>
+                </DockPanel>
+                <view:ConfirmationBar DataContext="{Binding Edit.Confirmation}"/>
+                <TextBlock Text="Файлы можно добавить, когда вопрос сохранён" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,10,0,0"
+                           Visibility="{Binding Edit.IsNew, Converter={StaticResource ToVisibility}}"/>
 
-                <Grid Margin="0,0,-16,0">
+                <Grid Margin="0,12,-16,0" Visibility="{Binding HasStoredQuestion, Converter={StaticResource ToVisibility}}">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -93,15 +141,14 @@
                             </Style.Triggers>
                         </Style>
                     </Grid.Style>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition/>
-                        <ColumnDefinition/>
-                    </Grid.ColumnDefinitions>
-                    <ContentControl Content="{Binding QuestionPlace}" Focusable="False"/>
-                    <ContentControl Grid.Column="1" Content="{Binding AnswerPlace}" Focusable="False"/>
+                    <UniformGrid Columns="2">
+                        <ContentControl Content="{Binding QuestionPlace}" Focusable="False"
+                                        Visibility="{Binding QuestionPlace.IsAvailable, Converter={StaticResource ToVisibility}}"/>
+                        <ContentControl Content="{Binding AnswerPlace}" Focusable="False"/>
+                    </UniformGrid>
                 </Grid>
 
-                <WrapPanel Margin="0,18,0,0">
+                <WrapPanel Margin="0,18,0,0" Visibility="{Binding HasStoredQuestion, Converter={StaticResource ToVisibility}}">
                     <WrapPanel.Resources>
                         <Style TargetType="Button" BasedOn="{StaticResource secondaryButton}">
                             <Setter Property="Margin" Value="0,0,8,8"/>
@@ -114,6 +161,95 @@
                             ToolTip="Файлы, положенные в открытую папку руками, — на сервер"/>
                     <Button Content="Скопировать Id" Command="{Binding CopyIdCommand}"/>
                 </WrapPanel>
+
+                <StackPanel Margin="0,14,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Patches.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="Текст в играх другой" Style="{StaticResource blockTitle}" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding Patches}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="Перенести в банк" Style="{StaticResource secondaryButton}" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding DataContext.TakePatchCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
+                                    <StackPanel><TextBlock Text="{Binding GameName}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0" TextWrapping="Wrap" /><TextBlock Text="{Binding Text}" FontSize="13" Foreground="{StaticResource textColor}" Margin="0" TextWrapping="Wrap" /><TextBlock Text="{Binding Answer}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0" TextWrapping="Wrap" /></StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <StackPanel Margin="0,14,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Similar.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="Похожие вопросы" Style="{StaticResource blockTitle}" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding Similar}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="Открыть" Style="{StaticResource secondaryButton}" Margin="8,0,0,0" VerticalAlignment="Center" Command="{Binding DataContext.OpenSimilarCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
+                                    <StackPanel>
+                                        <TextBlock FontSize="13" Foreground="{StaticResource dimTextColor}"><Run Text="{Binding Place, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Reason, Mode=OneWay}"/></TextBlock>
+                                        <TextBlock Text="{Binding Text}" FontSize="13" Foreground="{StaticResource textColor}" Margin="0" TextWrapping="Wrap" /><TextBlock Text="{Binding Answer}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <StackPanel Margin="0,14,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Games.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="В играх" Style="{StaticResource blockTitle}" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding Games}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock FontSize="13" Foreground="{StaticResource textColor}" TextWrapping="Wrap" Margin="0,0,0,4"><Run Text="{Binding Date, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold"/><Run Text=" · "/><Run Text="{Binding State, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding People, Mode=OneWay}" Foreground="{StaticResource dimTextColor}"/></TextBlock>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <StackPanel Margin="0,14,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Notes.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="Заметки ведущего" Style="{StaticResource blockTitle}" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding Notes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" FontSize="13" Foreground="{StaticResource textColor}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
 

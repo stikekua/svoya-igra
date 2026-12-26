@@ -23,6 +23,10 @@
             </DataTemplate>
 
             <ResourceDictionary.MergedDictionaries>
+                <!-- For the preview: what the screens of the game take from its App. -->
+                <ResourceDictionary Source="/SvoyaIgra.Game;component/Views/Dictionaries/Styles.xaml"/>
+                <ResourceDictionary Source="/SvoyaIgra.Game;component/Views/Dictionaries/Converters.xaml"/>
+                <ResourceDictionary Source="/SvoyaIgra.Game;component/Views/PlayScreen/Pictograms.xaml"/>
                 <ResourceDictionary Source="Theme/UiColors.xaml"/>
                 <ResourceDictionary Source="Theme/MenuButtonTheme.xaml"/>
                 <ResourceDictionary Source="Theme/ControlButtonTheme.xaml"/>

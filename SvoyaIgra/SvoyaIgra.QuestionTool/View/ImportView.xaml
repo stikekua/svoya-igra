@@ -43,6 +43,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Новых" Width="70" IsReadOnly="True" Binding="{Binding Plan.New}"/>
+                <DataGridTextColumn Header="Обновится" Width="90" IsReadOnly="True" Binding="{Binding Plan.Updated}"/>
                 <DataGridTextColumn Header="Уже есть" Width="80" IsReadOnly="True" Binding="{Binding Plan.Existing}"/>
                 <DataGridTextColumn Header="+ медиа" Width="80" IsReadOnly="True" Binding="{Binding Plan.MediaAdded}"/>
                 <DataGridTextColumn Header="Замечаний" Width="90" IsReadOnly="True" Binding="{Binding Plan.Problems.Count}"/>
