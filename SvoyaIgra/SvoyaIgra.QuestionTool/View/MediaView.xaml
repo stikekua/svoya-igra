@@ -1,6 +1,7 @@
 <UserControl x:Class="SvoyaIgra.QuestionTool.View.MediaView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:fa="http://schemas.awesome.incremented/wpf/xaml/fontawesome.sharp"
              xmlns:view="clr-namespace:SvoyaIgra.QuestionTool.View">
     <DockPanel>
         <TextBlock DockPanel.Dock="Top" FontSize="14" Foreground="{StaticResource dimTextColor}" TextWrapping="Wrap" Margin="0,0,0,10"
@@ -15,7 +16,7 @@
         </StackPanel>
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="3*"/>
+                <ColumnDefinition Width="5*"/>
                 <ColumnDefinition Width="2*"/>
             </Grid.ColumnDefinitions>
             <DataGrid ItemsSource="{Binding Folders}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Single" SelectionUnit="FullRow">
@@ -27,9 +28,37 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Файлы" Width="*" IsReadOnly="True" Binding="{Binding Files}"/>
-                    <DataGridTextColumn Header="Размер" Width="90" IsReadOnly="True" Binding="{Binding Size}" SortMemberPath="Bytes"/>
-                    <DataGridTextColumn Header="Изменена" Width="110" IsReadOnly="True" Binding="{Binding Date, StringFormat=dd.MM.yyyy}"/>
+                    <DataGridTextColumn Header="GUID" Width="Auto" IsReadOnly="True" Binding="{Binding Id}"/>
+                    <DataGridTextColumn Header="Файлы" Width="*" MinWidth="120" IsReadOnly="True" Binding="{Binding Files}">
+                        <DataGridTextColumn.CellStyle>
+                            <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                <Setter Property="ToolTip" Value="{Binding Files}"/>
+                            </Style>
+                        </DataGridTextColumn.CellStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Размер" Width="80" IsReadOnly="True" Binding="{Binding Size}" SortMemberPath="Bytes"/>
+                    <DataGridTextColumn Header="Изменена" Width="100" IsReadOnly="True" Binding="{Binding Date, StringFormat=dd.MM.yyyy}"/>
+                    <DataGridTemplateColumn Width="48">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button ToolTip="Открыть папку" Cursor="Hand" CommandParameter="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="back" Background="Transparent" CornerRadius="4" Padding="6,4">
+                                                <fa:IconImage Icon="FolderOpen" Width="18" Height="16" Foreground="{StaticResource color3}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="back" Property="Background" Value="{StaticResource color2}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
             <ScrollViewer Grid.Column="1" Margin="16,0,0,0" VerticalScrollBarVisibility="Auto">

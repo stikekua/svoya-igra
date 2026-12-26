@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SvoyaIgra.Dal.Services;
@@ -92,6 +93,18 @@ public partial class MediaViewModel(IQuestionBankService bank, IMultimediaStore 
             if (Selected == row) Errors.Show(e);
         }
     }
+
+    /// <summary>In the Explorer. With S3 it is a copy on this PC, which has to have the files first.</summary>
+    [RelayCommand]
+    private Task OpenFolderAsync(MediaFolderRow row) => RunAsync(async () =>
+    {
+        if (storeKind.IsS3 && (await Task.Run(() => store.PrefetchAsync([row.Id]))).Failed is { Count: > 0 } failed)
+            throw new IOException($"Файлы не получены с сервера: {string.Join("; ", failed)}");
+        // The Explorer opens another folder instead of one that is gone.
+        if (store.GetFolderPath(row.Id) is not { } path || !Directory.Exists(path)) throw new IOException("Папки уже нет, нажмите «Обновить»");
+        dialogs.OpenFolder(path);
+        if (storeKind.IsS3) Errors.Show("Это копия с сервера: то, что вы измените в папке, на сервер не попадёт");
+    });
 
     private bool HasFolders() => Folders.Count > 0;
 

@@ -139,6 +139,13 @@ public sealed class ScreensTests
             }
             if (questions.Topics.Count > 0) questions.Topics[0].IsExpanded = true;
             Picture(window, item.Screen.ToString());
+            if (item.Screen == Screen.Media)
+            {
+                // A column can be there and be too narrow for its button, or out of the table.
+                var (table, buttons) = (All<DataGrid>(window).Single(), All<Button>(window).Where(b => b.DataContext is MediaFolderRow).ToList());
+                Assert.NotEmpty(buttons);
+                Assert.All(buttons, b => Assert.True(b.ActualWidth >= 28 && b.TransformToAncestor(table).Transform(new Point(b.ActualWidth, 0)).X <= table.ActualWidth, "the button is cut off"));
+            }
             // Without a template the name of the class would be shown.
             AssertNoObjectAsText(window);
             Assert.Equal($"{item.Screen}View", Views(window).Single().GetType().Name);

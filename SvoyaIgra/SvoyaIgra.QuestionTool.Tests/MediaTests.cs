@@ -83,6 +83,42 @@ public sealed class MediaTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_opens_in_the_Explorer_unless_it_is_gone()
+    {
+        var (one, two) = (_store.Folder("Question/1.jpg"), _store.Folder("Question/2.jpg"));
+        var media = Media();
+        await media.OpenAsync();
+
+        await media.OpenFolderCommand.ExecuteAsync(media.Folders.Single(f => f.Id == two));
+        Assert.Equal([_store.GetFolderPath(two)!], _dialogs.OpenedFolders);
+        Assert.Null(_errors.Text);
+
+        Directory.Delete(_store.GetFolderPath(one)!, recursive: true);
+        await media.OpenFolderCommand.ExecuteAsync(media.Folders.Single(f => f.Id == one));
+        Assert.Single(_dialogs.OpenedFolders);
+        Assert.Contains("Папки уже нет", _errors.Text);
+    }
+
+    [Fact]
+    public async Task A_folder_of_a_server_is_fetched_before_it_opens()
+    {
+        var one = _store.Folder("Question/1.jpg");
+        var fetched = new List<string>();
+        _store.Fetches = fetched.Add;
+        var media = Media(isS3: true);
+        await media.OpenAsync();
+
+        await media.OpenFolderCommand.ExecuteAsync(media.Folders[0]);
+        Assert.Equal([one], fetched);
+        Assert.Equal((1, false), (_dialogs.OpenedFolders.Count, _errors.IsError));
+        Assert.Contains("на сервер не попадёт", _errors.Text);
+
+        _store.PrefetchFailures = ["1.jpg"];
+        await media.OpenFolderCommand.ExecuteAsync(media.Folders[0]);
+        Assert.Equal((1, true), (_dialogs.OpenedFolders.Count, _errors.IsError));
+    }
+
+    [Fact]
     public async Task The_files_of_the_selected_folder_are_shown()
     {
         _store.Folder("Question/1.jpg", "Answer/2.mp3");
