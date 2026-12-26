@@ -30,7 +30,7 @@ public sealed class FakeStore : IMultimediaStore
     }
 
     public Stream GetMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => throw new NotSupportedException();
-    public string? GetMultimediaPath(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => throw new NotSupportedException();
+    public string? GetMultimediaPath(string multimediaId, MultimediaForEnum multimediaFor, string fileName) => fileName;
     public string CreateMultimedia() => throw new NotSupportedException();
     public Task SaveMultimedia(string multimediaId, MultimediaForEnum multimediaFor, string fileName, Stream fileStream) => throw new NotSupportedException();
     public IEnumerable<(MultimediaForEnum, string)> ListMultimedia(string multimediaId) => throw new NotSupportedException();

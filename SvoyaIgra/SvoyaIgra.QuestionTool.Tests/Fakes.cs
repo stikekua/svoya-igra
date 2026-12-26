@@ -1,5 +1,7 @@
 using SvoyaIgra.Dal.Dto;
 using SvoyaIgra.Dal.Services;
+using SvoyaIgra.MultimediaProvider.Services;
+using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 using SvoyaIgra.Shared.Entities;
@@ -7,7 +9,7 @@ using SvoyaIgra.Shared.Entities;
 namespace SvoyaIgra.QuestionTool.Tests;
 
 /// <summary>A bank in memory; what was asked of it is remembered.</summary>
-public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicService
+public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicService, IQuestionService
 {
     public List<BankTopicDto> Topics { get; } = [];
     public List<AuthorDto> Authors { get; } = [];
@@ -92,6 +94,26 @@ public sealed class FakeBank : IQuestionBankService, IAuthorService, ITopicServi
         return Task.FromResult<TopicDto?>(new TopicDto { Id = topic.Id, Name = name, Lang = lang, Difficulty = difficulty });
     }
 
+    public Task<QuestionDto?> SetQuestionMultimediaIdAsync(int id, string multimediaId)
+    {
+        Check();
+        var topic = Topics.FindIndex(t => t.Questions.Any(q => q.Id == id));
+        if (topic < 0) return Task.FromResult<QuestionDto?>(null);
+        var stored = Guid.Parse(multimediaId) == Guid.Empty ? null : multimediaId;
+        Topics[topic] = Topics[topic] with { Questions = Topics[topic].Questions.Select(q => q.Id == id ? q with { MultimediaId = stored } : q).ToList() };
+        return Task.FromResult<QuestionDto?>(new QuestionDto { Id = id, MultimediaId = stored! });
+    }
+
+    /// <summary>A card on this bank, for the tests that are not about it.</summary>
+    public QuestionCardViewModel Card(BankState state, IMultimediaStore store, ErrorStripViewModel errors) =>
+        new(state, this, this, store, new QuestionMedia(store), new FakeDialogs(), new StoreKind(IsS3: false), errors);
+
+    Task<QuestionDto?> IQuestionService.GetQuestionAsync(int id) => throw new NotSupportedException();
+    Task<QuestionDto?> IQuestionService.CreateQuestionAsync(CreateQuestionRequestDto request) => throw new NotSupportedException();
+    Task<QuestionDto?> IQuestionService.UpdateQuestionAsync(UpdateQuestionRequestDto request) => throw new NotSupportedException();
+    Task<QuestionDto?> IQuestionService.DeleteQuestionAsync(int id) => throw new NotSupportedException();
+    Task<IEnumerable<QuestionDto>?> IQuestionService.GetQuestionsByAuthorAsync(int authorId) => throw new NotSupportedException();
+    Task<IEnumerable<QuestionDto>?> IQuestionService.GetQuestionsByTopicAsync(int topicId) => throw new NotSupportedException();
     Task<AuthorDto?> IAuthorService.GetAuthorAsync(int id) => throw new NotSupportedException();
     Task<AuthorDto?> IAuthorService.GetAuthorAsync(string name) => throw new NotSupportedException();
     Task<AuthorDto?> IAuthorService.UpdateAuthorAsync(int id, string name) => throw new NotSupportedException();

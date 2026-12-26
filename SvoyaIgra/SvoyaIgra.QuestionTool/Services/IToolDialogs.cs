@@ -1,0 +1,13 @@
+namespace SvoyaIgra.QuestionTool.Services;
+
+/// <summary>What the tool asks Windows for.</summary>
+public interface IToolDialogs
+{
+    /// <summary>Null: cancelled.</summary>
+    string? PickFile(string title, string filter);
+    void OpenFolder(string path);
+    void CopyText(string text);
+}
+
+/// <param name="IsS3">The folder on this PC is only a cache: files put there by hand must be uploaded.</param>
+public sealed record StoreKind(bool IsS3);

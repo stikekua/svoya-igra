@@ -13,6 +13,7 @@ namespace SvoyaIgra.QuestionTool.Services;
 public sealed class BankState(IQuestionBankService bank, IMultimediaStore store, ErrorStripViewModel errors)
 {
     private int _check;
+    private readonly Dictionary<int, bool> _changed = []; // questions changed while a check runs: does it lack media now
 
     public IReadOnlyList<BankTopicDto> Topics { get; private set; } = [];
 
@@ -26,6 +27,9 @@ public sealed class BankState(IQuestionBankService bank, IMultimediaStore store,
     /// <summary>The check of the media has ended, well or not.</summary>
     public event Action? MediaChecked;
 
+    /// <summary>A question got other files.</summary>
+    public event Action<BankQuestionDto>? QuestionChanged;
+
     /// <summary>The check that runs; nobody has to wait for it.</summary>
     public Task MediaCheck { get; private set; } = Task.CompletedTask;
 
@@ -34,8 +38,20 @@ public sealed class BankState(IQuestionBankService bank, IMultimediaStore store,
     {
         Topics = await bank.GetBankAsync();
         WithoutMedia = null;
+        _changed.Clear();
         MediaCheckFailed = false;
         MediaCheck = CheckMediaAsync(++_check, Questions.Where(q => QuestionFiles.NeedsQuestionFile(q.Type)).ToList());
+    }
+
+    /// <summary>The question was switched to other media, which are these files.</summary>
+    public void SetMedia(BankQuestionDto question, IReadOnlyList<MediaFile> files)
+    {
+        var lacks = QuestionFiles.NeedsQuestionFile(question.Type) && QuestionFiles.Shown(question.Type, MultimediaForEnum.Question,
+            files.Where(f => f.For == MultimediaForEnum.Question).Select(f => (f.Name, f.Kind))).Count == 0;
+        _changed[question.Id] = lacks;
+        if (WithoutMedia != null) WithoutMedia = WithoutMedia.Where(id => id != question.Id).Concat(lacks ? [question.Id] : Array.Empty<int>()).ToHashSet();
+        Topics = Topics.Select(t => t.Id != question.TopicId ? t : t with { Questions = t.Questions.Select(q => q.Id == question.Id ? question : q).ToList() }).ToList();
+        QuestionChanged?.Invoke(question);
     }
 
     private async Task CheckMediaAsync(int check, IReadOnlyList<BankQuestionDto> questions)
@@ -52,7 +68,8 @@ public sealed class BankState(IQuestionBankService bank, IMultimediaStore store,
             failure = e;
         }
         if (check != _check) return; // the bank was read again meanwhile
-        WithoutMedia = without;
+        WithoutMedia = without == null ? null
+            : without.Where(id => !_changed.ContainsKey(id)).Concat(_changed.Where(c => c.Value).Select(c => c.Key)).ToHashSet();
         MediaCheckFailed = failure != null;
         if (failure != null) errors.ShowError($"Медиа не проверены: {failure.GetBaseException().Message}");
         MediaChecked?.Invoke();

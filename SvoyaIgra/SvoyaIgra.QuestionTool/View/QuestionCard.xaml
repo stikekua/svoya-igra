@@ -1,0 +1,122 @@
+<UserControl x:Class="SvoyaIgra.QuestionTool.View.QuestionCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:view="clr-namespace:SvoyaIgra.QuestionTool.View"
+             xmlns:viewModel="clr-namespace:SvoyaIgra.QuestionTool.ViewModel">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="ToVisibility"/>
+        <DataTemplate DataType="{x:Type viewModel:MediaPlaceViewModel}">
+            <StackPanel Margin="0,0,16,0" AllowDrop="True" Background="Transparent" DragOver="OnDragOver" Drop="OnDrop"
+                        Visibility="{Binding IsAvailable, Converter={StaticResource ToVisibility}}">
+                <TextBlock Text="{Binding Title}" Style="{StaticResource fieldLabel}"/>
+                <Border Background="{StaticResource cardColor}" BorderBrush="{StaticResource lineColor}" BorderThickness="1" CornerRadius="4" Padding="8" MinHeight="180">
+                    <Grid>
+                        <TextBlock Text="{Binding Hint}" Foreground="{StaticResource dimTextColor}" FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Shown.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ItemsControl ItemsSource="{Binding Shown}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,8">
+                                        <view:MediaPreview File="{Binding}" MaxHeight="260"/>
+                                        <DockPanel Margin="0,4,0,0">
+                                            <Button DockPanel.Dock="Right" Content="Убрать" Style="{StaticResource secondaryButton}" Margin="8,0,0,0"
+                                                    Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource dimTextColor}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </Border>
+                <Button Content="{Binding ReplaceLabel}" Command="{Binding ReplaceCommand}" Style="{StaticResource secondaryButton}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                <StackPanel Margin="0,8,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding NotShown.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <TextBlock Text="Лежат здесь же, игра не покажет:" Style="{StaticResource fieldLabel}"/>
+                    <ItemsControl ItemsSource="{Binding NotShown}" Foreground="{StaticResource dimTextColor}"/>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <TextBlock Text="Выберите вопрос слева" FontSize="15" Foreground="{StaticResource dimTextColor}" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasQuestion}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasQuestion, Converter={StaticResource ToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{Binding Title}" FontSize="20" Foreground="{StaticResource textColor}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Subtitle}" FontSize="13" Foreground="{StaticResource dimTextColor}" Margin="0,2,0,14"/>
+                <TextBlock Text="Вопрос" Style="{StaticResource fieldLabel}"/>
+                <TextBox Text="{Binding Question.Text, Mode=OneWay, FallbackValue=''}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="160"
+                         VerticalScrollBarVisibility="Auto" Margin="0,0,0,12"/>
+                <TextBlock Text="Ответ" Style="{StaticResource fieldLabel}"/>
+                <TextBox Text="{Binding Question.Answer, Mode=OneWay, FallbackValue=''}" IsReadOnly="True" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                <Grid Margin="0,0,-16,0">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsChanging}" Value="True">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                    <Setter Property="Opacity" Value="0.5"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/>
+                        <ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                    <ContentControl Content="{Binding QuestionPlace}" Focusable="False"/>
+                    <ContentControl Grid.Column="1" Content="{Binding AnswerPlace}" Focusable="False"/>
+                </Grid>
+
+                <WrapPanel Margin="0,18,0,0">
+                    <WrapPanel.Resources>
+                        <Style TargetType="Button" BasedOn="{StaticResource secondaryButton}">
+                            <Setter Property="Margin" Value="0,0,8,8"/>
+                        </Style>
+                    </WrapPanel.Resources>
+                    <Button Content="Вернуть прежние файлы" Command="{Binding UndoCommand}"/>
+                    <Button Content="Взять готовую папку…" Command="{Binding ShowFreeFoldersCommand}"/>
+                    <Button Content="Открыть папку" Command="{Binding OpenFolderCommand}"/>
+                    <Button Content="Выгрузить папку" Command="{Binding UploadFolderCommand}" Visibility="{Binding IsS3, Converter={StaticResource ToVisibility}}"
+                            ToolTip="Файлы, положенные в открытую папку руками, — на сервер"/>
+                    <Button Content="Скопировать Id" Command="{Binding CopyIdCommand}"/>
+                </WrapPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <view:FreeFolders Visibility="{Binding AreFreeFoldersOpen, Converter={StaticResource ToVisibility}}"/>
+    </Grid>
+</UserControl>

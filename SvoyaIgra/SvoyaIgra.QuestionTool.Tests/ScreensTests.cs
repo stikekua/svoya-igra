@@ -45,11 +45,19 @@ public sealed class ScreensTests
 
     private void ShowAll()
     {
-        _bank.Topic("Кино", questions: [.. _bank.Levels("Вопрос о кино", 1, 2, 3), .. Enum.GetValues<QuestionType>().Select(t => _bank.Question($"{t}", 4, t))]);
+        using var store = new TempStore();
+        _bank.Topic("Кино", questions: [.. _bank.Levels("Вопрос о кино", 1, 2, 3), .. Enum.GetValues<QuestionType>().Select(t => _bank.Question($"{t}", 4, t, t switch
+        {
+            QuestionType.Picture => store.Folder("Question/question.bmp", "Question/z.mp3"),
+            QuestionType.PictureSeries => store.Folder("Question/question-1.bmp", "Question/question-2.bmp"),
+            QuestionType.Musical => store.Folder("Question/question.mp3", "Answer/answer.bmp"),
+            QuestionType.Choice => store.Folder("Question/question.jpg"), // not a picture: the card says so
+            _ => null,
+        }))]);
         _bank.Topic("Финал", kind: TopicDifficulty.Final, questions: _bank.Question("Вопрос финала", 6));
-        var state = new BankState(_bank, new FakeStore(), _errors);
+        var state = new BankState(_bank, store, _errors);
         var navigator = new Navigator();
-        var questions = new QuestionsViewModel(state, _errors);
+        var questions = new QuestionsViewModel(state, _bank.Card(state, store, _errors), _errors);
         var main = new MainViewModel(navigator, _errors, new SummaryViewModel(state, _bank, navigator, _errors), questions,
             new TopicsViewModel(state, _bank, navigator, _errors), new AuthorsViewModel(state, _bank, navigator, _errors), new ImportViewModel(_errors));
         var window = new MainWindow(main) { Left = -5000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
@@ -65,6 +73,20 @@ public sealed class ScreensTests
             AssertNoObjectAsText(window);
             Assert.Equal($"{item.Screen}View", Views(window).Single().GetType().Name);
         }
+        Wait(((AsyncRelayCommand<MenuItemViewModel>)main.ShowCommand).ExecuteAsync(main.Menu.Single(m => m.Screen == Screen.Questions)));
+        foreach (var node in questions.Topics[0].Questions)
+        {
+            questions.Selected = node;
+            Wait(questions.Card.Loading);
+            Assert.Null(_errors.Text);
+            Picture(window, $"Card-{node.Question.Text}");
+            AssertNoObjectAsText(window);
+        }
+        store.Folder("Question/free.bmp");
+        Wait(((AsyncRelayCommand)questions.Card.ShowFreeFoldersCommand).ExecuteAsync(null));
+        questions.Card.SelectedFolder = questions.Card.FreeFolders[0];
+        Wait(questions.Card.Loading);
+        Picture(window, "FreeFolders");
         _errors.ShowError("Ошибка для примера: сервер не отвечает");
         Picture(window, "Error");
         window.Close();

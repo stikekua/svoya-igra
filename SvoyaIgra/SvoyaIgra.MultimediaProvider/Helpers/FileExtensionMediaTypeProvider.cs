@@ -14,6 +14,15 @@ public class FileExtensionMediaTypeProvider
         ".AVI", ".MP4", ".DIVX", ".WMV", ".MOV", ".M4V", ".MKV", //etc
     };
 
+    /// <summary>With the dot, in upper case; none for a kind without files.</summary>
+    public static IReadOnlyList<string> ExtensionsOf(MediaType mediaType) => mediaType switch
+    {
+        MediaType.Image => imageExtensions,
+        MediaType.Audio => audioExtensions,
+        MediaType.Video => videoExtensions,
+        _ => [],
+    };
+
     public bool TryGetMediaType(string subpath, out MediaType mediaType)
     {
         if (imageExtensions.Contains(Path.GetExtension(subpath), StringComparer.OrdinalIgnoreCase))

@@ -3,7 +3,9 @@ using System.Windows;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using SvoyaIgra.Dal;
+using SvoyaIgra.MultimediaProvider.Stores;
 using SvoyaIgra.QuestionTool.Services;
 using SvoyaIgra.QuestionTool.ViewModel;
 
@@ -39,11 +41,14 @@ namespace SvoyaIgra.QuestionTool
                 services.AddSingleton<INavigator>(p => p.GetRequiredService<Navigator>());
                 services.AddSingleton<BankState>();
                 services.AddSingleton<ErrorStripViewModel>();
+                services.AddSingleton<IToolDialogs, ToolDialogs>();
+                services.AddSingleton(p => new StoreKind(p.GetRequiredService<IOptions<MultimediaStoreOptions>>().Value.Provider == MultimediaStoreProvider.S3));
 
                 // Register all ViewModels.
                 services.AddSingleton<MainViewModel>();
                 services.AddSingleton<SummaryViewModel>();
                 services.AddSingleton<QuestionsViewModel>();
+                services.AddSingleton<QuestionCardViewModel>();
                 services.AddSingleton<TopicsViewModel>();
                 services.AddSingleton<AuthorsViewModel>();
                 services.AddSingleton<ImportViewModel>();

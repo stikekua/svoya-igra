@@ -54,11 +54,16 @@ public partial class QuestionsViewModel : ScreenViewModel
     public IReadOnlyList<FilterOption<string>> Languages { get; } =
         [new(null, "Все языки"), .. Language.SupportedLangs.Select(l => new FilterOption<string>(l, l))];
 
-    public QuestionsViewModel(BankState bank, ErrorStripViewModel errors) : base(errors)
+    /// <summary>The selected question.</summary>
+    public QuestionCardViewModel Card { get; }
+
+    public QuestionsViewModel(BankState bank, QuestionCardViewModel card, ErrorStripViewModel errors) : base(errors)
     {
         _bank = bank;
+        Card = card;
         (_kind, _author, _lang) = (Kinds[0], AllAuthors, Languages[0]);
         bank.MediaChecked += OnMediaChecked;
+        bank.QuestionChanged += OnQuestionChanged;
     }
 
     public override Task OpenAsync() => RunAsync(async () =>
@@ -71,6 +76,7 @@ public partial class QuestionsViewModel : ScreenViewModel
         Author = Authors.FirstOrDefault(a => a.Value == author, AllAuthors);
         _isApplying = false;
         Refresh();
+        _ = Card.ShowAsync(Selected?.Question); // the files may have changed too
     });
 
     /// <summary>The filters another screen wants instead of those that are set.</summary>
@@ -98,6 +104,8 @@ public partial class QuestionsViewModel : ScreenViewModel
     {
         if (oldValue != null) oldValue.IsSelected = false;
         if (newValue != null) newValue.IsSelected = true;
+        // A search makes new rows; the card of the same question stays as it is.
+        if (newValue?.Question.Id != Card.Question?.Id) _ = Card.ShowAsync(newValue?.Question);
     }
 
     private void OnMediaChecked()
@@ -105,6 +113,14 @@ public partial class QuestionsViewModel : ScreenViewModel
         if (OnlyWithoutMedia) Refresh();
         else
             foreach (var node in Topics.SelectMany(t => t.Questions)) node.LacksMedia = LacksMedia(node.Question);
+    }
+
+    /// <summary>The row stays, also when the filter would not let it through any more: it must not vanish under the hand.</summary>
+    private void OnQuestionChanged(BankQuestionDto question)
+    {
+        if (Topics.SelectMany(t => t.Questions).FirstOrDefault(q => q.Question.Id == question.Id) is not { } node) return;
+        node.Question = question;
+        node.LacksMedia = LacksMedia(question);
     }
 
     private bool LacksMedia(BankQuestionDto question) => _bank.WithoutMedia?.Contains(question.Id) == true;

@@ -15,7 +15,7 @@ public sealed class QuestionsTests
     public QuestionsTests()
     {
         _state = new BankState(_bank, _store, _errors);
-        _questions = new QuestionsViewModel(_state, _errors);
+        _questions = new QuestionsViewModel(_state, _bank.Card(_state, _store, _errors), _errors);
     }
 
     private async Task OpenAsync()
